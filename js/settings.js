@@ -5,7 +5,7 @@ import {normSettings, TYPES} from './defaults.js';
 import {refresh} from './nav.js';
 import {demoCard} from './demo.js';
 import {pendingItems} from './items.js';
-import {loadPurchases} from './data.js';
+import {loadPurchases, loadUsers} from './data.js';
 
 let draft = null;
 const LM = ['direct', 'rfq', 'ltm'];
@@ -13,6 +13,7 @@ const LM = ['direct', 'rfq', 'ltm'];
 function fresh() { draft = JSON.parse(JSON.stringify(S.settings)); delete draft._default; delete draft._exists; }
 
 export async function render() {
+  await loadUsers().catch(() => {});
   if (!draft) fresh();
   else for (const x of S.settings.itemCodes) if (!draft.itemCodes.some(y => y.c === x.c)) draft.itemCodes.push({...x});
   const d = draft;
