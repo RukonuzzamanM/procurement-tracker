@@ -1,11 +1,12 @@
 // ড্যাশবোর্ড (পর্ব ১: সারাংশ ও সেটআপের অবস্থা; ক্রয়ের হিসাব পর্ব ৪-এ)
-import {csvCell, S, ACT, esc, t, toast, dig, short, money, fdate, isAdmin, pick, $, openDrawer} from './state.js';
+import {csvCell, S, ACT, esc, t, toast, dig, short, money, fdate, isAdmin, pick, $, openDrawer, stChip} from './state.js';
 import {refresh} from './nav.js';
 import {pendingItems} from './items.js';
 import {computeAlerts, SPLIT_DAYS, STALE_DAYS, BILL_DAYS} from './alerts.js';
 import {F, cref, audit} from './fb.js';
 import {loadVendors, loadUsers, loadPurchases} from './data.js';
-import {TYPES, METHODS, codeYear} from './defaults.js';
+import {TYPES, METHODS, STAGES, codeYear} from './defaults.js';
+import {loadExtra, todoCard} from './extras.js';
 
 // ---- সময়সীমা ----
 const TF = {kind: 'fy', idx: 0, from: '', to: ''};
@@ -47,7 +48,7 @@ const MC = {direct: 'var(--m-direct)', rfq: 'var(--m-rfq)', ltm: 'var(--m-ltm)',
 
 export async function render() {
   const adm = isAdmin();
-  const [vs, , ps] = await Promise.all([loadVendors(), adm ? loadUsers() : null, loadPurchases(true)]);
+  const [vs, , ps] = await Promise.all([loadVendors(), adm ? loadUsers() : null, loadPurchases(true), loadExtra()]);
   const rg = range();
   const inR = ps.filter(p => { if (!rg) return true; const d = p.createdAt && p.createdAt.toDate ? p.createdAt.toDate() : null; return d && d >= rg.a && d < rg.b; });
   const sumBills = (a, f) => a.reduce((s, p) => s + (p.bills || []).reduce((x, b) => x + f(b), 0), 0);
@@ -63,9 +64,12 @@ export async function render() {
     <tr style="font-weight:600"><td>${esc(t('dash.t.total'))}</td><td>${dig(TOT.n)}</td><td class="mono">${esc(money(TOT.sum))}</td><td class="mono">${esc(money(TOT.award))}</td><td class="mono">${esc(money(TOT.billed))}</td><td class="mono">${esc(money(TOT.paid))}</td><td>${dig(TOT.x)}</td><td></td></tr></tbody></table></div><div class="mut3 sm" style="margin-top:6px">${esc(t('dash.t.note'))}</div></div>`;
   const st = S.settings;
   CTX = {inR, vs, adm};
-  const AL = computeAlerts(ps), cl = c => `<a href="#" data-act="pOpen" data-p="${esc(c)}"><b>${esc(c)}</b></a>`, nAl = AL.split.length + AL.stale.length + AL.bills.length;
+  const AL = computeAlerts(ps), cl = c => `<a href="#" data-act="pOpen" data-p="${esc(c)}"><b>${esc(c)}</b></a>`, nAl = AL.split.length + AL.stale.length + AL.bills.length + AL.due.length + AL.annual.length + AL.budget.length;
   const alerts = `<div class="card"><h3>${esc(t('al.title'))}${nAl ? ` <span class="chip warn">${dig(nAl)}</span>` : ''}</h3>${nAl ? `<ul style="margin:0 0 0 18px;padding:0;line-height:1.7">
     ${AL.split.map(x => `<li>${t('al.split', {n: dig(x.codes.length), d: dig(SPLIT_DAYS), sum: esc(money(x.sum)), m: x.method === 'direct' ? 'Direct' : 'RFQ', max: esc(money(x.max))})} ${x.codes.map(cl).join(', ')}</li>`).join('')}
+    ${AL.due.map(x => `<li>${t('al.due', {w: esc(x.text)})} ${cl(x.code)}</li>`).join('')}
+    ${AL.annual.map(x => `<li>${t('al.annual', {l: esc(x.label), p: dig(x.pct), sum: esc(money(x.sum)), max: esc(money(x.max))})}</li>`).join('')}
+    ${AL.budget.map(x => `<li>${t('al.budget', {l: esc(x.label), p: dig(x.pct), left: esc(money(x.left))})}</li>`).join('')}
     ${AL.stale.map(x => `<li>${t('al.stale', {d: dig(x.days)})} ${cl(x.code)}</li>`).join('')}
     ${AL.bills.map(x => `<li>${t('al.bill', {no: esc(x.no), a: esc(money(x.amt)), d: dig(x.days)})} ${cl(x.code)}</li>`).join('')}</ul>` : `<div class="mut sm">${esc(t('al.none', {a: dig(SPLIT_DAYS), b: dig(STALE_DAYS), c: dig(BILL_DAYS)}))}</div>`}</div>`;
   const pending = vs.filter(v => v.status === 'pending').length;
@@ -86,6 +90,7 @@ export async function render() {
   if (unver) warn.push(t('dash.w.unver', {n: dig(unver)}));
   if (pending && adm) warn.push(t('dash.w.pending', {n: dig(pending)}));
   const pi = pendingItems(ps); if (pi.length && adm) warn.push(t('dash.w.items', {n: dig(pi.length)}));
+  if (adm) { const lb = Number(localStorage.getItem('pt_lastbackup') || 0); if (!lb || Date.now() - lb > 30 * 864e5) warn.push(t('dash.w.backup')); }
   return `
   <div class="row" style="margin-bottom:12px"><div><div style="font-size:16px;font-weight:600">${esc(t('dash.hello', {name: S.profile.name || S.profile.email}))}</div><div class="mut sm">${esc(pick(st.org.bn, st.org.en))}</div></div></div>
   ${tfBar()}
@@ -97,6 +102,7 @@ export async function render() {
     ${adm ? `<div class="stat" data-act="dCard" data-k="users"><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
     <div class="stat"><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:16px;padding-top:4px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div><div class="s">${esc(t('dash.codefmt.s'))}</div></div>
   </div>
+  ${todoCard(ps, p => (p.done >= STAGES[p.method].length ? '' : t('stage.' + STAGES[p.method][p.done])))}
   ${alerts}
   ${tbl}
   ${recent}
@@ -118,7 +124,7 @@ const sumB = (p, f) => (p.bills || []).reduce((x, b) => x + f(b), 0);
 export function purData(title, a) {
   return {title, link: true,
     head: [t('v.code'), t('f.name'), t('pur.type'), t('pur.est'), t('dash.t.award'), t('dash.t.billed'), t('dash.t.paid'), t('f.status'), t('pur.vendor')],
-    keys: a.map(p => p.id), live: a.map(p => p.status !== 'cancelled'),
+    keys: a.map(p => p.id), chip: {col: 7, keys: a.map(p => p.status)}, live: a.map(p => p.status !== 'cancelled'),
     rows: a.map(p => [p.code, String(p.title).replace(/^\[ডেমো\] /, '[Demo] ').replace(/^\[ডেমো\]/, '[Demo]'), t('type.' + p.type), p.estimate, p.awardAmount == null ? '' : p.awardAmount, sumB(p, b => Number(b.a) || 0), sumB(p, b => (b.pd ? Number(b.pa) || 0 : 0)), t('st.' + p.status), p.vendorName || '']),
     num: [3, 4, 5, 6]};
 }
@@ -133,12 +139,12 @@ function dataFor(k) {
   }
   if (k === 'items') {
     const by = {}; inR.forEach(p => { const e = by[p.item] || (by[p.item] = {n: 0, a: 0}); e.n++; if (p.status !== 'cancelled') e.a += Number(p.estimate) || 0; });
-    return {title: t('dash.itemcodes'), head: [t('pur.item'), t('f.name'), t('f.status'), t('dash.t.n'), t('dash.t.est')], num: [3, 4],
+    return {title: t('dash.itemcodes'), head: [t('pur.item'), t('f.name'), t('f.status'), t('dash.t.n'), t('dash.t.est')], num: [3, 4], chip: {col: 2, keys: st.itemCodes.map(x => (x.on ? 'active' : 'inactive'))},
       rows: st.itemCodes.map(x => [x.c, pick(x.bn, x.en), t(x.on ? 'st.active' : 'st.inactive'), (by[x.c] || {n: 0}).n, (by[x.c] || {a: 0}).a])};
   }
   if (k === 'users' && adm) {
     const by = {}; inR.forEach(p => { by[p.ownerUid] = (by[p.ownerUid] || 0) + 1; });
-    return {title: t('dash.users'), head: [t('f.name'), 'Email', t('f.role'), t('f.status'), t('dash.t.n')], num: [4],
+    return {title: t('dash.users'), head: [t('f.name'), 'Email', t('f.role'), t('f.status'), t('dash.t.n')], num: [4], chip: {col: 3, keys: S.users.map(u => (u.active ? 'active' : 'inactive'))},
       rows: S.users.map(u => [u.name || '', u.email, t('role.' + u.role), t(u.active ? 'st.active' : 'st.inactive'), by[u.uid] || 0])};
   }
   return null;
@@ -147,15 +153,15 @@ let DD = null;
 const isNumCell = (d, i) => d.num && d.num.includes(i);
 export function showDD(d) {
   DD = d;
-  const cell = (v, i) => `<td${isNumCell(d, i) ? ' class="mono" style="text-align:right"' : ''}>${esc(isNumCell(d, i) && v !== '' ? money(v) : v)}</td>`;
+  const cell = (v, i, ri) => d.chip && d.chip.col === i ? `<td>${stChip(d.chip.keys[ri], v)}</td>` : `<td${isNumCell(d, i) ? ' class="mono" style="text-align:right"' : ''}>${esc(isNumCell(d, i) && v !== '' ? money(v) : v)}</td>`;
   const tot = d.num ? d.num.map(i => [i, d.rows.reduce((s, r, ri) => s + (d.live && !d.live[ri] ? 0 : Number(r[i]) || 0), 0)]) : [];
   const nl = d.live ? d.live.filter(Boolean).length : d.rows.length;
   const body = `<div class="mut sm" style="margin-bottom:8px">${esc(tfLabel())} · ${esc(fdate(new Date()))}</div>
     <div class="tw"><table class="tbl"><thead><tr>${d.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
-    ${d.rows.length ? d.rows.map((r, ri) => `<tr${d.link ? ` class="click" data-act="pOpen" data-p="${esc(d.keys[ri])}"` : ''}>${r.map(cell).join('')}</tr>`).join('') : `<tr><td colspan="${d.head.length}" class="empty">${esc(t('dash.d.none'))}</td></tr>`}
+    ${d.rows.length ? d.rows.map((r, ri) => `<tr${d.link ? ` class="click" data-act="pOpen" data-p="${esc(d.keys[ri])}"` : ''}>${r.map((v, i) => cell(v, i, ri)).join('')}</tr>`).join('') : `<tr><td colspan="${d.head.length}" class="empty">${esc(t('dash.d.none'))}</td></tr>`}
     ${d.rows.length && tot.length ? `<tr style="font-weight:600"><td>${esc(t('dash.t.total'))}${d.live && nl < d.rows.length ? ` <span class="mut3 sm">(${esc(t('rep.excl'))})</span>` : ''}</td>${d.head.slice(1).map((_, i) => { const x = tot.find(z => z[0] === i + 1); return x ? `<td class="mono" style="text-align:right">${esc(money(x[1]))}</td>` : '<td></td>'; }).join('')}</tr>` : ''}
     </tbody></table></div>`;
-  openDrawer(d.title, `${dig(d.rows.length)}`, body, `<button class="btn" data-act="dCsv">${esc(t('rep.excel'))}</button><button class="btn pri" data-act="dPrint">${esc(t('rep.print'))}</button>`);
+  openDrawer(d.title, `${dig(d.rows.length)}`, body, `<button class="btn" data-act="dCsv">${esc(t('rep.excel'))}</button><button class="btn pri" data-act="dPrint">${esc(t('rep.print'))}</button>`, {restore: () => { DD = d; }});
   $('#drawer').classList.add('wide');
 }
 Object.assign(ACT, {

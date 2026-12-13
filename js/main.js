@@ -1,6 +1,6 @@
 // শুরু, লগইন অবস্থা, শেল (সাইডবার), রাউটার
 import {FB, APP_VER} from './config.js';
-import {S, ACT, $, $$, esc, t, dig, setLang, applyTheme, toast, openModal, closeModal, closeDrawer, ico, isAdmin} from './state.js';
+import {S, ACT, $, $$, esc, t, dig, setLang, applyTheme, toast, openModal, closeModal, closeDrawer, backDrawer, ico, isAdmin} from './state.js';
 import {F, EMU, initFb, dref, audit} from './fb.js';
 import {loginView, logSession, strongPw} from './login.js';
 import {loadSettings, clearData} from './data.js';
@@ -13,6 +13,8 @@ import * as auditlog from './auditlog.js';
 import * as about from './about.js';
 import * as reports from './reports.js';
 import * as purchases from './purchases.js';
+import './search.js';
+import './ux.js';
 
 const VIEWS = {
   dash: {k: 'nav.dash', ic: 'dash', m: dash},
@@ -110,6 +112,7 @@ function renderShell() {
     </aside>
     <div class="main">
       <div class="top"><button class="btn sm menu-btn" data-act="menu" aria-label="menu">${ico('menu')}</button><h2 id="ttl"></h2><div class="sp"></div>
+        <button class="btn sm srch-btn" data-act="srchOpen" aria-label="${esc(t('srch.btn'))}">${ico('search')}<span>${esc(t('srch.ph'))}</span><kbd>Ctrl K</kbd></button>
         <div class="seg"><button data-act="langShell" data-p="bn" class="${S.lang === 'bn' ? 'on' : ''}">বাংলা</button><button data-act="langShell" data-p="en" class="${S.lang === 'en' ? 'on' : ''}">EN</button></div>
         <button class="btn sm" data-act="theme" title="${esc(t('btn.theme'))}">${ico('moon')}</button></div>
       <div class="page" id="view"></div>
@@ -149,6 +152,7 @@ Object.assign(ACT, {
   theme: () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; applyTheme(); },
   langShell: el => { setLang(el.dataset.p); renderShell(); },
   drawerClose: () => closeDrawer(),
+  drawerBack: () => backDrawer(),
   modalClose: () => closeModal(),
   pwOpen: () => openModal(`<h3>${esc(t('pw.title'))}</h3>
     <div class="fld"><label class="lbl">${esc(t('pw.cur'))}</label><input class="inp" id="pwCur" type="password" autocomplete="current-password"></div>

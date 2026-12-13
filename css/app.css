@@ -269,3 +269,42 @@ body.print-list .rbt{display:none!important}
 .lg-logo img{width:min(260px,100%);height:auto;display:block}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .boot-card .spin{margin-right:2px}
+
+/* ---- অবস্থার চিপ, ড্রয়ারের পিছনে-বোতাম, সার্চ ---- */
+.chip.dot::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.chip.ok{background:#DDF3E7;color:#0B6B3A;font-weight:600}.chip.bad{background:#FBE0DC;color:#B3261E;font-weight:600}.chip.acc{background:#DFE6FF;color:#2B3FC1;font-weight:600}.chip.warn{background:#FFEFC9;color:#8A5A00;font-weight:600}
+[data-theme=dark] .chip.ok{background:#0F3B27;color:#7FE0A8}[data-theme=dark] .chip.bad{background:#4A1B17;color:#FF9C92}[data-theme=dark] .chip.acc{background:#232D69;color:#B7C4FF}[data-theme=dark] .chip.warn{background:#4A3708;color:#FFD27A}
+.dr-head .x.back{float:left;margin:-1px 12px 0 0;font-size:26px;padding:0 4px;border-radius:6px}.dr-head .x.back:hover,.dr-head .x:hover{background:rgba(255,255,255,.18)}
+.drawer .click:hover{background:var(--card2)}
+.srch-btn{display:flex;align-items:center;gap:8px;min-width:200px;justify-content:flex-start;color:var(--ink3)}
+.srch-btn kbd{margin-left:auto;font-size:11px;border:1px solid var(--line2);border-radius:4px;padding:0 5px;color:var(--ink3)}
+.modal.srch{width:min(680px,100%);padding:14px 16px}
+.srch input.inp{font-size:16px;padding:12px 14px}
+.srch-res{max-height:62vh;overflow:auto;margin-top:10px}
+.srch-g{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink3);margin:12px 0 4px}
+.srch-i{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13.5px}
+.srch-i:hover,.srch-i.sel{background:var(--acc-bg)}
+.srch-i .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srch-i .sub{color:var(--ink3);font-size:12px}
+.srch-i mark{background:#FFE58A;color:#000;border-radius:3px;padding:0 1px}
+@media print{.dr-head .back{display:none!important}}
+@media(max-width:700px){.srch-btn span,.srch-btn kbd{display:none}.srch-btn{min-width:0}}
+
+/* ---- নথি ছাপা, ফিল্টার-চিপ, নক্ষত্র, ট্যুর, অফলাইন ---- */
+.docbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}.docbar .sp{flex:1}
+.docpage{background:#fff;color:#000;border:1px solid var(--line);border-radius:6px;padding:28px 34px;font-size:13.5px;line-height:1.65}
+.docpage *{color:#000}
+.dhead{text-align:center;margin-bottom:14px;border-bottom:2px solid #000;padding-bottom:8px}.dorg{font-weight:700;font-size:15px}.dtt{font-size:18px;font-weight:700;margin:4px 0}.dmeta{display:flex;justify-content:space-between;font-size:12.5px}
+.dkv,.dtbl{width:100%;border-collapse:collapse;margin:10px 0}.dkv th{width:34%;text-align:left;font-weight:600;vertical-align:top;border:1px solid #888;padding:5px 8px;background:#f3f3f3}.dkv td,.dtbl td,.dtbl th{border:1px solid #888;padding:5px 8px}.dtbl th{background:#f3f3f3;text-align:left}.dtbl .r{text-align:right}.dmu{color:#555!important}
+.dsign{display:flex;gap:30px;margin-top:56px}.dsign>div{flex:1;text-align:center;font-size:12.5px}.dline{border-top:1px solid #000;margin-bottom:4px}
+.modal.docmodal{width:min(860px,100%)}
+.sf{display:inline-flex;align-items:center}.sf .btn{border-top-right-radius:0;border-bottom-right-radius:0}.sfx{border:1px solid var(--line2);border-left:0;background:var(--card);color:var(--ink3);border-radius:0 8px 8px 0;cursor:pointer;padding:2px 7px;font-size:15px;line-height:1.2}.sfx:hover{color:var(--bad)}
+.stars{color:#E0A526;letter-spacing:1px}
+.offline{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#8A5A00;color:#fff;padding:9px 16px;border-radius:99px;z-index:60;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.tour{max-width:440px}.tour ol{margin:6px 0 0 18px;padding:0;line-height:1.7}.tour li{margin-bottom:6px}
+.kbd-row{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}.kbd-row kbd{border:1px solid var(--line2);border-radius:5px;padding:1px 7px;background:var(--card2);font-size:12px;min-width:48px;text-align:center}
+@media print{
+body.print-doc #app,body.print-doc .drawer,body.print-doc .drawer-back,body.print-doc .docbar{display:none!important}
+body.print-doc,body.print-doc #modalBack{background:#fff!important;position:static!important;display:block!important;overflow:visible!important}
+body.print-doc .modal{box-shadow:none!important;width:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;background:#fff!important}
+body.print-doc .docpage{border:0;padding:0;font-size:12pt}
+}

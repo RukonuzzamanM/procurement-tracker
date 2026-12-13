@@ -72,11 +72,27 @@ export function openModal(html, wide) {
   if (f) f.focus();
 }
 export function closeModal() { const b = $('#modalBack'); b.hidden = true; b.innerHTML = ''; }
-export function openDrawer(title, sub, body, foot) {
-  $('#drawer').innerHTML = `<div class="dr-head"><button class="x" data-act="drawerClose" aria-label="${esc(t('btn.close'))}">×</button><div style="font-weight:600;font-size:15px">${esc(title)}</div><div class="sm" style="opacity:.8">${esc(sub || '')}</div></div><div class="dr-body">${body}</div>${foot ? `<div class="dr-foot">${foot}</div>` : ''}`;
-  $('#drawer').classList.remove('wide'); $('#drawer').hidden = false; $('#drawerBack').hidden = false;
+// অবস্থার রঙিন চিপ (চলমান / সম্পন্ন / বাতিল / অপেক্ষমাণ / সক্রিয়)
+const ST_CLS = {completed: 'ok', active: 'ok', approved: 'ok', cancelled: 'bad', inactive: 'bad', pending: 'warn', running: 'acc'};
+export const stChip = (s, label) => `<span class="chip dot ${ST_CLS[s] || ''}">${esc(label || t('st.' + s))}</span>`;
+
+// সাইড উইন্ডো: ভেতর থেকে আরেকটা খুললে আগেরটা স্ট্যাকে থাকে, "‹" চাপলে ফিরে যায়
+let DST = [], DCUR = null;
+export function openDrawer(title, sub, body, foot, opts = {}) {
+  const dr = $('#drawer');
+  if (dr.hidden) DST = [];
+  else if (DCUR && DCUR.title !== title) DST.push({...DCUR, html: dr.innerHTML, wide: dr.classList.contains('wide')});
+  DCUR = {title, restore: opts.restore};
+  dr.innerHTML = `<div class="dr-head"><button class="x" data-act="drawerClose" aria-label="${esc(t('btn.close'))}">×</button><button class="x back" data-act="drawerBack" aria-label="${esc(t('btn.back'))}" title="${esc(t('btn.back'))}" ${DST.length ? '' : 'hidden'}>‹</button><div style="font-weight:600;font-size:15px">${esc(title)}</div><div class="sm" style="opacity:.8">${esc(sub || '')}</div></div><div class="dr-body">${body}</div>${foot ? `<div class="dr-foot">${foot}</div>` : ''}`;
+  dr.classList.remove('wide'); dr.hidden = false; $('#drawerBack').hidden = false;
 }
-export function closeDrawer() { $('#drawer').hidden = true; $('#drawerBack').hidden = true; $('#drawer').innerHTML = ''; }
+export function backDrawer() {
+  const s = DST.pop(), dr = $('#drawer'); if (!s) return;
+  dr.innerHTML = s.html; dr.classList.toggle('wide', !!s.wide); DCUR = {title: s.title, restore: s.restore};
+  const b = dr.querySelector('.back'); if (b) b.hidden = !DST.length;
+  if (s.restore) s.restore();
+}
+export function closeDrawer() { DST = []; DCUR = null; $('#drawer').hidden = true; $('#drawerBack').hidden = true; $('#drawer').innerHTML = ''; }
 
 // হ্যাঁ/না নিশ্চিতকরণ (ব্রাউজারের confirm-এর বদলে)
 export function ask(text, okLabel, danger) {
@@ -92,6 +108,7 @@ export function ask(text, okLabel, danger) {
 
 // ---- আইকন (ছোট SVG) ----
 const P = {
+  search: 'M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
   chart: 'M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z',
   dash: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   cart: 'M7 18a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 007 17h12v-2H7.4l1.1-2h7.5a2 2 0 001.7-1l3.6-6.5A1 1 0 0020.4 4H5.2l-.9-2H1z',

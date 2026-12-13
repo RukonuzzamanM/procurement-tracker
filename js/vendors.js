@@ -1,5 +1,5 @@
 // vendor তালিকা: খোঁজা, বিস্তারিত (সাইড উইন্ডো), যোগ/সম্পাদনা, অনুমোদন, আমদানি
-import {S, ACT, $, $$, esc, t, toast, dig, money, pick, openModal, closeModal, openDrawer, closeDrawer, ask, isAdmin} from './state.js';
+import {S, ACT, $, $$, esc, t, toast, dig, money, pick, openModal, closeModal, openDrawer, closeDrawer, ask, isAdmin, stChip} from './state.js';
 import {F, cref, dref, stamp, audit} from './fb.js';
 import {loadVendors, loadVcats} from './data.js';
 import {refresh} from './nav.js';
@@ -62,7 +62,7 @@ const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
 const vData = (v, over) => ({
   code: v.code || '', name: v.name, nameBn: v.nameBn || '', address: v.address || '', area: v.area || '', contact: v.contact || '',
   phone: v.phone || '', email: v.email || '', categories: v.categories || [], woman: !!v.woman, active: v.active !== false,
-  status: v.status || 'approved', createdBy: v.createdBy || S.me.uid, ...stamp(S.me.uid), ...(over || {}),
+  status: v.status || 'approved', createdBy: v.createdBy || S.me.uid, ...(v.rating != null ? {rating: v.rating, rnote: v.rnote || ''} : {}), ...stamp(S.me.uid), ...(over || {}),
 });
 
 // দ্রুত নতুন vendor (কোটেশনের সময় টাইপ করা নাম): admin হলে অনুমোদিত, নইলে অপেক্ষমাণ
@@ -82,6 +82,7 @@ function detail(v) {
     ${kv('f.phone', esc(v.phone))}${kv('f.email', v.email ? `<a href="mailto:${esc(v.email)}">${esc(v.email)}</a>` : '')}
     ${kv('v.cats', (v.categories || []).map(c => `<span class="chip">${esc(catName(c))}</span>`).join(' '))}
     ${kv('f.status', `<span class="chip ${v.status === 'pending' ? 'warn' : v.active ? 'ok' : 'bad'}">${esc(v.status === 'pending' ? t('st.pending') : v.active ? t('st.active') : t('st.inactive'))}</span>${v.woman ? ` <span class="chip warn">♀ ${esc(t('v.woman'))}</span>` : ''}`)}
+    ${v.rating ? kv('v.rate', `<span class="stars">${'★'.repeat(v.rating)}<span class="mut3">${'☆'.repeat(5 - v.rating)}</span></span>${v.rnote ? ' · ' + esc(v.rnote) : ''}`) : ''}
   </dl>
 `;
 }
@@ -106,15 +107,35 @@ Object.assign(ACT, {
     const v = S.vendors.find(x => x.id === el.dataset.p); if (!v) return;
     const adm = isAdmin();
     const pr = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button>`;
-    const foot = pr + (adm ? `${v.status === 'pending' ? `<button class="btn pri" data-act="vApprove" data-p="${esc(v.id)}">${esc(t('v.approve'))}</button>` : ''}<button class="btn" data-act="vEdit" data-p="${esc(v.id)}">${esc(t('btn.edit'))}</button>` : '');
+    const foot = pr + (adm ? `${v.status === 'pending' ? `<button class="btn pri" data-act="vApprove" data-p="${esc(v.id)}">${esc(t('v.approve'))}</button>` : ''}<button class="btn" data-act="vRate" data-p="${esc(v.id)}">${esc(t('v.rate.set'))}</button><button class="btn" data-act="vEdit" data-p="${esc(v.id)}">${esc(t('btn.edit'))}</button>` : '');
     openDrawer(pick(v.nameBn, v.name), (v.code || '') + (v.area ? ' · ' + v.area : ''), detail(v), foot);
     if (adm) F.D.getDocs(F.D.query(cref('purchases'), F.D.where('vendorId', '==', v.id))).then(sn => {
-      const rows = sn.docs.map(d => d.data()), body = $('#drawer .dr-body'); if (!body || $('#drawer').hidden) return;
+      const rows = sn.docs.map(d => d.data()), body = $('#drawer .dr-body'); if (!body || $('#drawer').hidden || body.closest('.drawer').querySelector('.dr-head > div').innerText !== pick(v.nameBn, v.name)) return;
       const sum = rows.reduce((a, r) => a + (Number(r.awardAmount) || 0), 0);
-      body.insertAdjacentHTML('beforeend', `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('v.hist'))}</h4>${rows.length ? `<div class="mut sm" style="margin-bottom:6px">${esc(t('v.hist.sum', {n: dig(rows.length), sum: money(sum)}))}</div>` + rows.map(r => `<div class="sm" style="padding:5px 0;border-bottom:1px solid var(--line)"><b class="mono">${esc(r.code)}</b> · ${esc(r.title)}<br><span class="mut">${esc(money(r.awardAmount))} · ${esc(t('st.' + r.status))}</span></div>`).join('') : `<div class="mut3 sm">${esc(t('v.hist.none'))}</div>`}`);
+      const lv = rows.filter(r => r.status !== 'cancelled'), won = lv.filter(r => r.awardAmount != null);
+      const disc = won.filter(r => Number(r.estimate) > 0).map(r => (r.estimate - r.awardAmount) / r.estimate * 100);
+      const tsx = x => (x && x.toDate ? x.toDate().getTime() : 0);
+      const dd = rows.filter(r => r.status === 'completed' && r.st && tsx(r.st.need) && tsx(r.st.payment)).map(r => (tsx(r.st.payment) - tsx(r.st.need)) / 864e5);
+      const unp = lv.reduce((a, r) => a + (r.bills || []).filter(b => !b.pd).length, 0);
+      const stat = (k, val) => `<div class="stat"><div class="k">${esc(t(k))}</div><div class="v sm">${val}</div></div>`;
+      const stats = `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('v.stats'))}</h4><div class="sumbar">${stat('v.st.sel', dig(won.length))}${stat('v.st.award', esc(money(won.reduce((a, r) => a + (Number(r.awardAmount) || 0), 0))))}${stat('v.st.disc', disc.length ? dig(Math.round(disc.reduce((a, x) => a + x, 0) / disc.length * 10) / 10) + '%' : '—')}${stat('v.st.days', dd.length ? dig(Math.round(dd.reduce((a, x) => a + x, 0) / dd.length * 10) / 10) : '—')}${stat('v.st.unpaid', dig(unp))}</div>`;
+      body.insertAdjacentHTML('beforeend', stats + `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('v.hist'))}</h4>${rows.length ? `<div class="mut sm" style="margin-bottom:6px">${esc(t('v.hist.sum', {n: dig(rows.length), sum: money(sum)}))}</div>` + rows.map(r => `<div class="sm click" data-act="pOpen" data-p="${esc(r.code)}" style="padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer"><b class="mono">${esc(r.code)}</b> · ${esc(r.title)}<br><span class="mut">${esc(money(r.awardAmount))}</span> ${stChip(r.status)}</div>`).join('') : `<div class="mut3 sm">${esc(t('v.hist.none'))}</div>`}`);
     }).catch(() => {});
   },
   vNew: () => openModal(form(null), true),
+  vRate: el => {
+    const v = S.vendors.find(x => x.id === el.dataset.p); if (!v) return;
+    openModal(`<h3>${esc(t('v.rate'))} · ${esc(pick(v.nameBn, v.name))}</h3><div class="fld"><label class="lbl">${esc(t('v.rate.set'))}</label><div class="pick" id="vRt">${[1, 2, 3, 4, 5].map(i => `<button type="button" class="${(v.rating || 0) === i ? 'on' : ''}" data-act="vRatePick" data-p="${i}">${'★'.repeat(i)}</button>`).join('')}</div></div>
+      <div class="fld"><label class="lbl">${esc(t('v.rate.note'))}</label><textarea class="txa" id="vRn" rows="2" maxlength="300">${esc(v.rnote || '')}</textarea></div>
+      <div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.cancel'))}</button><button class="btn pri" data-act="vRateSave" data-p="${esc(v.id)}">${esc(t('btn.save'))}</button></div>`);
+  },
+  vRatePick: el => { $$('#vRt button').forEach(b => b.classList.toggle('on', b === el)); },
+  vRateSave: async el => {
+    const v = S.vendors.find(x => x.id === el.dataset.p), on = $('#vRt .on'); if (!v) return;
+    const rating = on ? Number(on.dataset.p) : 0, rnote = $('#vRn').value.trim().slice(0, 300);
+    await F.D.updateDoc(dref('vendors', v.id), {rating, rnote, ...stamp(S.me.uid)});
+    audit('vendorEdit', `${v.name} · ${rating}★`, v.code); closeModal(); S.vendors = null; await loadVendors(true); refresh(); toast(t('saved'));
+  },
   vEdit: el => { const v = S.vendors.find(x => x.id === el.dataset.p); if (v) { closeDrawer(); openModal(form(v), true); } },
   vSave: async el => {
     const id = el.dataset.p, old = id ? S.vendors.find(x => x.id === id) : null;

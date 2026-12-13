@@ -1,5 +1,5 @@
 // ক্রয়: তালিকা, নতুন ক্রয় (ইউনিক কোডসহ), বিস্তারিত সাইড উইন্ডো, ধাপ এগোনো
-import {S, ACT, $, $$, esc, t, toast, dig, short, money, pick, fdate, openModal, closeModal, openDrawer, closeDrawer, ask, isAdmin, methodChip} from './state.js';
+import {S, ACT, $, $$, esc, t, toast, dig, short, money, pick, fdate, openModal, closeModal, openDrawer, closeDrawer, ask, isAdmin, methodChip, stChip} from './state.js';
 import {F, dref, cref, stamp, audit, auditEntry} from './fb.js';
 import {loadPurchases, loadUsers, loadVendors} from './data.js';
 import {TYPES, METHODS, STAGES, PFX, codeYear, counterKey, makeCode, limitCheck} from './defaults.js';
@@ -7,6 +7,8 @@ import {refresh} from './nav.js';
 import {addItemCode, CODE_RE} from './items.js';
 import {quickVendor} from './vendors.js';
 import {csvCell} from './state.js';
+import {dueInfo, loadTemplates, askName, loadExtra} from './extras.js';
+import './docs.js';
 
 const FL = {q: '', method: '', type: '', status: '', owner: ''};
 const FP = {type: 'goods', method: 'rfq'};
@@ -14,7 +16,7 @@ const MCOL = {direct: '#8E8C84', rfq: '#1D9E75', ltm: '#7F77DD', otm: '#D85A30'}
 const localDate = (dt) => { const d = dt || new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const stName = k => t('stage.' + k);
 const ownerName = uid => { const u = (S.users || []).find(x => x.uid === uid); return u ? (u.name || u.email) : (uid === S.me.uid ? S.profile.name : '—'); };
-const statusChip = p => `<span class="chip ${p.status === 'completed' ? 'ok' : p.status === 'cancelled' ? 'bad' : 'acc'}">${esc(t('st.' + p.status))}</span>`;
+const statusChip = p => stChip(p.status);
 
 function visible() {
   const q = FL.q.trim().toLowerCase();
@@ -25,7 +27,7 @@ function visible() {
 function progress(p) {
   const n = STAGES[p.method].length, d = Math.min(p.done, n);
   const label = d >= n ? t('pur.completed') : stName(STAGES[p.method][d]);
-  return `<div class="prog ${d >= n ? 'done' : ''}" title="${dig(d)}/${dig(n)}"><i style="width:${Math.round(d / n * 100)}%"></i></div><div class="mut3 sm">${esc(label)}</div>`;
+  return `<div class="prog ${d >= n ? 'done' : ''}" title="${dig(d)}/${dig(n)}"><i style="width:${Math.round(d / n * 100)}%"></i></div><div class="mut3 sm">${esc(label)}</div>${(() => { const di = dueInfo(p); return di ? `<span class="chip dot ${di.cls}">${esc(di.text)}</span>` : ''; })()}`;
 }
 function rows() {
   const list = visible(), adm = isAdmin();
@@ -51,9 +53,10 @@ const filterText = () => {
   return a.length ? a.join(' · ') : t('pur.allm');
 };
 
+const sfBar = () => { const a = JSON.parse(localStorage.getItem('pt_sf_' + S.me.uid) || '[]'); return `<div class="row sfbar" style="margin:-4px 0 10px;gap:6px;flex-wrap:wrap">${a.map((x, i) => `<span class="sf"><button class="btn sm" data-act="sfApply" data-i="${i}">★ ${esc(x.n)}</button><button class="sfx" data-act="sfDel" data-i="${i}" aria-label="${esc(t('btn.delete'))}">×</button></span>`).join('')}<button class="btn sm" data-act="sfSave">${esc(t('sf.save'))}</button></div>`; };
 export async function render() {
   const adm = isAdmin();
-  await Promise.all([loadPurchases(true), adm ? loadUsers() : null]);
+  await Promise.all([loadPurchases(true), adm ? loadUsers() : null, loadExtra()]);
   const sel = (id, cur, all, opts) => `<select class="sel" id="${id}" style="max-width:170px"><option value="">${esc(all)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `<div class="print-only" style="margin-bottom:8px"><b>${esc(t('nav.purchases'))}</b> · <span id="pFt"></span> · ${esc(fdate(new Date()))}</div><div class="row" id="pBar" style="margin-bottom:12px">
     <input class="inp" id="pQ" style="max-width:240px" placeholder="${esc(t('pur.search'))}" value="${esc(FL.q)}">
@@ -62,6 +65,7 @@ export async function render() {
     ${sel('pS', FL.status, t('pur.alls'), [['running', t('st.running')], ['completed', t('st.completed')], ['cancelled', t('st.cancelled')]])}
     ${adm ? sel('pO', FL.owner, t('pur.allo'), S.users.map(u => [u.uid, u.name || u.email])) : ''}
     <div class="sp"></div><span class="mut sm" id="pCnt"></span><button class="btn" data-act="pCsv">Excel (CSV)</button><button class="btn" data-act="pListPrint">${esc(t('rep.print'))}</button><button class="btn pri" data-act="pNew">+ ${esc(t('pur.new'))}</button></div>
+    ${sfBar()}
     <div class="mut sm" style="margin:-4px 0 10px">${esc(t(adm ? 'pur.scope.admin' : 'pur.scope.user'))}</div>
     <div class="tw"><table class="tbl"><thead><tr><th>${esc(t('v.code'))}</th><th>${esc(t('f.name'))}</th><th>${esc(t('pur.type'))}</th><th>${esc(t('pur.method'))}</th><th>${esc(t('pur.est'))}</th><th>${esc(t('pur.progress'))}</th><th>${esc(t('f.status'))}</th>${adm ? `<th>${esc(t('pur.owner'))}</th>` : ''}</tr></thead><tbody id="pBody">${rows()}</tbody></table></div><div id="pSum" style="margin-top:12px"></div>`;
 }
@@ -213,6 +217,7 @@ async function showDrawer(id) {
     <dt>${esc(t('pur.est'))}</dt><dd>${esc(money(p.estimate))}</dd>
     ${p.dept ? `<dt>${esc(t('pur.dept'))}</dt><dd>${esc(p.dept)}</dd>` : ''}${p.notes ? `<dt>${esc(t('pur.notes'))}</dt><dd>${esc(p.notes)}</dd>` : ''}
     <dt>${esc(t('f.status'))}</dt><dd>${statusChip(p)}</dd>
+    ${p.due || canAct ? `<dt>${esc(t('pur.due'))}</dt><dd>${p.due ? esc(p.due) : '—'} ${(() => { const di = dueInfo(p); return di ? `<span class="chip dot ${di.cls}">${esc(di.text)}</span>` : ''; })()}${canAct ? ` <a href="#" data-act="pDue" data-p="${esc(p.id)}">${esc(t('pur.due.set'))}</a>` : ''}</dd>` : ''}
     ${adm ? `<dt>${esc(t('pur.owner'))}</dt><dd>${esc(ownerName(p.ownerUid))}</dd>` : ''}
     <dt>${esc(t('pur.created'))}</dt><dd>${esc(fdate(p.createdAt))}</dd></dl>
     ${p.status === 'cancelled' && p.cancel ? `<div class="err" style="margin-top:12px"><b>${esc(t('pur.cancelled'))}</b> · ${esc(t(p.cancel.issued ? 'pur.c.after' : 'pur.c.before'))}<br>${esc(p.cancel.reason)}${p.cancel.retender ? `<br>${esc(t('pur.c.re'))}: <b>${esc(p.cancel.retender)}</b>` : ''}<div class="sm mut3">${esc(fdate(p.cancel.at))} · ${esc(t('pur.c.atstage'))}: ${esc(p.cancel.atStage >= 1 ? stName(STAGES[p.method][Math.min(p.cancel.atStage, n) - 1]) : '—')}</div></div>` : ''}
@@ -221,7 +226,7 @@ async function showDrawer(id) {
     ${p.over ? `<div class="note" style="margin-top:12px"><b>${esc(t('pur.over'))}:</b> ${esc(p.overReason)}</div>` : ''}
     <h4 style="margin:18px 0 10px;font-size:13px">${esc(t('pur.timeline'))} · ${dig(Math.min(p.done, n))}/${dig(n)}</h4><ul class="tl">${tl}</ul>${hist}`;
   const next = p.status === 'running' ? STAGES[p.method][p.done] : null;
-  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && p.status !== 'cancelled' && p.done > 1 ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
+  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button><button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button><button class="btn" data-act="pClone" data-p="${esc(p.id)}">${esc(t('pur.clone'))}</button><button class="btn" data-act="pTpl" data-p="${esc(p.id)}">${esc(t('pur.tpl.save'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && p.status !== 'cancelled' && p.done > 1 ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
   openDrawer(p.code, p.title, body, foot);
   $('#drawer .dr-head').style.background = MCOL[p.method];
 }
@@ -251,12 +256,47 @@ function quotesBlock(p, canAct) {
 const actLabel = a => { const k = 'act.' + a, v = t(k); return v === k ? a : v; };
 async function reopen(id) { await loadPurchases(true); if ($('#pBody')) { $('#pBody').innerHTML = rows(); if ($('#pSum')) $('#pSum').innerHTML = sumHtml(); } await showDrawer(id); }
 
+async function openNew(pre, tid) {
+  if (!S.settings.itemCodes.some(x => x.on)) return toast(t('pur.noitems'), true);
+  const tp = await loadTemplates();
+  if (pre) { FP.type = pre.type; FP.method = pre.method; }
+  openModal(formBody(null), true); bindForm(null);
+  const h = $('.modal h3');
+  if (h && tp.length) h.insertAdjacentHTML('afterend', `<div class="fld"><label class="lbl">${esc(t('pur.tpl.from'))}</label><div class="row"><select class="sel" id="fpTpl" data-change="tplPick" style="flex:1"><option value="">${esc(t('pur.tpl.none'))}</option>${tp.map(x => `<option value="${esc(x.id)}" ${x.id === tid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${tid ? `<button class="btn sm dng" type="button" data-act="tplDel">${esc(t('btn.delete'))}</button>` : ''}</div></div>`);
+  const tsel = $('#fpTpl'); if (tsel) tsel.onchange = () => ACT.tplPick(tsel);
+  if (pre) { const setv = (id, v) => { const e = $('#' + id); if (e) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }; setv('fpItem', pre.item || ''); setv('fpEst', pre.estimate || ''); setv('fpTitle', pre.title || ''); setv('fpDept', pre.dept || ''); }
+}
 Object.assign(ACT, {
-  pOpen: el => showDrawer(el.dataset.p),
-  pNew: () => {
-    if (!S.settings.itemCodes.some(x => x.on)) return toast(t('pur.noitems'), true);
-    openModal(formBody(null), true); bindForm(null);
+  pOpen: async el => { if (!S.purchases) await loadPurchases(); showDrawer(el.dataset.p); },
+  pNew: async () => { await openNew(null); },
+  pClone: async el => { const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return; closeDrawer(); await openNew({type: p.type, method: p.method, item: p.item, title: p.title, dept: p.dept, estimate: p.estimate}); },
+  pTpl: async el => {
+    const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
+    const name = await askName(t('pur.tpl.save'), t('pur.tpl.name'), p.title.slice(0, 60)); if (!name) return;
+    const id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await F.D.setDoc(dref('templates', id), {ownerUid: S.me.uid, name: name.slice(0, 80), type: p.type, method: p.method, item: p.item, title: p.title.slice(0, 200), dept: p.dept || '', estimate: Number(p.estimate) || 0, createdAt: F.D.serverTimestamp()});
+    S.tpls = null; toast(t('pur.tpl.saved'));
   },
+  tplPick: async el => { const x = (S.tpls || []).find(z => z.id === $('#fpTpl').value); await openNew(x || null, x ? x.id : ''); },
+  tplDel: async () => {
+    const id = $('#fpTpl').value; if (!id) return; if (!await ask(t('pur.tpl.del') + '?', t('btn.delete'), true)) return;
+    await F.D.deleteDoc(dref('templates', id)); S.tpls = null; await openNew(null);
+  },
+  pDue: el => {
+    const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
+    openModal(`<h3>${esc(t('pur.due'))} · ${esc(p.code)}</h3><div class="fld"><label class="lbl">${esc(t('pur.due.h'))}</label><input class="inp" type="date" id="dueV" value="${esc(p.due || '')}"></div><div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.cancel'))}</button><button class="btn pri" data-act="pDueSave" data-p="${esc(p.id)}">${esc(t('btn.save'))}</button></div>`);
+  },
+  pDueSave: async el => {
+    const p = S.purchases.find(x => x.id === el.dataset.p), v = $('#dueV').value || ''; if (!p) return;
+    try { auditNext('purchaseEdit', `${t('pur.due')}: ${v || '—'}`, p.code); await txUpd(p.id, c => { if (c.status !== 'running') throw stale(); return {due: v}; }); closeModal(); await loadPurchases(true); reopen(p.id); toast(t('saved')); }
+    catch (e) { toast(e.code === 'stale' ? t('pur.err.stale') : t('err.act') + ' ' + (e.code || ''), true); }
+  },
+  sfSave: async () => {
+    const n = await askName(t('sf.title'), t('sf.name'), ''); if (!n) return;
+    const k = 'pt_sf_' + S.me.uid, a = JSON.parse(localStorage.getItem(k) || '[]'); a.push({n: n.slice(0, 40), f: {...FL}}); localStorage.setItem(k, JSON.stringify(a.slice(-12))); refresh();
+  },
+  sfApply: el => { const a = JSON.parse(localStorage.getItem('pt_sf_' + S.me.uid) || '[]'), x = a[Number(el.dataset.i)]; if (x) { Object.assign(FL, {q: '', method: '', type: '', status: '', owner: ''}, x.f); refresh(); } },
+  sfDel: el => { const k = 'pt_sf_' + S.me.uid, a = JSON.parse(localStorage.getItem(k) || '[]'); a.splice(Number(el.dataset.i), 1); localStorage.setItem(k, JSON.stringify(a)); refresh(); },
   fpType: el => { FP.type = el.dataset.p; fpUpdate(null); },
   fpMethod: el => { FP.method = el.dataset.p; fpUpdate(null); },
   fpSave: async el => {

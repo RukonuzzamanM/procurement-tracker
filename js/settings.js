@@ -6,6 +6,7 @@ import {refresh} from './nav.js';
 import {demoCard} from './demo.js';
 import {pendingItems} from './items.js';
 import {loadPurchases, loadUsers} from './data.js';
+import {loadExtra, extraCard} from './extras.js';
 
 let draft = null;
 const LM = ['direct', 'rfq', 'ltm'];
@@ -13,7 +14,7 @@ const LM = ['direct', 'rfq', 'ltm'];
 function fresh() { draft = JSON.parse(JSON.stringify(S.settings)); delete draft._default; delete draft._exists; }
 
 export async function render() {
-  await loadUsers().catch(() => {});
+  await Promise.all([loadUsers().catch(() => {}), loadExtra()]);
   if (!draft) fresh();
   else for (const x of S.settings.itemCodes) if (!draft.itemCodes.some(y => y.c === x.c)) draft.itemCodes.push({...x});
   const d = draft;
@@ -50,6 +51,7 @@ export async function render() {
     }).join('')}<td class="mut sm" style="vertical-align:middle">${esc(t('set.limit.otm'))}</td></tr>`).join('')}
     </tbody></table></div><div class="hint" style="margin-top:8px">${esc(t('set.limits.h'))}</div></div>
 
+  ${extraCard()}
   ${demoCard()}
   <div class="card"><h3>${esc(t('set.backup'))}</h3><div class="hint" style="margin:-6px 0 8px">${esc(t('set.backup.h'))}</div><button class="btn" data-act="setBackup">${esc(t('set.backup.btn'))}</button></div>
   <div class="row"><button class="btn pri" data-act="setSave">${esc(t('btn.save'))}</button><button class="btn" data-act="setReset">${esc(t('btn.reset'))}</button></div>`;
@@ -98,6 +100,7 @@ Object.assign(ACT, {
       for (const c of ['purchases', 'vendors', 'vcats', 'users', 'audit', 'counters', 'settings']) { const sn = await F.D.getDocs(cref(c)); dump[c] = sn.docs.map(d => ({id: d.id, ...d.data()})); }
       const blob = new Blob([JSON.stringify(dump, null, 1)], {type: 'application/json'});
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `procurement-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      localStorage.setItem('pt_lastbackup', String(Date.now()));
       audit('export', `backup · purchases ${dump.purchases.length} · vendors ${dump.vendors.length}`); toast(t('set.backup.ok'));
     } catch (e) { toast(t('err.act') + ' ' + (e.code || ''), true); }
     el.disabled = false;
