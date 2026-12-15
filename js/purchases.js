@@ -2,7 +2,8 @@
 import {S, ACT, $, $$, esc, t, toast, dig, short, money, pick, fdate, openModal, closeModal, openDrawer, closeDrawer, ask, isAdmin, methodChip, stChip} from './state.js';
 import {F, dref, cref, stamp, audit, auditEntry} from './fb.js';
 import {loadPurchases, loadUsers, loadVendors} from './data.js';
-import {TYPES, METHODS, STAGES, PFX, codeYear, counterKey, makeCode, limitCheck} from './defaults.js';
+import {TYPES, METHODS, STAGES, PFX, codeYear, counterKey, makeCode, limitCheck, visKeys, isHidden, visDone, nextKey} from './defaults.js';
+import {attachVendorPick, pickedVendor} from './vpick.js';
 import {refresh} from './nav.js';
 import {addItemCode, CODE_RE} from './items.js';
 import {quickVendor} from './vendors.js';
@@ -15,6 +16,8 @@ const FP = {type: 'goods', method: 'rfq'};
 const MCOL = {direct: '#8E8C84', rfq: '#1D9E75', ltm: '#7F77DD', otm: '#D85A30'};
 const localDate = (dt) => { const d = dt || new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const stName = k => t('stage.' + k);
+// DPM-তে চাহিদা+স্বয়ংক্রিয় অনুমোদন (done=2) এর নিচে ফেরা যায় না; অন্যগুলোতে চাহিদার নিচে নয়
+const undoMin = p => (p.method === 'direct' ? 2 : 1);
 const ownerName = uid => { const u = (S.users || []).find(x => x.uid === uid); return u ? (u.name || u.email) : (uid === S.me.uid ? S.profile.name : '—'); };
 const statusChip = p => stChip(p.status);
 
@@ -25,8 +28,8 @@ function visible() {
     && (!q || `${p.code} ${p.title} ${p.dept}`.toLowerCase().includes(q)));
 }
 function progress(p) {
-  const n = STAGES[p.method].length, d = Math.min(p.done, n);
-  const label = d >= n ? t('pur.completed') : stName(STAGES[p.method][d]);
+  const n = visKeys(p.method).length, d = Math.min(visDone(p), n), nk = nextKey(p);
+  const label = d >= n || !nk ? t('pur.completed') : stName(nk);
   return `<div class="prog ${d >= n ? 'done' : ''}" title="${dig(d)}/${dig(n)}"><i style="width:${Math.round(d / n * 100)}%"></i></div><div class="mut3 sm">${esc(label)}</div>${(() => { const di = dueInfo(p); return di ? `<span class="chip dot ${di.cls}">${esc(di.text)}</span>` : ''; })()}`;
 }
 function rows() {
@@ -193,10 +196,16 @@ async function createPurchase(f, item, extra) {
   throw Object.assign(new Error(t('pur.err.collision')), {cause: lastErr});
 }
 
+// DPM: চাহিদার পরপরই অনুমোদন ধাপ নিঃশব্দে সম্পন্ন (এক ধাপ, সাধারণ লেনদেন)
+async function autoApprove(code) {
+  auditNext('purchaseStage', 'approval (2/6) auto', code);
+  await txUpd(code, c => { if (c.status !== 'running' || c.done !== 1) throw stale(); return {done: 2, status: 'running', 'st.approval': F.D.serverTimestamp(), 'stBy.approval': S.me.uid}; });
+}
+
 /* ---------- বিস্তারিত (সাইড উইন্ডো) ---------- */
 async function showDrawer(id) {
   const p = S.purchases.find(x => x.id === id); if (!p) return;
-  const adm = isAdmin(), mine = p.ownerUid === S.me.uid, n = STAGES[p.method].length;
+  const adm = isAdmin(), mine = p.ownerUid === S.me.uid, n = visKeys(p.method).length;
   const canAct = p.status === 'running' && (adm || mine);
   let hist = '';
   if (adm) {
@@ -206,8 +215,9 @@ async function showDrawer(id) {
       hist = `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('pur.history'))}</h4>${rows.length ? rows.map(r => `<div class="sm" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="mut3">${esc(fdate(r.t))}</span> · ${esc(r.email)}<br><span class="chip">${esc(actLabel(r.action))}</span> <span class="mut">${esc(r.detail)}</span></div>`).join('') : `<div class="mut3 sm">${esc(t('pur.nohist'))}</div>`}`;
     } catch (e) { hist = ''; }
   }
-  const tl = STAGES[p.method].map((k, i) => {
-    const done = i < p.done, cur = i === p.done && p.status === 'running', ts = p.st && p.st[k];
+  const nkey = nextKey(p);
+  const tl = STAGES[p.method].map((k, i) => ({k, i})).filter(x => !isHidden(p.method, x.k)).map(({k, i}) => {
+    const done = i < p.done, cur = k === nkey && p.status === 'running', ts = p.st && p.st[k];
     return `<li class="${done ? 'd' : cur ? 'c' : ''}"><b style="font-weight:${cur ? 600 : 400};${!done && !cur ? 'color:var(--ink3)' : ''}">${esc(stName(k))}</b>${ts && ts.toDate ? `<div class="w">${esc(fdate(ts))}</div>` : ''}</li>`;
   }).join('');
   const body = `<dl class="kv">
@@ -224,9 +234,9 @@ async function showDrawer(id) {
     ${quotesBlock(p, canAct)}
     ${billsBlock(p, canAct || (adm && p.status === 'completed'))}
     ${p.over ? `<div class="note" style="margin-top:12px"><b>${esc(t('pur.over'))}:</b> ${esc(p.overReason)}</div>` : ''}
-    <h4 style="margin:18px 0 10px;font-size:13px">${esc(t('pur.timeline'))} · ${dig(Math.min(p.done, n))}/${dig(n)}</h4><ul class="tl">${tl}</ul>${hist}`;
-  const next = p.status === 'running' ? STAGES[p.method][p.done] : null;
-  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button><button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button><button class="btn" data-act="pClone" data-p="${esc(p.id)}">${esc(t('pur.clone'))}</button><button class="btn" data-act="pTpl" data-p="${esc(p.id)}">${esc(t('pur.tpl.save'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && p.status !== 'cancelled' && p.done > 1 ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
+    <h4 style="margin:18px 0 10px;font-size:13px">${esc(t('pur.timeline'))} · ${dig(Math.min(visDone(p), n))}/${dig(n)}</h4><ul class="tl">${tl}</ul>${hist}`;
+  const next = p.status === 'running' ? nextKey(p) : null;
+  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button><button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button><button class="btn" data-act="pClone" data-p="${esc(p.id)}">${esc(t('pur.clone'))}</button><button class="btn" data-act="pTpl" data-p="${esc(p.id)}">${esc(t('pur.tpl.save'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && p.status !== 'cancelled' && p.done > undoMin(p) ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
   openDrawer(p.code, p.title, body, foot);
   $('#drawer .dr-head').style.background = MCOL[p.method];
 }
@@ -251,12 +261,12 @@ function quotesBlock(p, canAct) {
   return `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('pur.quotes'))}</h4>
     ${p.vendorId ? `<div class="info" style="margin-bottom:8px">${esc(t('pur.awarded'))}: <b>${esc(p.vendorName)}</b>${p.awardAmount != null ? ' · ' + esc(money(p.awardAmount)) : ''}</div>` : ''}
     ${q.map((x, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x.n)}</b> <span class="mut3 sm">${esc(x.c || "")}</span>${x.sel ? ` <span class="chip ok">${esc(t('pur.selected'))}</span>` : ''}</div><div class="sp"></div><div class="mono">${esc(money(x.a))}</div>${canAct ? `<button class="btn sm" data-act="pQSel" data-p="${esc(p.id)}" data-i="${i}">${esc(t(x.sel ? 'pur.unsel' : 'pur.sel'))}</button><button class="btn sm" data-act="pQDel" data-p="${esc(p.id)}" data-i="${i}">×</button>` : ''}</div>`).join('')}
-    ${canAct && q.length < 10 ? `<div style="margin-top:8px"><button class="btn sm" data-act="pQAdd" data-p="${esc(p.id)}">+ ${esc(t('pur.qadd'))}</button></div>` : ''}`;
+    ${canAct && (p.method === 'direct' ? !q.length : q.length < 10) ? `<div style="margin-top:8px"><button class="btn sm" data-act="pQAdd" data-p="${esc(p.id)}">+ ${esc(t(p.method === 'direct' ? 'pur.dpm.vendor' : 'pur.qadd'))}</button></div>` : ''}`;
 }
 const actLabel = a => { const k = 'act.' + a, v = t(k); return v === k ? a : v; };
 async function reopen(id) { await loadPurchases(true); if ($('#pBody')) { $('#pBody').innerHTML = rows(); if ($('#pSum')) $('#pSum').innerHTML = sumHtml(); } await showDrawer(id); }
 
-async function openNew(pre, tid) {
+export async function openNew(pre, tid) {
   if (!S.settings.itemCodes.some(x => x.on)) return toast(t('pur.noitems'), true);
   const tp = await loadTemplates();
   if (pre) { FP.type = pre.type; FP.method = pre.method; }
@@ -313,6 +323,7 @@ Object.assign(ACT, {
     el.disabled = true;
     try {
       const code = await createPurchase(f, item, extra);
+      if (FP.method === 'direct') { try { await autoApprove(code); } catch (e) { /* পরে "কার্যাদেশ" ধাপ চাপলে নিজে থেকেই হবে */ } }
       localStorage.setItem('pt_dept', f.dept);
       closeModal(); toast(t('pur.created.ok', {c: code}));
       await loadPurchases(true); if ($('#pBody')) { $('#pBody').innerHTML = rows(); if ($('#pSum')) $('#pSum').innerHTML = sumHtml(); const c = $('#pCnt'); if (c) c.textContent = t('pur.count', {n: dig(visible().length), m: dig(S.purchases.length)}); }
@@ -331,21 +342,32 @@ Object.assign(ACT, {
   },
   pNext: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p || p.status !== 'running') return;
-    const key = STAGES[p.method][p.done], n = STAGES[p.method].length, nd = p.done + 1;
+    const key = nextKey(p), n = STAGES[p.method].length; if (!key) return;
     if (!await ask(t('pur.stage.ask', {s: stName(key)}))) return;
     try {
-      auditNext('purchaseStage', `${key} (${nd}/${n})`, p.code); await txUpd(p.id, c => { if (c.status !== 'running' || c.done !== p.done) throw stale(); return {done: nd, status: nd === n ? 'completed' : 'running', ['st.' + key]: F.D.serverTimestamp(), ['stBy.' + key]: S.me.uid}; });
+      let cur = p;
+      // লুকানো ধাপ (DPM-এর অনুমোদন) আগে নিজে নিজে সম্পন্ন করা; প্রতিটি আলাদা লেনদেন, যাতে নিয়ম অনুযায়ী একবারে এক ধাপ
+      while (STAGES[cur.method][cur.done] !== key) {
+        const hk = STAGES[cur.method][cur.done], hd = cur.done;
+        if (!isHidden(cur.method, hk)) throw stale();
+        auditNext('purchaseStage', `${hk} (${hd + 1}/${n}) auto`, cur.code);
+        await txUpd(cur.id, c => { if (c.status !== 'running' || c.done !== hd) throw stale(); return {done: hd + 1, status: 'running', ['st.' + hk]: F.D.serverTimestamp(), ['stBy.' + hk]: S.me.uid}; });
+        cur = {...cur, done: hd + 1};
+      }
+      const nd = cur.done + 1, base = cur.done;
+      auditNext('purchaseStage', `${key} (${nd}/${n})`, p.code); await txUpd(p.id, c => { if (c.status !== 'running' || c.done !== base) throw stale(); return {done: nd, status: nd === n ? 'completed' : 'running', ['st.' + key]: F.D.serverTimestamp(), ['stBy.' + key]: S.me.uid}; });
       toast(t('pur.stage.done', {s: stName(key)})); await reopen(p.id);
     } catch (e) { toast(t('pur.err.stale'), true); closeDrawer(); refresh(); }
   },
   pUndo: el => {
-    const p = S.purchases.find(x => x.id === el.dataset.p); if (!p || p.done < 2) return;
+    const p = S.purchases.find(x => x.id === el.dataset.p); if (!p || p.done <= undoMin(p)) return;
     openModal(`<h3>${esc(t('pur.undo.title'))}</h3><p class="mut">${esc(t('pur.undo.h', {s: stName(STAGES[p.method][p.done - 1])}))}</p>
       <div class="fld"><label class="lbl">${esc(t('pur.undo.reason'))}</label><textarea class="txa" id="unReason" rows="2" maxlength="300"></textarea></div>
       <div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.cancel'))}</button><button class="btn pri" data-act="pUndoGo" data-p="${esc(p.id)}">${esc(t('btn.ok'))}</button></div>`);
   },
   pUndoGo: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
+    if (p.done <= undoMin(p)) return;
     const reason = $('#unReason').value.trim(); if (!reason) return toast(t('pur.err.needreason'), true);
     const key = STAGES[p.method][p.done - 1];
     try {
@@ -374,23 +396,33 @@ Object.assign(ACT, {
   },
   pQAdd: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
-    const vs = (await loadVendors()).filter(v => v.active !== false).sort((a, b) => String(pick(a.nameBn, a.name)).localeCompare(String(pick(b.nameBn, b.name))));
-    openModal(`<h3>${esc(t('pur.qadd'))}</h3><div class="fld"><label class="lbl">${esc(t('pur.vendor'))}</label><input class="inp" id="qV" list="qVL" autocomplete="off" placeholder="${esc(t('pur.vendor.ph'))}"><datalist id="qVL">${vs.map(v => `<option value="${esc(pick(v.nameBn, v.name))}">${esc((v.code || '') + (v.status === 'pending' ? ' · ' + t('st.pending') : ''))}</option>`).join('')}</datalist><div class="hint" id="qVH"></div></div>
-      <div class="fld"><label class="lbl">${esc(t('pur.qamt'))}</label><input class="inp" id="qA" inputmode="numeric"></div>
+    const dpm = p.method === 'direct';
+    const vs = (await loadVendors()).filter(v => v.active !== false);
+    openModal(`<h3>${esc(t(dpm ? 'pur.dpm.vendor' : 'pur.qadd'))}</h3><div class="fld"><label class="lbl" for="qV">${esc(t('pur.vendor'))}</label><input class="inp" id="qV" placeholder="${esc(t('pur.vendor.ph'))}"><div class="hint" id="qVH"></div></div>
+      <div class="fld"><label class="lbl" for="qA">${esc(t(dpm ? 'pur.dpm.amt' : 'pur.qamt'))}</label><input class="inp" id="qA" inputmode="numeric" value="${dpm && p.estimate ? esc(dig(Number(p.estimate))) : ''}"></div>
       <div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.cancel'))}</button><button class="btn pri" data-act="pQSave" data-p="${esc(p.id)}">${esc(t('btn.save'))}</button></div>`);
     $('#qA').addEventListener('input', e => { e.target.value = cleanAmt(e.target.value); });
-    $('#qV').addEventListener('input', e => { const v = findVendor(e.target.value); $('#qVH').textContent = !e.target.value.trim() ? '' : v ? '' : t('pur.vendor.new'); });
+    attachVendorPick($('#qV'), $('#qVH'), () => vs);
+    setTimeout(() => { const i = $('#qV'); if (i) i.focus(); }, 30);
   },
   pQSave: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
+    const dpm = p.method === 'direct';
     const typed = $('#qV').value.trim(), a = num($('#qA').value);
     if (!typed || a == null) return toast(t('pur.err.q'), true);
     el.disabled = true;
     try {
-      let v = findVendor(typed);
+      let v = pickedVendor($('#qV'), S.vendors || []);
       if (!v) v = await quickVendor(typed.slice(0, 150));
-      const entry = {v: v.id, c: v.code || "", n: String(pick(v.nameBn, v.name)).slice(0, 150), a, sel: false};
-      auditNext('purchaseEdit', `${t('pur.qadd')}: ${v.name || v.nameBn} ${a}`, p.code); await txUpd(p.id, c => { const q = [...(c.quotes || [])]; if (q.some(x => x.v === v.id)) { const e = new Error('dup'); e.code = 'qdup'; throw e; } if (q.length >= 10) throw stale(); q.push(entry); return {quotes: q}; });
+      const entry = {v: v.id, c: v.code || "", n: String(pick(v.nameBn, v.name)).slice(0, 150), a, sel: dpm};
+      auditNext('purchaseEdit', `${t(dpm ? 'pur.dpm.vendor' : 'pur.qadd')}: ${v.name || v.nameBn} ${a}`, p.code);
+      await txUpd(p.id, c => {
+        const q = [...(c.quotes || [])];
+        if (c.status !== 'running') throw stale();
+        if (dpm) return {quotes: [entry], vendorId: entry.v, vendorName: entry.n, awardAmount: a};
+        if (q.some(x => x.v === v.id)) { const e = new Error('dup'); e.code = 'qdup'; throw e; }
+        if (q.length >= 10) throw stale(); q.push(entry); return {quotes: q};
+      });
       closeModal(); await reopen(p.id);
     } catch (e) { el.disabled = false; if (e.code === 'qdup') return toast(t('pur.err.qdup'), true); toast(t('pur.err.stale'), true); closeModal(); refresh(); }
   },

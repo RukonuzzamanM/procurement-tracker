@@ -5,7 +5,7 @@ import {pendingItems} from './items.js';
 import {computeAlerts, SPLIT_DAYS, STALE_DAYS, BILL_DAYS} from './alerts.js';
 import {F, cref, audit} from './fb.js';
 import {loadVendors, loadUsers, loadPurchases} from './data.js';
-import {TYPES, METHODS, STAGES, codeYear} from './defaults.js';
+import {TYPES, METHODS, STAGES, codeYear, nextKey} from './defaults.js';
 import {loadExtra, todoCard} from './extras.js';
 
 // ---- সময়সীমা ----
@@ -102,7 +102,7 @@ export async function render() {
     ${adm ? `<div class="stat" data-act="dCard" data-k="users"><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
     <div class="stat"><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:16px;padding-top:4px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div><div class="s">${esc(t('dash.codefmt.s'))}</div></div>
   </div>
-  ${todoCard(ps, p => (p.done >= STAGES[p.method].length ? '' : t('stage.' + STAGES[p.method][p.done])))}
+  ${todoCard(ps, p => { const k = nextKey(p); return k ? t('stage.' + k) : ''; })}
   ${alerts}
   ${tbl}
   ${recent}

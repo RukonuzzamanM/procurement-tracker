@@ -66,6 +66,20 @@ export const STAGES = {
   otm: ['need', 'approval', 'notice', 'tender', 'opening', 'evaluation', 'award', 'contract', 'receive', 'bill', 'payment'],
 };
 
+// DPM (সরাসরি ক্রয়): চাহিদার পরে সরাসরি কার্যাদেশ, অনুমোদন ধাপ নেই।
+// ডেটাবেসে ধাপের সংখ্যা (৬) ও 'approval' ঘর অপরিবর্তিত থাকে (firestore.rules মেলাতে); শুধু পর্দায় লুকানো এবং স্বয়ংক্রিয়ভাবে সম্পন্ন ধরা হয়।
+export const HIDDEN = {direct: ['approval']};
+export const isHidden = (method, key) => (HIDDEN[method] || []).indexOf(key) >= 0;
+export const visKeys = method => STAGES[method].filter(k => !isHidden(method, k));
+// p.done পর্যন্ত সম্পন্ন ধাপের মধ্যে দৃশ্যমান কয়টি
+export const visDone = p => Math.min(p.done, STAGES[p.method].length) - STAGES[p.method].slice(0, Math.min(p.done, STAGES[p.method].length)).filter(k => isHidden(p.method, k)).length;
+// পরের দৃশ্যমান ধাপ (লুকানো ধাপ বাদ); শেষ হলে null
+export function nextKey(p) {
+  const a = STAGES[p.method];
+  for (let i = p.done; i < a.length; i++) if (!isHidden(p.method, a[i])) return a[i];
+  return null;
+}
+
 // কোডের সাল: ক্যালেন্ডার বছর, অথবা অর্থবছরের শুরুর সাল
 export function codeYear(st, d = new Date()) {
   const y = d.getFullYear();

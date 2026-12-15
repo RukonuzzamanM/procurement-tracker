@@ -66,6 +66,16 @@ const vData = (v, over) => ({
 });
 
 // দ্রুত নতুন vendor (কোটেশনের সময় টাইপ করা নাম): admin হলে অনুমোদিত, নইলে অপেক্ষমাণ
+// ফটোকপিয়ার JSON ইত্যাদি থেকে পূর্ণ তথ্যসহ নতুন বিক্রেতা (admin → অনুমোদিত, অন্যথায় অপেক্ষমাণ)
+export async function addVendorFull(f) {
+  const adm = isAdmin(), clip = (x, n) => String(x || '').trim().slice(0, n), name = clip(f.name, 150);
+  const bn = /[\u0980-\u09FF]/.test(name);
+  const base = {name, nameBn: bn ? name : '', address: clip(f.address, 300), area: '', contact: clip(f.contact, 200), phone: clip(f.phone, 100), email: clip(f.email, 200), categories: [], woman: false};
+  const d = vData(base, adm ? {code: nextCode(), status: 'approved'} : {code: '', status: 'pending'});
+  const ref = await F.D.addDoc(cref('vendors'), d);
+  audit('vendorAdd', name + (adm ? '' : ' (pending)'), d.code);
+  const v = {id: ref.id, ...d}; if (S.vendors) S.vendors.push(v); return v;
+}
 export async function quickVendor(name) {
   const adm = isAdmin(), bn = /[\u0980-\u09FF]/.test(name);
   const d = vData({name, nameBn: bn ? name : ''}, adm ? {code: nextCode(), status: 'approved'} : {code: '', status: 'pending'});

@@ -48,7 +48,20 @@ const DOCS = {wo: ['pur.doc.wo', workOrder], cs: ['pur.doc.cs', comparative], an
 Object.assign(ACT, {
   pDocs: el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
-    openModal(`<h3>${esc(t('pur.docs'))}</h3><div class="hint" style="margin-bottom:10px">${esc(t('pur.docs.h'))}</div>${Object.entries(DOCS).map(([k, [lab]]) => `<button class="btn" style="display:block;width:100%;text-align:left;margin-bottom:8px" data-act="pDoc" data-k="${k}" data-p="${esc(p.id)}">${esc(t(lab))}</button>`).join('')}<div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>`);
+    openModal(`<h3>${esc(t('pur.docs'))}</h3><div class="hint" style="margin-bottom:10px">${esc(t('pur.docs.h'))}</div><button class="btn pri" style="display:block;width:100%;text-align:left;margin-bottom:8px" data-act="pOffice" data-p="${esc(p.id)}">অফিস নোট (লিগ্যাল) · কার্যাদেশ · FAD পত্র — এক ক্লিকে ছাপুন</button>${Object.entries(DOCS).map(([k, [lab]]) => `<button class="btn" style="display:block;width:100%;text-align:left;margin-bottom:8px" data-act="pDoc" data-k="${k}" data-p="${esc(p.id)}">${esc(t(lab))}</button>`).join('')}<div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>`);
+  },
+  pOffice: async el => {
+    const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
+    await loadVendors();
+    const m = /ফটোকপিয়ার JSON বিল:\s*(\S+)/.exec(p.notes || '');
+    let ctx = null;
+    if (m) { try { const cp = await import('./copier.js'), c = JSON.parse(localStorage.getItem('pt_copier') || 'null'), e = c && c.expenses.find(x => x.id === m[1]); if (e) ctx = cp.ctxFromExpense(c, e); } catch (err) { ctx = null; } }
+    const v = vendorOf(p), amt = p.awardAmount != null ? p.awardAmount : p.estimate;
+    if (!ctx) ctx = {division: p.dept || '', divEn: '', vendor: p.vendorName || '', items: [{desc: p.title, qty: 1, rate: amt}], amount: amt, kind: 'parts', noteDate: new Date().toISOString().slice(0, 10)};
+    if (v) { ctx.vendor = v.name || v.nameBn || ctx.vendor; ctx.vendorAddr = ctx.vendorAddr || v.address || ''; }
+    if (p.awardAmount != null) ctx.amount = p.awardAmount;
+    ctx.woNo = p.code;
+    closeModal(); (await import('./docset.js')).openDocs(ctx);
   },
   pDoc: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p), d = DOCS[el.dataset.k]; if (!p || !d) return;

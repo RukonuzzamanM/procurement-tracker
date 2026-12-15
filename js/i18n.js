@@ -162,3 +162,6 @@ export const EN = {
 import {BN2, EN2} from './i18n-pur.js';
 Object.assign(BN, BN2);
 Object.assign(EN, EN2);
+import {BN3, EN3} from './i18n-doc.js';
+Object.assign(BN, BN3);
+Object.assign(EN, EN3);

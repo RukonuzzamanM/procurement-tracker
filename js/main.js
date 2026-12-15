@@ -6,6 +6,7 @@ import {loginView, logSession, strongPw} from './login.js';
 import {loadSettings, clearData} from './data.js';
 import {NAVX} from './nav.js';
 import * as dash from './dash.js';
+import * as copier from './copier.js';
 import * as vendors from './vendors.js';
 import * as users from './users.js';
 import * as settings from './settings.js';
@@ -20,6 +21,7 @@ const VIEWS = {
   dash: {k: 'nav.dash', ic: 'dash', m: dash},
   purchases: {k: 'nav.purchases', ic: 'cart', m: purchases},
   vendors: {k: 'nav.vendors', ic: 'store', m: vendors},
+  copier: {k: 'nav.copier', ic: 'chart', m: copier},
   audit: {k: 'nav.audit', ic: 'hist', m: auditlog, admin: true},
   users: {k: 'nav.users', ic: 'users', m: users, admin: true},
   settings: {k: 'nav.settings', ic: 'gear', m: settings, admin: true},
@@ -103,7 +105,7 @@ function renderShell() {
     <aside class="side" id="side">
       <div class="brand"><div class="logo logo-img"><img src="img/mark.png" alt="" width="32" height="32"></div><div>${esc(t('app.name'))}</div></div>
       <nav class="nav">
-        ${['dash', 'purchases', 'reports', 'vendors'].map(i => link(i, VIEWS[i])).join('')}
+        ${['dash', 'purchases', 'reports', 'vendors', 'copier'].map(i => link(i, VIEWS[i])).join('')}
         ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings'].map(i => link(i, VIEWS[i])).join('')}` : ''}
         <div class="grp">${esc(t('nav.more'))}</div>${link('about', VIEWS.about)}
       </nav>
