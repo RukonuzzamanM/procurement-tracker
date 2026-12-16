@@ -93,7 +93,7 @@ export function noteHtml(c, st) {
   <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ব্যাংকের ${inc}, সাধারণ সেবা বিভাগ মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
   <p class="ds-li">১. আলোচ্য কাজ বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
   <p class="ds-li">২. উক্ত কাজের মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক প্রধান কার্যালয়ের সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
-  <div class="ds-sgs">${sigs.map(x => sigBlock(st[x])).join('')}</div>${foot}`;
+  <div class="ds-sgs">${sigs.map(x => sigBlock(st[x])).join('')}${foot.replace('<div class="ds-foot">', `<div class="ds-foot" style="grid-column:${((sigs.length - 1) % 2) + 1}">`)}</div>`;
 }
 
 export function woHtml(c, st) {
@@ -102,7 +102,7 @@ export function woHtml(c, st) {
   const days = Math.max(1, Number(c.delivery) || 7);
   return `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">সাধারণ সেবা বিভাগ</div><div class="ds-h2">প্রধান কার্যালয়, ঢাকা</div><div class="ds-h2"><b><u>কার্যাদেশ</u></b></div>
   <div class="ds-meta"><span>স্মারক নং: ${esc(c.woNo || '')}</span><span>তারিখ: ${bnDate(k.d)}</span></div>
-  <p>${msv}${c.vendorAddr ? '<br>' + esc(c.vendorAddr) : ''}</p>
+  <p>The Proprietor<br>${msv}${c.vendorAddr ? '<br>' + esc(c.vendorAddr) : ''}</p>
   <p class="ds-subj">বিষয়ঃ ${esc(gen(c.division))} ফটোকপি মেশিনের ${what} কাজের কার্যাদেশ প্রদান প্রসঙ্গে।</p>
   <p>জনাব,</p>
   <p>উপর্যুক্ত বিষয়ে ${esc(gen(c.division))} ফটোকপি মেশিন${c.model ? ' (' + esc(c.model) + ')' : ''}-এর ${what} কাজটি পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এর ‘সরাসরি ক্রয়’ পদ্ধতিতে ${msv}-কে সম্পন্ন করার জন্য নিম্নোক্ত বিবরণ ও দরে কার্যাদেশ প্রদান করা হলোঃ</p>
@@ -113,9 +113,9 @@ export function woHtml(c, st) {
   <p class="ds-li">২. কাজে ব্যবহৃত যন্ত্রাংশ/সামগ্রী নতুন, মানসম্মত ও মূল (অরিজিনাল) হতে হবে এবং কাজের মান সংশ্লিষ্ট বিভাগ কর্তৃক প্রত্যয়িত হতে হবে।</p>
   <p class="ds-li">৩. বিল দাখিলের সময় কার্যাদেশের কপি ও কাজ সমাপ্তির প্রত্যয়নপত্র সংযুক্ত করতে হবে।</p>
   <p class="ds-li">৪. বিলের অর্থ মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা হবে।</p>
-  <p>ধন্যবাদান্তে,</p>
+  <div style="height:14px"></div><p>ধন্যবাদান্তে,</p>
   <div class="ds-wsig"><div class="ds-ln"></div><div class="ds-sn">${esc(dg.name)}</div><div>${inc}</div><div>সাধারণ সেবা বিভাগ, প্রধান কার্যালয়, ঢাকা</div></div>
-  <p class="ds-cc"><b>অনুলিপিঃ</b><br>১. ${esc(c.division)}<br>২. উপ-মহাব্যবস্থাপক, অর্থ ও হিসাব বিভাগ, প্রধান কার্যালয়, ঢাকা<br>৩. নথি</p>`;
+`;
 }
 
 export function fadHtml(c, st) {
@@ -155,11 +155,11 @@ const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], 
   ['fadLang', 'FAD পত্রের ভাষা', 'select', 'f', [['en', 'English'], ['bn', 'বাংলা']]], ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
 let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null, ORIG = null, SAVED = false;
 // খসড়া: ফর্মে যা দেওয়া হয় তা এই কম্পিউটারের ব্রাউজারে ক্রয়/বিল/মেশিন অনুযায়ী নিজে থেকে জমা থাকে; জানালা বন্ধ করে আবার খুললে ফিরে আসে
-const DRK = 'pt_drafts';
+const DRK = 'pt_drafts', BUD = {alloc: 1, spent: 1, asOf: 1};
 const loadDraft = key => { const d = jget(DRK, {}); return d[key] ? d[key].data : null; };
 function saveDraft() {
   if (!CX || !CX.key) return;
-  const c = CX, data = {items: c.items, kind: c.kind, pre: c.pre, wcc: c.wcc}; FIELDS.forEach(f => { data[f[0]] = c[f[0]]; });
+  const c = CX, data = {items: c.items, kind: c.kind, pre: c.pre, wcc: c.wcc}; FIELDS.forEach(f => { if (!BUD[f[0]]) data[f[0]] = c[f[0]]; });
   const d = jget(DRK, {}); d[CX.key] = {at: Date.now(), data};
   const ks = Object.keys(d); if (ks.length > 80) ks.sort((a, b) => d[a].at - d[b].at).slice(0, ks.length - 80).forEach(k => { delete d[k]; });
   jset(DRK, d);
@@ -237,6 +237,7 @@ function bindForm() {
     const el = ev.target;
     if (el.dataset && el.dataset.dsm) { const a = el.dataset.dsm.split('.'), mm = loadMargins(); mm[a[0]][a[1]] = Math.max(0, Number(el.value) || 0); jset(MKEY, mm); }
     if (el.dataset && el.dataset.f === 'n') { ACTROW = el.closest('.ds-ir'); showSug(ACTROW); }
+    if (el.id && BUD[el.id.slice(3)]) { const st = loadSet(), k = el.id.slice(3); st[k] = el.value.trim(); jset(KEY, st); ST[k] = st[k]; }
     render(); updHist(); saveDraft();
   });
   f.addEventListener('change', ev => { if (ev.target.id === 'ds_kind') { closeSug(); render(); updHist(); } saveDraft(); });
@@ -265,14 +266,14 @@ export function openDocs(ctx, which) {
   ST = loadSet(); ORIG = Object.assign({}, ctx); CX = Object.assign({}, ctx); SHOW = SHOWS[which] || SHOWS.nw; ACTROW = null;
   const dr = CX.key ? loadDraft(CX.key) : null; SAVED = !!dr; if (dr) Object.assign(CX, dr);
   const d = toDate(CX.noteDate) || new Date(); CX.noteDate = isoDate(d);
-  if (!CX.asOf) CX.asOf = isoDate(new Date(d.getFullYear(), d.getMonth(), 0));
-  if (!CX.alloc) CX.alloc = ST.alloc; if (!CX.spent) CX.spent = ST.spent;
+  // বাজেটের তিন ঘরের উৎস সেটিংস: এখানে বদলালে সেটিংসও নিজে থেকে বদলে যায় (পরের সব নথিতে একই মান আসে)
+  CX.asOf = ST.asOf || isoDate(new Date(d.getFullYear(), d.getMonth(), 0)); CX.alloc = ST.alloc || ''; CX.spent = ST.spent || '';
   if (!CX.ref) CX.ref = ST.ref; if (!CX.delivery) CX.delivery = ST.delivery; if (!CX.fadLang) CX.fadLang = jget(LKEY, 'en');
   const L = SHOW.map(k => ({note: 'n', wo: 'w', fad: 'f'})[k]).join(''), m = loadMargins();
   const fld = FIELDS.filter(f => f[3].split('').some(x => L.indexOf(x) >= 0)).map(fieldHtml).join('');
   const items = (CX.items && CX.items.length ? CX.items : [{desc: '', qty: 1, rate: ''}]);
   const title = SHOW.map(k => DOCN[k].replace(/ \(.*\)/, '')).join(' + ');
-  openModal(`<div class="docbar"><b>${esc(title)}</b><span class="sp"></span><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
+  openModal(`<div class="docbar"><b>${esc(title)}</b><span class="sp"></span><button class="btn" data-act="dsBack">← ফিরে যান</button><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
     <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>${/^machine:/.test(CX.src || '') ? `<button class="btn" data-act="dsMkPur" title="ক্রয় ট্র্যাকারের মূল তালিকায় নতুন DPM ক্রয় তৈরির ফর্ম খোলে (আপনি যাচাই করে সংরক্ষণ করবেন)">মূল ক্রয় (DPM) তৈরি করুন</button>` : ''}
         ${CX.key ? `<span class="chip ok">${SAVED ? 'সংরক্ষিত খসড়া ফিরে এসেছে' : 'নিজে থেকে সংরক্ষিত হয়'}</span><button class="btn sm" data-act="dsDraftClear" title="খসড়া মুছে ক্রয়ের মূল তথ্য থেকে নতুন করে শুরু">নতুন করে শুরু</button>` : ''}<span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
       <div class="ds-grid">${fld}
@@ -317,7 +318,7 @@ function saveLearn() {
   return learn(c.kind === 'toner' ? 'toner' : 'part', k.items.map(r => ({desc: r.desc, qty: r.qty, rate: r.rate})), c.vendor, c.division, isoDate(k.d));
 }
 
-const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'অর্পিত ক্ষমতার সীমা (টাকা)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
+const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'অর্পিত ক্ষমতার সীমা (টাকা)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
 const SIGF = [['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
 const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
@@ -334,6 +335,7 @@ Object.assign(ACT, {
       title: `${c.division} এর ফটোকপি মেশিনের ${toner ? 'টোনার' : 'যন্ত্রাংশ'} (M/s. ${c.vendor})`.slice(0, 200), vendorName: c.vendor, gross: k.gross, disc: k.disc,
       notes: `ফটোকপিয়ার মেশিন বিল: ${c.division}${c.model ? ' · ' + c.model : ''}`});
   },
+  dsBack: () => { const o = ORIG; if (o && o.backP) { closeModal(); ACT.pDocs({dataset: {p: o.backP}}); } else if (PEND) { closeModal(); chooser(PEND); } else closeModal(); },
   dsDraftClear: async () => { if (!ORIG) return; if (!await ask('এই নথির সংরক্ষিত খসড়া মুছে ক্রয়ের মূল তথ্য থেকে নতুন করে শুরু করবেন?', t('btn.ok'))) return; const d = jget(DRK, {}); delete d[ORIG.key]; jset(DRK, d); const o = ORIG, w = LAST_SHOW(); closeModal(); openDocs(o, w); },
   dsLearn: () => { const n = saveLearn(); toast(n ? `${bnDig(n)}টি নতুন নাম ক্যাটালগে জমা হয়েছে` : 'দর ক্যাটালগে জমা হয়েছে'); updHist(); },
   dsAddRow: () => { $('#ds_items').insertAdjacentHTML('beforeend', rowHtml({desc: '', qty: 1, rate: ''})); const r = $('#ds_items').lastElementChild; ACTROW = r; r.querySelector('[data-f=n]').focus(); },
@@ -342,8 +344,8 @@ Object.assign(ACT, {
   dsSet: () => {
     const st = loadSet();
     const sig = SIGF.map(([k, l]) => `<div class="ds-srow"><b>${esc(l)}</b><div class="row"><input class="inp" data-s="${k}.name" value="${esc(st[k].name)}" placeholder="নাম"><input class="inp" data-s="${k}.desig" value="${esc(st[k].desig)}" placeholder="পদবি"><input class="inp" data-s="${k}.id" value="${esc(st[k].id)}" placeholder="আইডি" style="max-width:90px">${k === 'dgm' ? `<input class="inp" data-s="dgm.en" value="${esc(st.dgm.en || '')}" placeholder="English name (FAD পত্র)">` : ''}</div></div>`).join('');
-    const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" value="${esc(st[k])}"></div>`).join('');
-    openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে।</div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
+    const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" ${k === 'asOf' ? 'type="date"' : ''} value="${esc(st[k])}"></div>`).join('');
+    openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে। বাজেটের তিনটি ঘর নথির ফর্মে বদলালেও এখানে নিজে থেকে বদলে যায়।</div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
   },
   dsSetBack: () => { const c = CX, w = LAST_SHOW(); closeModal(); if (c) openDocs(c, w); },
   dsSetSave: () => {

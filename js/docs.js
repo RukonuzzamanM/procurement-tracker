@@ -63,7 +63,7 @@ Object.assign(ACT, {
     const sq = (p.quotes || []).find(q => q.sel);
     if (sq && sq.d) { ctx.amount = sq.g; ctx.discT = 'amt'; ctx.discV = sq.d; if (ctx.items.length === 1 && !p.notes) ctx.items = [{desc: p.title, qty: 1, rate: sq.g}]; }
     else if (p.awardAmount != null) ctx.amount = p.awardAmount;
-    ctx.woNo = p.code; ctx.key = 'p:' + p.id;
+    ctx.woNo = p.code; ctx.key = 'p:' + p.id; ctx.backP = p.id;
     closeModal(); (await import('./docset.js')).openDocs(ctx, el.dataset.w || 'nw');
   },
   pDoc: async el => {
