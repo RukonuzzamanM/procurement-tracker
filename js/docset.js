@@ -1,6 +1,6 @@
 // অফিস নথি (লিগ্যাল), কার্যাদেশ (A4), এফএডি ফরওয়ার্ডিং পত্র (A4, ইংরেজি) — এক ক্লিকে একসাথে ছাপা।
 // ডেটা ফটোকপিয়ার JSON বা ক্রয় (purchase) থেকে আসে; সব ঘর ও প্রিভিউ সম্পাদনযোগ্য। সেটিংস ও মার্জিন এই কম্পিউটারের localStorage-এ থাকে (Firestore-এ কিছু লেখা হয় না)।
-import {S, ACT, $, $$, esc, t, toast, openModal, closeModal} from './state.js';
+import {S, ACT, $, $$, esc, t, toast, openModal, closeModal, ask} from './state.js';
 import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate, toDate, isoDate, hundredths, fromHundredths, bnFix, lakhH, gen} from './bn.js';
 
 import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
@@ -153,7 +153,17 @@ const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], 
   ['discT', 'ছাড়ের ধরন', 'select', 'nwf', [['amt', 'টাকা'], ['pct', 'শতাংশ (%)']]], ['discV', 'ছাড়ের পরিমাণ (থাকলে)', 'text', 'nwf'],
   ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text', 'n'], ['spent', 'খরচ (লক্ষ টাকা)', 'text', 'n'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date', 'n'], ['ref', 'FAD পত্রের স্মারক নং', 'text', 'f'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text', 'f'],
   ['fadLang', 'FAD পত্রের ভাষা', 'select', 'f', [['en', 'English'], ['bn', 'বাংলা']]], ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
-let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null;
+let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null, ORIG = null, SAVED = false;
+// খসড়া: ফর্মে যা দেওয়া হয় তা এই কম্পিউটারের ব্রাউজারে ক্রয়/বিল/মেশিন অনুযায়ী নিজে থেকে জমা থাকে; জানালা বন্ধ করে আবার খুললে ফিরে আসে
+const DRK = 'pt_drafts';
+const loadDraft = key => { const d = jget(DRK, {}); return d[key] ? d[key].data : null; };
+function saveDraft() {
+  if (!CX || !CX.key) return;
+  const c = CX, data = {items: c.items, kind: c.kind, pre: c.pre, wcc: c.wcc}; FIELDS.forEach(f => { data[f[0]] = c[f[0]]; });
+  const d = jget(DRK, {}); d[CX.key] = {at: Date.now(), data};
+  const ks = Object.keys(d); if (ks.length > 80) ks.sort((a, b) => d[a].at - d[b].at).slice(0, ks.length - 80).forEach(k => { delete d[k]; });
+  jset(DRK, d);
+}
 const rv = id => { const e = $('#ds_' + id); return e ? e.value.trim() : ''; };
 
 const rowHtml = it => `<div class="ds-ir"><div class="ds-nm"><input class="inp ds-in" data-f="n" value="${esc(it.desc || '')}" placeholder="নাম লিখুন — সাজেশন আসবে" autocomplete="off"></div>
@@ -219,7 +229,7 @@ function pickSug(row, i) {
   row.querySelector('[data-f=n]').value = s.name;
   const r = row.querySelector('[data-f=r]'), q = row.querySelector('[data-f=q]'); if (!q.value) q.value = '1';
   if (!num(r.value)) { const h = history(kind, s.name, 1); r.value = h.list.length ? h.list[0].r : (s.price || ''); }
-  closeSug(); ACTROW = row; render(); updHist(); r.focus(); r.select();
+  closeSug(); ACTROW = row; render(); updHist(); saveDraft(); r.focus(); r.select();
 }
 function bindForm() {
   const f = $('.ds-form');
@@ -227,9 +237,9 @@ function bindForm() {
     const el = ev.target;
     if (el.dataset && el.dataset.dsm) { const a = el.dataset.dsm.split('.'), mm = loadMargins(); mm[a[0]][a[1]] = Math.max(0, Number(el.value) || 0); jset(MKEY, mm); }
     if (el.dataset && el.dataset.f === 'n') { ACTROW = el.closest('.ds-ir'); showSug(ACTROW); }
-    render(); updHist();
+    render(); updHist(); saveDraft();
   });
-  f.addEventListener('change', ev => { if (ev.target.id === 'ds_kind') { closeSug(); render(); updHist(); } });
+  f.addEventListener('change', ev => { if (ev.target.id === 'ds_kind') { closeSug(); render(); updHist(); } saveDraft(); });
   f.addEventListener('focusin', ev => { const r = ev.target.closest && ev.target.closest('.ds-ir'); if (r) { if (ACTROW !== r) { ACTROW = r; updHist(); } if (ev.target.dataset.f === 'n') showSug(r); } else closeSug(); });
   f.addEventListener('keydown', ev => {
     const el = ev.target; if (!(el.dataset && el.dataset.f === 'n')) return;
@@ -252,7 +262,8 @@ const fieldHtml = f => {
   return `<div class="fld"><label class="lbl" for="ds_${f[0]}">${esc(f[1])}</label>${ctl}</div>`;
 };
 export function openDocs(ctx, which) {
-  ST = loadSet(); CX = Object.assign({}, ctx); SHOW = SHOWS[which] || SHOWS.nw; ACTROW = null;
+  ST = loadSet(); ORIG = Object.assign({}, ctx); CX = Object.assign({}, ctx); SHOW = SHOWS[which] || SHOWS.nw; ACTROW = null;
+  const dr = CX.key ? loadDraft(CX.key) : null; SAVED = !!dr; if (dr) Object.assign(CX, dr);
   const d = toDate(CX.noteDate) || new Date(); CX.noteDate = isoDate(d);
   if (!CX.asOf) CX.asOf = isoDate(new Date(d.getFullYear(), d.getMonth(), 0));
   if (!CX.alloc) CX.alloc = ST.alloc; if (!CX.spent) CX.spent = ST.spent;
@@ -263,7 +274,7 @@ export function openDocs(ctx, which) {
   const title = SHOW.map(k => DOCN[k].replace(/ \(.*\)/, '')).join(' + ');
   openModal(`<div class="docbar"><b>${esc(title)}</b><span class="sp"></span><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
     <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>${/^machine:/.test(CX.src || '') ? `<button class="btn" data-act="dsMkPur" title="ক্রয় ট্র্যাকারের মূল তালিকায় নতুন DPM ক্রয় তৈরির ফর্ম খোলে (আপনি যাচাই করে সংরক্ষণ করবেন)">মূল ক্রয় (DPM) তৈরি করুন</button>` : ''}
-        <span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
+        ${CX.key ? `<span class="chip ok">${SAVED ? 'সংরক্ষিত খসড়া ফিরে এসেছে' : 'নিজে থেকে সংরক্ষিত হয়'}</span><button class="btn sm" data-act="dsDraftClear" title="খসড়া মুছে ক্রয়ের মূল তথ্য থেকে নতুন করে শুরু">নতুন করে শুরু</button>` : ''}<span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
       <div class="ds-grid">${fld}
       <div class="fld"><label class="lbl" for="ds_kind">কাজের ধরন</label><select class="sel" id="ds_kind"><option value="parts">যন্ত্রাংশ পরিবর্তন</option><option value="toner">টোনার</option></select></div>
       <div class="fld"><label class="lbl" for="ds_pre">প্রাক-নিরীক্ষা</label><select class="sel" id="ds_pre"><option value="auto">স্বয়ংক্রিয় (নিট টাকা দেখে)</option><option value="yes">হ্যাঁ (প্রাক-নিরীক্ষা টেমপ্লেট)</option><option value="no">না (সাধারণ টেমপ্লেট)</option></select></div>
@@ -323,9 +334,10 @@ Object.assign(ACT, {
       title: `${c.division} এর ফটোকপি মেশিনের ${toner ? 'টোনার' : 'যন্ত্রাংশ'} (M/s. ${c.vendor})`.slice(0, 200), vendorName: c.vendor, gross: k.gross, disc: k.disc,
       notes: `ফটোকপিয়ার মেশিন বিল: ${c.division}${c.model ? ' · ' + c.model : ''}`});
   },
+  dsDraftClear: async () => { if (!ORIG) return; if (!await ask('এই নথির সংরক্ষিত খসড়া মুছে ক্রয়ের মূল তথ্য থেকে নতুন করে শুরু করবেন?', t('btn.ok'))) return; const d = jget(DRK, {}); delete d[ORIG.key]; jset(DRK, d); const o = ORIG, w = LAST_SHOW(); closeModal(); openDocs(o, w); },
   dsLearn: () => { const n = saveLearn(); toast(n ? `${bnDig(n)}টি নতুন নাম ক্যাটালগে জমা হয়েছে` : 'দর ক্যাটালগে জমা হয়েছে'); updHist(); },
   dsAddRow: () => { $('#ds_items').insertAdjacentHTML('beforeend', rowHtml({desc: '', qty: 1, rate: ''})); const r = $('#ds_items').lastElementChild; ACTROW = r; r.querySelector('[data-f=n]').focus(); },
-  dsDelRow: el => { const r = el.closest('.ds-ir'); if ($$('#ds_items .ds-ir').length > 1) { if (ACTROW === r) ACTROW = null; r.remove(); } else r.querySelectorAll('input').forEach(i => { i.value = i.dataset.f === 'q' ? '1' : ''; }); closeSug(); render(); updHist(); },
+  dsDelRow: el => { const r = el.closest('.ds-ir'); if ($$('#ds_items .ds-ir').length > 1) { if (ACTROW === r) ACTROW = null; r.remove(); } else r.querySelectorAll('input').forEach(i => { i.value = i.dataset.f === 'q' ? '1' : ''; }); closeSug(); render(); updHist(); saveDraft(); },
   dsMg: el => { const k = el.dataset.k, mm = loadMargins(); mm[k].l = Math.max(0, mm[k].l + Number(el.dataset.d)); jset(MKEY, mm); const i = document.querySelector(`[data-dsm="${k}.l"]`); if (i) i.value = mm[k].l; render(); },
   dsSet: () => {
     const st = loadSet();

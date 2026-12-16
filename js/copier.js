@@ -44,12 +44,12 @@ export function ctxFromExpense(c, e) {
   const gp = /gou?s?e.*pak/i.test(m.loc || '') || /\bamld\b/i.test(br);
   return {division: divBn(br), divEn: divEnClean(br), location: gp ? 'গাউছে পাক বিপণী বিতানে ১২ তলায়' : '', locEn: gp ? 'Level-11, Gause Pak Biponi Bitan' : '',
     model: (m.brand + ' ' + m.model).replace(/\b(Toshiba)\s+\1\b/i, '$1').trim(), vendor: v ? v.name : e.vendor, vendorAddr: v ? v.address : '', items, amount: e.amount, kind: isTon ? 'toner' : 'parts',
-    noteDate: isoDate(new Date()), src: 'copier:' + e.id};
+    noteDate: isoDate(new Date()), src: 'copier:' + e.id, key: 'e:' + e.id};
 }
 export function ctxFromMachine(c, m) {
   const br = branchOf(m), gp = /gou?s?e.*pak/i.test(m.loc || '') || /\bamld\b/i.test(br);
   return {division: divBn(br), divEn: divEnClean(br), location: gp ? 'গাউছে পাক বিপণী বিতানে ১২ তলায়' : '', locEn: gp ? 'Level-11, Gause Pak Biponi Bitan' : '',
-    model: (m.brand + ' ' + m.model).replace(/\b(Toshiba)\s+\1\b/i, '$1').trim(), vendor: '', vendorAddr: '', items: [], amount: '', kind: 'parts', noteDate: isoDate(new Date()), src: 'machine:' + m.id};
+    model: (m.brand + ' ' + m.model).replace(/\b(Toshiba)\s+\1\b/i, '$1').trim(), vendor: '', vendorAddr: '', items: [], amount: '', kind: 'parts', noteDate: isoDate(new Date()), src: 'machine:' + m.id, key: 'm:' + m.id};
 }
 const dfmt = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
 
