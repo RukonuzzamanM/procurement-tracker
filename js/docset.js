@@ -16,9 +16,9 @@ export const DEF = {
   agm: {name: 'মোঃ ইখওয়ানুল ইসলাম', desig: 'সহকারী মহাব্যবস্থাপক', id: '১৪৮৪'},
   dgm: {name: 'মোহাম্মদ দিদারুল আলম', desig: 'উপ-মহাব্যবস্থাপক', id: '১৪০৪', en: 'Mohammad Didarul Alam'},
   incTitle: 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান)',
-  limit: 20000, preAudit: 10000, ppr: '২০২৫',
+  limit: 20000, limitC: 25000, gmLimit: 100000, dmdLimit: 200000, dpmMax: 75000, warranty: 12, preAudit: 10000, ppr: '২০২৫',
   authority: '“অর্পিত আর্থিক ক্ষমতা-২০২১” (সংযুক্তি–১, পৃষ্ঠা-১, রাজস্ব ব্যয়, ক্রমিক নং-২)',
-  head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '',
+  head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '', headC: 'উপকরণ ও যন্ত্রপাতি (মূলধনী)', allocC: '', spentC: '', asOfC: '',
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
 export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
@@ -46,6 +46,14 @@ const divEnClean0 = n => String(n || '').replace(/,?\s*(level|lvl)\s*-?\s*\d+\s*
 // ---- টেমপ্লেট ----
 const sigBlock = (s, e) => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}</div><div>${esc(s.desig)}${s.id ? ', আইডি-' + esc(s.id) : ''}</div></div>`;
 
+// অনুমোদনকারী: টাকার (নিট) পরিমাণ অনুযায়ী — স্বাক্ষর বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) পর্যন্তই; নোট উপরের কর্তৃপক্ষের কাছে পেশ হয়
+export function approver(amount, st, capital) {
+  const dgm = Number(capital ? st.limitC : st.limit), gm = Number(st.gmLimit), dmd = Number(st.dmdLimit);
+  if (amount <= dgm) return {lv: 'dgm', title: st.incTitle, from: 0, upto: dgm};
+  if (amount <= gm) return {lv: 'gm', title: 'মহাব্যবস্থাপক (জিএম)', from: dgm + 1, upto: gm};
+  if (amount <= dmd) return {lv: 'dmd', title: 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)', from: gm + 1, upto: dmd};
+  return {lv: 'md', title: 'ব্যবস্থাপনা পরিচালক (এমডি)', from: dmd + 1, upto: 0};
+}
 export function calc(c, st) {
   const items = (c.items || []).map(r => ({desc: r.desc, qty: num(r.qty) || 1, rate: num(r.rate)}));
   items.forEach(r => { r.total = r.qty * r.rate; });
@@ -55,21 +63,23 @@ export function calc(c, st) {
   const pre = c.pre === 'yes' ? true : c.pre === 'no' ? false : amount > Number(st.preAudit);
   const d = toDate(c.noteDate) || new Date();
   const alloc = hundredths(c.alloc), spent = hundredths(c.spent), rem = alloc - spent, thisH = lakhH(amount), left = rem - thisH;
-  return {items, sum, gross, disc, dv, pct: c.discT === 'pct', amount, pre, d, alloc, spent, rem, thisH, left, over: amount > Number(st.limit)};
+  return {items, sum, gross, disc, dv, pct: c.discT === 'pct', amount, pre, d, alloc, spent, rem, thisH, left, ap: approver(amount, st, c.kind === 'machine')};
 }
 const itemsTbl = (k, c, bn) => {
   const rows = k.items.map((r, i) => `<tr><td class="c">${bnDig(String(i + 1).padStart(2, '0'))}</td><td>${esc(r.desc)}</td><td class="c">${bnDig(String(r.qty).padStart(2, '0'))}টি</td><td class="r">${bnTk(r.rate)}</td><td class="r">${bnTk(r.total)}</td></tr>`).join('');
-  return `<table class="ds-t"><thead><tr><th>ক্রমিক নং</th><th>কার্য বিবরণী</th><th>সংখ্যা</th><th>একক দর (টাকা)</th><th>মোট দর (টাকা)</th></tr></thead><tbody>${rows}
+  return `<table class="ds-t"><thead><tr><th>ক্রমিক নং</th><th>${c.kind === 'machine' ? 'বিবরণ (ব্র্যান্ড/মডেল)' : 'কার্য বিবরণী'}</th><th>সংখ্যা</th><th>একক দর (টাকা)</th><th>মোট দর (টাকা)</th></tr></thead><tbody>${rows}
     ${k.disc > 0 ? `<tr><td colspan="4" class="r">মোট মূল্য টাকা=</td><td class="r">${bnTk(k.gross)}</td></tr><tr><td colspan="4" class="r">বাদ: ছাড়${k.pct ? ' (' + bnDig(k.dv) + '%)' : ''} টাকা=</td><td class="r">${bnTk(k.disc)}</td></tr>` : ''}
     <tr><td colspan="4" class="r"><b>${k.disc > 0 ? 'ছাড়ের পর প্রদেয় নিট' : 'সর্বমোট ভ্যাটসহ'} মূল্য টাকা=</b></td><td class="r"><b>${bnTk(k.amount)}</b></td></tr></tbody></table>`;
 };
 
+const DEFREASON = 'বিভাগে ব্যবহৃত ফটোকপি মেশিনটি দীর্ঘদিন ব্যবহারের ফলে বারবার নষ্ট হচ্ছে এবং মেরামত ব্যয়বহুল হওয়ায় কার্যকরভাবে ব্যবহারের উপযোগী নেই বিধায়';
 export function noteHtml(c, st) {
   const k = calc(c, st), V = esc(c.vendor), msv = `M/s. ${V}`, amtW = bnTkWords(k.amount), yr = bnDig(k.d.getFullYear());
   const div = esc(c.division), loc = c.location ? esc(c.location) + ' ' : '';
-  const toner = c.kind === 'toner';
+  const toner = c.kind === 'toner', mach = c.kind === 'machine', ap = k.ap, hd = mach ? st.headC : st.head, wk = mach ? 'ক্রয়' : 'কাজ', wkO = mach ? 'ক্রয়ের' : 'কাজের';
   const what = toner ? 'টোনার পরিবর্তন/সরবরাহ' : 'বিভিন্ন যন্ত্রাংশ পরিবর্তন';
-  const subj = `বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${loc}${esc(gen(c.division))} ফটোকপি মেশিনের ${what} করা বাবদ মোট ${bnTk(k.amount)} টাকা খরচের অনুমোদন প্রসঙ্গে।`;
+  const subj0 = `বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${loc}${esc(gen(c.division))} ফটোকপি মেশিনের ${what} করা বাবদ মোট ${bnTk(k.amount)} টাকা খরচের অনুমোদন প্রসঙ্গে।`;
+  const subj = mach ? `বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${loc}${esc(gen(c.division))} জন্য ফটোকপি মেশিন ক্রয় বাবদ মোট ${bnTk(k.amount)} টাকা খরচের অনুমোদন প্রসঙ্গে।` : subj0;
   const reason = toner ? 'ঠিকমত কপি দিচ্ছে না/টোনার শেষ হয়ে গেছে বিধায় তা পরিবর্তনের জন্য অত্র বিভাগকে অনুরোধ করেন। এ ক্ষেত্রে একজন টেকনিশিয়ান দেখানো হলে তিনি উক্ত ফটোকপি মেশিনের টোনার পরিবর্তনের পরামর্শ প্রদান করেন।'
     : 'ঠিকমত কাজ করছে না বিধায় জরুরী ভিত্তিতে তা মেরামত করার জন্য অত্র বিভাগকে অনুরোধ করেন। এ ক্ষেত্রে একজন টেকনিশিয়ান দেখানো হলে তিনি উক্ত ফটোকপি মেশিনের কিছু যন্ত্রাংশ পরিবর্তনের পরামর্শ প্রদান করেন।';
   const work = toner ? 'নিম্নোক্ত টোনার সরবরাহ ও পরিবর্তনের কাজ' : 'নিম্নোক্ত যন্ত্রাংশগুলো পরিবর্তন এর কাজ';
@@ -77,42 +87,53 @@ export function noteHtml(c, st) {
   const model = c.model ? ` (${esc(c.model)})` : '';
   const wcc = c.wcc ? ` কাজটি সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${div} থেকে Work Completion Certificate প্রদান করা হয়েছে (কপি সংযুক্ত)।` : '';
   const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট<br>(লক্ষ টাকায়)', `${bnSlash(c.asOf)} পর্যন্ত খরচের পরিমাণ<br>(লক্ষ টাকায়)`, 'অবশিষ্ট পরিমাণ<br>(লক্ষ টাকায়)', 'নথিতে উল্লেখিত টাকার পরিমাণ<br>(লক্ষ টাকায়)', 'বাকি টাকার পরিমাণ<br>(লক্ষ টাকায়)'];
-  const inc = esc(st.incTitle), pwr = `${esc(st.authority)} অনুযায়ী ব্যাংকের ${inc}, সাধারণ সেবা বিভাগ এর ক্ষমতার মধ্যে রয়েছে।`;
+  const inc = esc(st.incTitle), apT = esc(ap.title), rng = ap.lv === 'md' ? `${bnDig(grp(ap.from))}.০০ টাকার উর্ধ্বে` : `${bnDig(grp(ap.from))}.০০ হতে ${bnDig(grp(ap.upto))}.০০ টাকা পর্যন্ত`;
+  const pwr = ap.lv === 'dgm' ? `${esc(st.authority)} অনুযায়ী ব্যাংকের ${inc}, সাধারণ সেবা বিভাগ এর ক্ষমতার মধ্যে রয়েছে।` : `“অর্পিত আর্থিক ক্ষমতা-২০২১” অনুযায়ী ব্যাংকের ${apT} এর ক্ষমতার মধ্যে রয়েছে।`;
   const sigs = ['officer', 'spo', 'agm', 'dgm'].filter(x => st[x] && st[x].name);
-  const foot = k.pre ? `<div class="ds-foot"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>` : `<div class="ds-foot">অনুগ্রহপূর্বক অনুমোদনের জন্য।</div>`;
+  const foot = k.pre ? `<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>` : `<div class="ds-foot">অনুগ্রহপূর্বক অনুমোদনের জন্য।</div>`;
   return `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">${esc(st.noteDept)}</div><div class="ds-h2"><b>অফিস নথি</b></div>
   <div class="ds-date">${bnDate(k.d)}</div>
   <p class="ds-subj">বিষয়ঃ ${subj}</p>
-  <p>বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${div} ${letter}অবহিত করেন যে, ${c.letterDate ? 'বিভাগের ' : ''}ফটোকপি মেশিনটি${model} ${reason} এমতাবস্থায়, উক্ত ফটোকপি মেশিনের ${work} ${msv} এর মাধ্যমে সম্পন্ন করা হয়। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এ উল্লেখিত ‘সরাসরি ক্রয়’ পদ্ধতি অনুসরণ করা হয়। পরবর্তীতে ${msv} আলোচ্য কাজ সম্পন্নের পর মোট ${amtW} টাকার বিল জমা দেয়।${wcc} বিলের বিস্তারিত তথ্য নিম্নের সারণিতে উল্লেখ করা হলোঃ</p>
+  ${mach ? `<p>বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${div} ${letter}অবহিত করেন যে, ${esc(c.reason || DEFREASON)} অত্র বিভাগকে নতুন ফটোকপি মেশিন ক্রয়ের জন্য অনুরোধ করেন। এমতাবস্থায়, উক্ত ফটোকপি মেশিন ক্রয়ের কার্যক্রম পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এ উল্লেখিত ‘${k.amount > Number(st.dpmMax) ? 'আরএফকিউ' : 'সরাসরি ক্রয়'}’ পদ্ধতি অনুসরণ করে ${msv} এর মাধ্যমে সম্পন্ন করার প্রস্তাব করা হলো। ${msv} মেশিনটি সরবরাহ, স্থাপন ও চালু করে দেওয়া বাবদ মোট ${amtW} টাকার দর প্রস্তাব করেছে।${c.wcc ? ' মেশিনটি যথাযথভাবে সরবরাহ ও স্থাপনের পর ' + div + ' থেকে প্রত্যয়নপত্র গ্রহণ করা হবে।' : ''} ক্রয়ের বিস্তারিত তথ্য নিম্নের সারণিতে উল্লেখ করা হলোঃ</p>` : `<p>বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${div} ${letter}অবহিত করেন যে, ${c.letterDate ? 'বিভাগের ' : ''}ফটোকপি মেশিনটি${model} ${reason} এমতাবস্থায়, উক্ত ফটোকপি মেশিনের ${work} ${msv} এর মাধ্যমে সম্পন্ন করা হয়। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এ উল্লেখিত ‘সরাসরি ক্রয়’ পদ্ধতি অনুসরণ করা হয়। পরবর্তীতে ${msv} আলোচ্য কাজ সম্পন্নের পর মোট ${amtW} টাকার বিল জমা দেয়।${wcc} বিলের বিস্তারিত তথ্য নিম্নের সারণিতে উল্লেখ করা হলোঃ</p>`}
   ${itemsTbl(k, c)}
   ${k.disc > 0 ? `<p>উল্লেখ্য, বিলের মোট ${bnTk(k.gross)} টাকা থেকে ${bnTk(k.disc)} টাকা ছাড় প্রদান করায় ${msv} কে প্রদেয় নিট টাকার পরিমাণ ${amtW} টাকা।</p>` : ''}
-  <p>উক্ত ব্যয়টি ${yr} সালের প্রধান কার্যালয়ের জন্য ${esc(st.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(st.head)} খাতে প্রধান কার্যালয়ের জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
+  <p>উক্ত ব্যয়টি ${yr} সালের প্রধান কার্যালয়ের জন্য ${esc(hd)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(hd)} খাতে প্রধান কার্যালয়ের জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
   <div class="ds-lk">(লক্ষ টাকায়)</div>
-  <table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(st.head)}</td><td class="c">${bnFix(k.alloc)}</td><td class="c">${bnFix(k.spent)}</td><td class="c">${bnFix(k.rem)}</td><td class="c">${bnFix(k.thisH)}</td><td class="c">${bnFix(k.left)}</td></tr></tbody></table>
-  <p>আরও উল্লেখ্য যে, আলোচ্য কাজের বিলের অনুমোদন (${bnDig(grp(st.limit))}.০০ টাকা পর্যন্ত) ব্যাংকের ${pwr}</p>
-  <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ব্যাংকের ${inc}, সাধারণ সেবা বিভাগ মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
-  <p class="ds-li">১. আলোচ্য কাজ বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
-  <p class="ds-li">২. উক্ত কাজের মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক প্রধান কার্যালয়ের সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
-  <div class="ds-sgs">${sigs.map(x => sigBlock(st[x])).join('')}${foot.replace('<div class="ds-foot">', `<div class="ds-foot" style="grid-column:${((sigs.length - 1) % 2) + 1}">`)}</div>`;
+  <table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(hd)}</td><td class="c">${bnFix(k.alloc)}</td><td class="c">${bnFix(k.spent)}</td><td class="c">${bnFix(k.rem)}</td><td class="c">${bnFix(k.thisH)}</td><td class="c">${bnFix(k.left)}</td></tr></tbody></table>
+  ${ap.lv === 'dgm' ? `<p>আরও উল্লেখ্য যে, আলোচ্য ${wkO} ${mach ? 'অনুমোদন' : 'বিলের অনুমোদন'} (${bnDig(grp(ap.upto))}.০০ টাকা পর্যন্ত) ব্যাংকের ${pwr}</p>` : `<p>আরও উল্লেখ্য যে, আলোচ্য ব্যয়ের নিট পরিমাণ ${bnTk(k.amount)} টাকা ব্যাংকের ${inc} এর আর্থিক ক্ষমতার (${bnDig(grp(st[mach ? 'limitC' : 'limit']))}.০০ টাকা পর্যন্ত) অতিরিক্ত হওয়ায় এর অনুমোদন (${rng}) ব্যাংকের ${pwr}</p>`}
+  <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ব্যাংকের ${ap.lv === 'dgm' ? inc + ', সাধারণ সেবা বিভাগ' : apT} মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
+  <p class="ds-li">১. আলোচ্য ${wk} বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
+  <p class="ds-li">২. উক্ত ${wkO} মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক প্রধান কার্যালয়ের সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
+  <div class="ds-sgs">${sigs.map(x => sigBlock(st[x])).join('')}${k.pre ? '' : foot.replace('<div class="ds-foot">', `<div class="ds-foot" style="grid-column:${((sigs.length - 1) % 2) + 1}">`)}</div>${k.pre ? foot : ''}`;
 }
 
 export function woHtml(c, st) {
-  const k = calc(c, st), msv = `M/s. ${esc(c.vendor)}`, toner = c.kind === 'toner', dg = st.dgm, inc = esc(st.incTitle);
-  const what = toner ? 'টোনার সরবরাহ ও পরিবর্তন' : 'যন্ত্রাংশ পরিবর্তন ও মেরামত';
-  const days = Math.max(1, Number(c.delivery) || 7);
+  const k = calc(c, st), msv = `M/s. ${esc(c.vendor)}`, toner = c.kind === 'toner', mach = c.kind === 'machine', dg = st.dgm, inc = esc(st.incTitle), ap = k.ap;
+  const what = mach ? 'ক্রয়, সরবরাহ ও স্থাপন' : toner ? 'টোনার সরবরাহ ও পরিবর্তন' : 'যন্ত্রাংশ পরিবর্তন ও মেরামত';
+  const days = Math.max(1, Number(c.delivery) || 7), wm = Math.max(1, Number(c.warranty) || Number(st.warranty) || 12);
+  const method = mach && k.amount > Number(st.dpmMax) ? 'আরএফকিউ' : 'সরাসরি ক্রয়';
+  const apr = ap.lv === 'dgm' ? '' : `ব্যাংকের ${esc(ap.title)} মহোদয়ের অনুমোদনক্রমে `;
+  const terms = mach ? [
+    `কার্যাদেশ প্রাপ্তির ${bnDig(days)} (${bnWords(days)}) কার্যদিবসের মধ্যে মেশিনটি সরবরাহ, স্থাপন ও চালু করে দিতে হবে।`,
+    'সরবরাহকৃত মেশিন নতুন, অব্যবহৃত, মূল (অরিজিনাল) ও কার্যাদেশে উল্লিখিত ব্র্যান্ড/মডেলের হতে হবে।',
+    `মেশিনের জন্য কমপক্ষে ${bnDig(wm)} (${bnWords(wm)}) মাসের ওয়ারেন্টি ও বিক্রয়োত্তর সেবা প্রদান করতে হবে।`,
+    'বিল দাখিলের সময় কার্যাদেশের কপি এবং মেশিন সরবরাহ ও স্থাপনের প্রত্যয়নপত্র সংযুক্ত করতে হবে।',
+    'বিলের অর্থ মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা হবে।'] : [
+    `কার্যাদেশ প্রাপ্তির ${bnDig(days)} (${bnWords(days)}) কার্যদিবসের মধ্যে কাজ সম্পন্ন করতে হবে।`,
+    'কাজে ব্যবহৃত যন্ত্রাংশ/সামগ্রী নতুন, মানসম্মত ও মূল (অরিজিনাল) হতে হবে এবং কাজের মান সংশ্লিষ্ট বিভাগ কর্তৃক প্রত্যয়িত হতে হবে।',
+    'বিল দাখিলের সময় কার্যাদেশের কপি ও কাজ সমাপ্তির প্রত্যয়নপত্র সংযুক্ত করতে হবে।',
+    'বিলের অর্থ মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা হবে।'];
+  const bn = ['১', '২', '৩', '৪', '৫'];
   return `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">সাধারণ সেবা বিভাগ</div><div class="ds-h2">প্রধান কার্যালয়, ঢাকা</div><div class="ds-h2"><b><u>কার্যাদেশ</u></b></div>
   <div class="ds-meta"><span>স্মারক নং: ${esc(c.woNo || '')}</span><span>তারিখ: ${bnDate(k.d)}</span></div>
   <p>The Proprietor<br>${msv}${c.vendorAddr ? '<br>' + esc(c.vendorAddr) : ''}</p>
-  <p class="ds-subj">বিষয়ঃ ${esc(gen(c.division))} ফটোকপি মেশিনের ${what} কাজের কার্যাদেশ প্রদান প্রসঙ্গে।</p>
+  <p class="ds-subj">বিষয়ঃ ${esc(gen(c.division))} ${mach ? 'জন্য ফটোকপি মেশিন' : 'ফটোকপি মেশিনের'} ${what} ${mach ? 'বিষয়ক' : 'কাজের'} কার্যাদেশ প্রদান প্রসঙ্গে।</p>
   <p>জনাব,</p>
-  <p>উপর্যুক্ত বিষয়ে ${esc(gen(c.division))} ফটোকপি মেশিন${c.model ? ' (' + esc(c.model) + ')' : ''}-এর ${what} কাজটি পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এর ‘সরাসরি ক্রয়’ পদ্ধতিতে ${msv}-কে সম্পন্ন করার জন্য নিম্নোক্ত বিবরণ ও দরে কার্যাদেশ প্রদান করা হলোঃ</p>
+  <p>উপর্যুক্ত বিষয়ে ${apr}${mach ? `${esc(gen(c.division))} জন্য ফটোকপি মেশিন ক্রয়, সরবরাহ ও স্থাপনের কাজটি` : `${esc(gen(c.division))} ফটোকপি মেশিন${c.model ? ' (' + esc(c.model) + ')' : ''}-এর ${what} কাজটি`} পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এর ‘${method}’ পদ্ধতিতে ${msv}-কে সম্পন্ন করার জন্য নিম্নোক্ত বিবরণ ও দরে কার্যাদেশ প্রদান করা হলোঃ</p>
   ${itemsTbl(k, c)}
-  <p>${k.disc > 0 ? `কাজের মোট মূল্য ${bnTk(k.gross)} টাকা হতে ${bnTk(k.disc)} টাকা ছাড় বাদে প্রদেয় নিট মূল্য` : 'কাজের মোট মূল্য'} ${bnTkWords(k.amount)} টাকা (মূসক ও আয়কর ইত্যাদি সহ)।</p>
+  <p>${k.disc > 0 ? `${mach ? 'ক্রয়ের' : 'কাজের'} মোট মূল্য ${bnTk(k.gross)} টাকা হতে ${bnTk(k.disc)} টাকা ছাড় বাদে প্রদেয় নিট মূল্য` : (mach ? 'ক্রয়ের মোট মূল্য' : 'কাজের মোট মূল্য')} ${bnTkWords(k.amount)} টাকা (মূসক ও আয়কর ইত্যাদি সহ)।</p>
   <p><b>শর্তাবলিঃ</b></p>
-  <p class="ds-li">১. কার্যাদেশ প্রাপ্তির ${bnDig(days)} (${bnWords(days)}) কার্যদিবসের মধ্যে কাজ সম্পন্ন করতে হবে।</p>
-  <p class="ds-li">২. কাজে ব্যবহৃত যন্ত্রাংশ/সামগ্রী নতুন, মানসম্মত ও মূল (অরিজিনাল) হতে হবে এবং কাজের মান সংশ্লিষ্ট বিভাগ কর্তৃক প্রত্যয়িত হতে হবে।</p>
-  <p class="ds-li">৩. বিল দাখিলের সময় কার্যাদেশের কপি ও কাজ সমাপ্তির প্রত্যয়নপত্র সংযুক্ত করতে হবে।</p>
-  <p class="ds-li">৪. বিলের অর্থ মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা হবে।</p>
+  ${terms.map((x, i) => `<p class="ds-li">${bn[i]}. ${x}</p>`).join('\n  ')}
   <div style="height:14px"></div><p>ধন্যবাদান্তে,</p>
   <div class="ds-wsig"><div class="ds-ln"></div><div class="ds-sn">${esc(dg.name)}</div><div>${inc}</div><div>সাধারণ সেবা বিভাগ, প্রধান কার্যালয়, ঢাকা</div></div>
 `;
@@ -120,14 +141,14 @@ export function woHtml(c, st) {
 
 export function fadHtml(c, st) {
   const k = calc(c, st), d = k.d, dg = st.dgm, V = esc(c.vendor);
-  const what = c.kind === 'toner' ? 'Toner' : 'spare parts';
+  const mach = c.kind === 'machine', what = c.kind === 'toner' ? 'Toner' : 'spare parts';
   const where = esc(c.divEn || c.division) + (c.locEn ? ', ' + esc(c.locEn) : '');
   if (c.fadLang === 'bn') {
-    const wb = c.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ', line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
+    const wb = mach ? 'ফটোকপি মেশিন' : c.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ', line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
     return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
   <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.ref)}</p>
   <p class="ds-en">উপ-মহাব্যবস্থাপক<br>অর্থ ও হিসাব বিভাগ<br>বেসিক ব্যাংক পিএলসি<br>প্রধান কার্যালয়, ঢাকা।</p>
-  <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী ${esc(c.vendor) ? 'M/s. ' + V + ' এর অনুকূলে ' : ''}ব্যাংকের ${esc(gen(c.division))} ফটোকপি মেশিনের ${wb} সরবরাহ বাবদ ${bnTk(k.amount)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
+  <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী ${esc(c.vendor) ? 'M/s. ' + V + ' এর অনুকূলে ' : ''}ব্যাংকের ${esc(gen(c.division))} ${mach ? 'জন্য ফটোকপি মেশিন ক্রয় বাবদ' : 'ফটোকপি মেশিনের ' + wb + ' সরবরাহ বাবদ'} ${bnTk(k.amount)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
   <p class="ds-en">জনাব,</p>
   <p class="ds-en">${line} অনুগ্রহপূর্বক মূসক, আয়কর ও অন্যান্য প্রযোজ্য কর্তন (যদি থাকে) সাপেক্ষে সংশ্লিষ্ট খাত ডেবিট করে M/s. ${V} এর অনুকূলে বিলটি পরিশোধের ব্যবস্থা গ্রহণের জন্য অনুরোধ করা হলো।</p>
   <p class="ds-en">ধন্যবাদান্তে,</p><div style="height:42px"></div>
@@ -137,7 +158,7 @@ export function fadHtml(c, st) {
   return `<div class="ds-fh"><b><i>BASIC Bank PLC</i></b><br>Common Services Division<br>Head office, Dhaka</div>
   <p class="ds-en">Dated: ${enDate(d)}<br>Ref.: ${esc(c.ref)}</p>
   <p class="ds-en">The Deputy General Manager<br>Finance and Accounts Division<br>BASIC Bank Limited<br>Head Office, Dhaka.</p>
-  <p class="ds-en ds-fs">Subject: Approval No. ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${d.getFullYear()} for Tk. ${enTk(k.amount)} A/C: M/s. ${V} for Supply ${what} bill of Photocopier machine of ${where} of the Bank.</p>
+  <p class="ds-en ds-fs">Subject: Approval No. ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${d.getFullYear()} for Tk. ${enTk(k.amount)} A/C: M/s. ${V} ${mach ? 'for Purchase of Photocopier Machine for ' + where + ' of the Bank.' : 'for Supply ' + what + ' bill of Photocopier machine of ' + where + ' of the Bank.'}</p>
   <p class="ds-en">Dear Sir,</p>
   <p class="ds-en">${line} Please arrange to pay the bill in favour of M/s. ${V} by debiting Respective Head after deduction of VAT, Tax and others charges if any.</p>
   <p class="ds-en">Thanking you<br>Yours faithfully,</p><div style="height:42px"></div>
@@ -151,11 +172,13 @@ const SHOWS = {note: ['note'], wo: ['wo'], fad: ['fad'], nw: ['note', 'wo'], all
 const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], ['letterDate', 'বিভাগের পত্রের তারিখ', 'date', 'n'], ['division', 'বিভাগ (বাংলা)', 'text', 'nwf'], ['divEn', 'Division (English)', 'text', 'f'], ['location', 'স্থান (যেমন: গাউছে পাক বিপণী বিতানে ১২ তলায়)', 'text', 'n'], ['locEn', 'Location (English)', 'text', 'f'],
   ['model', 'মেশিন মডেল', 'text', 'nw'], ['vendor', 'বিক্রেতা (M/s. ছাড়া)', 'text', 'nwf'], ['vendorAddr', 'বিক্রেতার ঠিকানা', 'text', 'w'], ['amount', 'মোট টাকা, ছাড়ের আগে (ফাঁকা = সারির যোগফল)', 'text', 'nwf'],
   ['discT', 'ছাড়ের ধরন', 'select', 'nwf', [['amt', 'টাকা'], ['pct', 'শতাংশ (%)']]], ['discV', 'ছাড়ের পরিমাণ (থাকলে)', 'text', 'nwf'],
-  ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text', 'n'], ['spent', 'খরচ (লক্ষ টাকা)', 'text', 'n'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date', 'n'], ['ref', 'FAD পত্রের স্মারক নং', 'text', 'f'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text', 'f'],
+  ['reason', 'ক্রয়ের কারণ (নোটে বসবে; শেষে "বিধায়" দিন)', 'text', 'n'], ['warranty', 'ওয়ারেন্টি (মাস)', 'text', 'w'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text', 'n'], ['spent', 'খরচ (লক্ষ টাকা)', 'text', 'n'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date', 'n'], ['ref', 'FAD পত্রের স্মারক নং', 'text', 'f'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text', 'f'],
   ['fadLang', 'FAD পত্রের ভাষা', 'select', 'f', [['en', 'English'], ['bn', 'বাংলা']]], ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
 let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null, ORIG = null, SAVED = false;
+function loadBudget(c, d) { const kd = c.kind; c.alloc = ST[bk(kd, 'alloc')] || ''; c.spent = ST[bk(kd, 'spent')] || ''; c.asOf = ST[bk(kd, 'asOf')] || isoDate(new Date((d || new Date()).getFullYear(), (d || new Date()).getMonth(), 0)); }
 // খসড়া: ফর্মে যা দেওয়া হয় তা এই কম্পিউটারের ব্রাউজারে ক্রয়/বিল/মেশিন অনুযায়ী নিজে থেকে জমা থাকে; জানালা বন্ধ করে আবার খুললে ফিরে আসে
 const DRK = 'pt_drafts', BUD = {alloc: 1, spent: 1, asOf: 1};
+const bk = (kind, f) => (kind === 'machine' ? f + 'C' : f);   // মূলধনী (মেশিন ক্রয়) ও রাজস্ব ব্যয়ের বাজেট আলাদা সেটিংসে
 const loadDraft = key => { const d = jget(DRK, {}); return d[key] ? d[key].data : null; };
 function saveDraft() {
   if (!CX || !CX.key) return;
@@ -187,10 +210,10 @@ function render() {
   if (c.amount && k.sum && num(c.amount) !== k.sum) warn.push(`সারির যোগফল (${bnTk(k.sum)}) ও মোট (${bnTk(num(c.amount))}) মেলেনি`);
   if (c.discV && num(c.discV) > 0 && c.discT !== 'pct' && num(c.discV) > k.gross) warn.push('ছাড় মোট টাকার চেয়ে বেশি');
   if (c.discT === 'pct' && num(c.discV) > 100) warn.push('ছাড়ের শতাংশ ১০০-র বেশি');
-  if (k.over) warn.push(`নিট টাকা অর্পিত ক্ষমতার সীমা (${bnTk(st.limit)}) ছাড়িয়েছে`);
+  if (c.kind === 'machine' && k.amount > Number(st.dpmMax)) warn.push(`নিট টাকা ${bnTk(st.dpmMax)} এর বেশি — মেশিন ক্রয় আরএফকিউ পদ্ধতিতে হবে (আরএফকিউ নোটের নির্দিষ্ট টেমপ্লেট পরে আসবে; এটি খসড়া)`);
   if (k.left < 0) warn.push('বাজেটে অবশিষ্ট টাকা নেই');
   $('#ds_warn').innerHTML = warn.length ? `<div class="note">${warn.map(esc).join(' · ')}</div>` : '';
-  $('#ds_tpl').innerHTML = (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
+  $('#ds_tpl').innerHTML = `অনুমোদনকারী: <b>${esc(k.ap.title)}</b> · ` + (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
   const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.className = 'ds-body ds-b-' + key + (key === 'fad' && c.fadLang === 'bn' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
   if (SHOW.indexOf('note') >= 0) mk('note', noteHtml(c, st)); if (SHOW.indexOf('wo') >= 0) mk('wo', woHtml(c, st)); if (SHOW.indexOf('fad') >= 0) mk('fad', fadHtml(c, st));
 }
@@ -237,10 +260,13 @@ function bindForm() {
     const el = ev.target;
     if (el.dataset && el.dataset.dsm) { const a = el.dataset.dsm.split('.'), mm = loadMargins(); mm[a[0]][a[1]] = Math.max(0, Number(el.value) || 0); jset(MKEY, mm); }
     if (el.dataset && el.dataset.f === 'n') { ACTROW = el.closest('.ds-ir'); showSug(ACTROW); }
-    if (el.id && BUD[el.id.slice(3)]) { const st = loadSet(), k = el.id.slice(3); st[k] = el.value.trim(); jset(KEY, st); ST[k] = st[k]; }
+    if (el.id && BUD[el.id.slice(3)]) { const st = loadSet(), k = bk($('#ds_kind').value, el.id.slice(3)); st[k] = el.value.trim(); jset(KEY, st); ST[k] = st[k]; }
     render(); updHist(); saveDraft();
   });
-  f.addEventListener('change', ev => { if (ev.target.id === 'ds_kind') { closeSug(); render(); updHist(); } saveDraft(); });
+  f.addEventListener('change', ev => {
+    if (ev.target.id === 'ds_kind') { const c = {kind: ev.target.value}; loadBudget(c, toDate($('#ds_noteDate').value)); ['alloc', 'spent', 'asOf'].forEach(k => { const e = $('#ds_' + k); if (e) e.value = c[k]; }); const r = $('#ds_reason'); if (r && c.kind === 'machine' && !r.value) r.value = DEFREASON; closeSug(); render(); updHist(); }
+    saveDraft();
+  });
   f.addEventListener('focusin', ev => { const r = ev.target.closest && ev.target.closest('.ds-ir'); if (r) { if (ACTROW !== r) { ACTROW = r; updHist(); } if (ev.target.dataset.f === 'n') showSug(r); } else closeSug(); });
   f.addEventListener('keydown', ev => {
     const el = ev.target; if (!(el.dataset && el.dataset.f === 'n')) return;
@@ -267,7 +293,8 @@ export function openDocs(ctx, which) {
   const dr = CX.key ? loadDraft(CX.key) : null; SAVED = !!dr; if (dr) Object.assign(CX, dr);
   const d = toDate(CX.noteDate) || new Date(); CX.noteDate = isoDate(d);
   // বাজেটের তিন ঘরের উৎস সেটিংস: এখানে বদলালে সেটিংসও নিজে থেকে বদলে যায় (পরের সব নথিতে একই মান আসে)
-  CX.asOf = ST.asOf || isoDate(new Date(d.getFullYear(), d.getMonth(), 0)); CX.alloc = ST.alloc || ''; CX.spent = ST.spent || '';
+  loadBudget(CX, d);
+  if (CX.kind === 'machine' && !CX.reason) CX.reason = DEFREASON;
   if (!CX.ref) CX.ref = ST.ref; if (!CX.delivery) CX.delivery = ST.delivery; if (!CX.fadLang) CX.fadLang = jget(LKEY, 'en');
   const L = SHOW.map(k => ({note: 'n', wo: 'w', fad: 'f'})[k]).join(''), m = loadMargins();
   const fld = FIELDS.filter(f => f[3].split('').some(x => L.indexOf(x) >= 0)).map(fieldHtml).join('');
@@ -277,7 +304,7 @@ export function openDocs(ctx, which) {
     <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>${/^machine:/.test(CX.src || '') ? `<button class="btn" data-act="dsMkPur" title="ক্রয় ট্র্যাকারের মূল তালিকায় নতুন DPM ক্রয় তৈরির ফর্ম খোলে (আপনি যাচাই করে সংরক্ষণ করবেন)">মূল ক্রয় (DPM) তৈরি করুন</button>` : ''}
         ${CX.key ? `<span class="chip ok">${SAVED ? 'সংরক্ষিত খসড়া ফিরে এসেছে' : 'নিজে থেকে সংরক্ষিত হয়'}</span><button class="btn sm" data-act="dsDraftClear" title="খসড়া মুছে ক্রয়ের মূল তথ্য থেকে নতুন করে শুরু">নতুন করে শুরু</button>` : ''}<span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
       <div class="ds-grid">${fld}
-      <div class="fld"><label class="lbl" for="ds_kind">কাজের ধরন</label><select class="sel" id="ds_kind"><option value="parts">যন্ত্রাংশ পরিবর্তন</option><option value="toner">টোনার</option></select></div>
+      <div class="fld"><label class="lbl" for="ds_kind">কাজের ধরন</label><select class="sel" id="ds_kind"><option value="parts">যন্ত্রাংশ পরিবর্তন</option><option value="toner">টোনার</option><option value="machine">ফটোকপিয়ার মেশিন ক্রয়</option></select></div>
       <div class="fld"><label class="lbl" for="ds_pre">প্রাক-নিরীক্ষা</label><select class="sel" id="ds_pre"><option value="auto">স্বয়ংক্রিয় (নিট টাকা দেখে)</option><option value="yes">হ্যাঁ (প্রাক-নিরীক্ষা টেমপ্লেট)</option><option value="no">না (সাধারণ টেমপ্লেট)</option></select></div>
       ${SHOW.indexOf('note') >= 0 ? `<div class="fld"><label class="lbl"><input type="checkbox" id="ds_wcc"> কাজ সমাপ্তির প্রত্যয়নপত্র (WCC) সংযুক্ত — নোটে উল্লেখ</label></div>` : ''}</div>
       <div class="fld"><label class="lbl">কার্য বিবরণী — নাম লিখলে সাজেশন আসবে; নতুন নাম ছাপার সময় নিজে থেকে জমা হবে</label>
@@ -318,7 +345,7 @@ function saveLearn() {
   return learn(c.kind === 'toner' ? 'toner' : 'part', k.items.map(r => ({desc: r.desc, qty: r.qty, rate: r.rate})), c.vendor, c.division, isoDate(k.d));
 }
 
-const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'অর্পিত ক্ষমতার সীমা (টাকা)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
+const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — রাজস্ব ব্যয় (টাকা)'], ['limitC', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — মূলধনী ক্রয়/মেশিন (টাকা)'], ['gmLimit', 'মহাব্যবস্থাপক (জিএম) এর সীমা — পর্যন্ত (টাকা)'], ['dmdLimit', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি) এর সীমা — পর্যন্ত; এর উপরে এমডি (টাকা)'], ['dpmMax', 'মেশিন ক্রয়ে DPM-এর সর্বোচ্চ সীমা; এর উপরে আরএফকিউ (টাকা)'], ['warranty', 'মেশিনের ওয়ারেন্টি (মাস, ডিফল্ট)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত — রাজস্ব (মেরামত)'], ['headC', 'বাজেট খাত — মূলধনী (মেশিন ক্রয়)'], ['allocC', 'মূলধনী: বরাদ্দকৃত বাজেট (লক্ষ টাকা)'], ['spentC', 'মূলধনী: খরচ (লক্ষ টাকা)'], ['asOfC', 'মূলধনী: খরচের তারিখ পর্যন্ত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
 const SIGF = [['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
 const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
@@ -344,13 +371,13 @@ Object.assign(ACT, {
   dsSet: () => {
     const st = loadSet();
     const sig = SIGF.map(([k, l]) => `<div class="ds-srow"><b>${esc(l)}</b><div class="row"><input class="inp" data-s="${k}.name" value="${esc(st[k].name)}" placeholder="নাম"><input class="inp" data-s="${k}.desig" value="${esc(st[k].desig)}" placeholder="পদবি"><input class="inp" data-s="${k}.id" value="${esc(st[k].id)}" placeholder="আইডি" style="max-width:90px">${k === 'dgm' ? `<input class="inp" data-s="dgm.en" value="${esc(st.dgm.en || '')}" placeholder="English name (FAD পত্র)">` : ''}</div></div>`).join('');
-    const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" ${k === 'asOf' ? 'type="date"' : ''} value="${esc(st[k])}"></div>`).join('');
+    const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" ${k === 'asOf' || k === 'asOfC' ? 'type="date"' : ''} value="${esc(st[k])}"></div>`).join('');
     openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে। বাজেটের তিনটি ঘর নথির ফর্মে বদলালেও এখানে নিজে থেকে বদলে যায়।</div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
   },
   dsSetBack: () => { const c = CX, w = LAST_SHOW(); closeModal(); if (c) openDocs(c, w); },
   dsSetSave: () => {
     const st = loadSet(), w = LAST_SHOW();
-    $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (a[0] === 'limit' || a[0] === 'preAudit' || a[0] === 'delivery') ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
+    $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (['limit', 'limitC', 'gmLimit', 'dmdLimit', 'dpmMax', 'warranty', 'preAudit', 'delivery'].indexOf(a[0]) >= 0) ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
     jset(KEY, st); const c = CX; closeModal(); toast(t('saved')); if (c) openDocs(c, w);
   },
 });
