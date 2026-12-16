@@ -197,6 +197,17 @@ async function createPurchase(f, item, extra) {
   throw Object.assign(new Error(t('pur.err.collision')), {cause: lastErr});
 }
 
+// মেশিন বিল থেকে তৈরি DPM: বিক্রেতা তালিকায় থাকলে মূল্যসহ জুড়ে দেয়; না থাকলে নতুন বিক্রেতা বানায় না (ড্রয়ার থেকে হাতে দিতে হবে)
+async function attachPreQuote(code, q) {
+  try {
+    await loadVendors(); const v = findVendor(q.vendorName); if (!v) return ' · বিক্রেতা তালিকায় নেই — "বিক্রেতা ও মূল্য" নিজে দিন';
+    const a = Math.round((q.gross - q.disc) * 100) / 100, en = {v: v.id, c: v.code || '', n: String(pick(v.nameBn, v.name)).slice(0, 150), a, sel: true};
+    if (q.disc > 0) { en.g = q.gross; en.d = q.disc; }
+    auditNext('purchaseEdit', `${t('pur.dpm.vendor')}: ${v.name || v.nameBn} ${a}`, code);
+    await txUpd(code, c => { if (c.status !== 'running') throw stale(); return {quotes: [en], vendorId: en.v, vendorName: en.n, awardAmount: a}; });
+    return ' · বিক্রেতা ও মূল্য জোড়া হয়েছে';
+  } catch (e) { return ' · বিক্রেতা/মূল্য জোড়া যায়নি — নিজে দিন'; }
+}
 // DPM: চাহিদার পরপরই অনুমোদন ধাপ নিঃশব্দে সম্পন্ন (এক ধাপ, সাধারণ লেনদেন)
 async function autoApprove(code) {
   auditNext('purchaseStage', 'approval (2/6) auto', code);
@@ -278,11 +289,12 @@ export async function openNew(pre, tid) {
   if (!S.settings.itemCodes.some(x => x.on)) return toast(t('pur.noitems'), true);
   const tp = await loadTemplates();
   if (pre) { FP.type = pre.type; FP.method = pre.method; }
+  FP.preQ = pre && pre.vendorName ? {vendorName: pre.vendorName, gross: pre.gross, disc: pre.disc} : null;
   openModal(formBody(null), true); bindForm(null);
   const h = $('.modal h3');
   if (h && tp.length) h.insertAdjacentHTML('afterend', `<div class="fld"><label class="lbl">${esc(t('pur.tpl.from'))}</label><div class="row"><select class="sel" id="fpTpl" data-change="tplPick" style="flex:1"><option value="">${esc(t('pur.tpl.none'))}</option>${tp.map(x => `<option value="${esc(x.id)}" ${x.id === tid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${tid ? `<button class="btn sm dng" type="button" data-act="tplDel">${esc(t('btn.delete'))}</button>` : ''}</div></div>`);
   const tsel = $('#fpTpl'); if (tsel) tsel.onchange = () => ACT.tplPick(tsel);
-  if (pre) { const setv = (id, v) => { const e = $('#' + id); if (e) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }; setv('fpItem', pre.item || ''); setv('fpEst', pre.estimate || ''); setv('fpTitle', pre.title || ''); setv('fpDept', pre.dept || ''); }
+  if (pre) { const setv = (id, v) => { const e = $('#' + id); if (e) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }; setv('fpItem', pre.item || ''); setv('fpEst', pre.estimate || ''); setv('fpTitle', pre.title || ''); setv('fpDept', pre.dept || ''); if (pre.notes) setv('fpNotes', pre.notes); }
 }
 Object.assign(ACT, {
   pOpen: async el => { if (!S.purchases) await loadPurchases(); showDrawer(el.dataset.p); },
@@ -332,8 +344,10 @@ Object.assign(ACT, {
     try {
       const code = await createPurchase(f, item, extra);
       if (FP.method === 'direct') { try { await autoApprove(code); } catch (e) { /* পরে "কার্যাদেশ" ধাপ চাপলে নিজে থেকেই হবে */ } }
+      let qmsg = '';
+      if (FP.preQ && FP.method === 'direct') { qmsg = await attachPreQuote(code, FP.preQ); FP.preQ = null; }
       localStorage.setItem('pt_dept', f.dept);
-      closeModal(); toast(t('pur.created.ok', {c: code}));
+      closeModal(); toast(t('pur.created.ok', {c: code}) + qmsg);
       await loadPurchases(true); if ($('#pBody')) { $('#pBody').innerHTML = rows(); if ($('#pSum')) $('#pSum').innerHTML = sumHtml(); const c = $('#pCnt'); if (c) c.textContent = t('pur.count', {n: dig(visible().length), m: dig(S.purchases.length)}); }
       showDrawer(code);
     } catch (e) { el.disabled = false; toast(e.message && !e.code ? e.message : t('err.act') + ' ' + (e.code || ''), true); }

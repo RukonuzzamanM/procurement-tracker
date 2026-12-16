@@ -262,7 +262,7 @@ export function openDocs(ctx, which) {
   const items = (CX.items && CX.items.length ? CX.items : [{desc: '', qty: 1, rate: ''}]);
   const title = SHOW.map(k => DOCN[k].replace(/ \(.*\)/, '')).join(' + ');
   openModal(`<div class="docbar"><b>${esc(title)}</b><span class="sp"></span><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
-    <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>
+    <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>${/^machine:/.test(CX.src || '') ? `<button class="btn" data-act="dsMkPur" title="ক্রয় ট্র্যাকারের মূল তালিকায় নতুন DPM ক্রয় তৈরির ফর্ম খোলে (আপনি যাচাই করে সংরক্ষণ করবেন)">মূল ক্রয় (DPM) তৈরি করুন</button>` : ''}
         <span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
       <div class="ds-grid">${fld}
       <div class="fld"><label class="lbl" for="ds_kind">কাজের ধরন</label><select class="sel" id="ds_kind"><option value="parts">যন্ত্রাংশ পরিবর্তন</option><option value="toner">টোনার</option></select></div>
@@ -312,6 +312,17 @@ const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : S
 Object.assign(ACT, {
   dsChoose: el => { const c = PEND; closeModal(); if (c) openDocs(c, el.dataset.w); },
   dsPrint: el => { const k = el.dataset.k; doPrint(k === 'all' ? SHOW.slice() : [k]); },
+  dsMkPur: async () => {
+    const c = readCtx(), k = calc(c, ST); CX = c;
+    if (!c.vendor || !k.amount) return toast('আগে বিক্রেতা ও টাকা দিন', true);
+    const pu = await import('./purchases.js'), codes = (S.settings && S.settings.itemCodes || []).filter(i => i.on);
+    const it = codes.find(i => /photocop|ফটোকপি/i.test(i.bn + ' ' + i.en)) || codes.find(i => i.c === 'OTH') || codes[0];
+    const toner = c.kind === 'toner';
+    closeModal();
+    await pu.openNew({type: toner ? 'goods' : 'physical', method: 'direct', item: it ? it.c : '', estimate: String(k.amount), dept: c.division,
+      title: `${c.division} এর ফটোকপি মেশিনের ${toner ? 'টোনার' : 'যন্ত্রাংশ'} (M/s. ${c.vendor})`.slice(0, 200), vendorName: c.vendor, gross: k.gross, disc: k.disc,
+      notes: `ফটোকপিয়ার মেশিন বিল: ${c.division}${c.model ? ' · ' + c.model : ''}`});
+  },
   dsLearn: () => { const n = saveLearn(); toast(n ? `${bnDig(n)}টি নতুন নাম ক্যাটালগে জমা হয়েছে` : 'দর ক্যাটালগে জমা হয়েছে'); updHist(); },
   dsAddRow: () => { $('#ds_items').insertAdjacentHTML('beforeend', rowHtml({desc: '', qty: 1, rate: ''})); const r = $('#ds_items').lastElementChild; ACTROW = r; r.querySelector('[data-f=n]').focus(); },
   dsDelRow: el => { const r = el.closest('.ds-ir'); if ($$('#ds_items .ds-ir').length > 1) { if (ACTROW === r) ACTROW = null; r.remove(); } else r.querySelectorAll('input').forEach(i => { i.value = i.dataset.f === 'q' ? '1' : ''; }); closeSug(); render(); updHist(); },
