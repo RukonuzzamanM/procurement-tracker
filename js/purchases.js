@@ -8,6 +8,7 @@ import {refresh} from './nav.js';
 import {addItemCode, CODE_RE} from './items.js';
 import {quickVendor} from './vendors.js';
 import {csvCell} from './state.js';
+import {enDig} from './bn.js';
 import {dueInfo, loadTemplates, askName, loadExtra} from './extras.js';
 import './docs.js';
 
@@ -260,8 +261,15 @@ function quotesBlock(p, canAct) {
   if (!q.length && !canAct && !p.vendorId) return '';
   return `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('pur.quotes'))}</h4>
     ${p.vendorId ? `<div class="info" style="margin-bottom:8px">${esc(t('pur.awarded'))}: <b>${esc(p.vendorName)}</b>${p.awardAmount != null ? ' · ' + esc(money(p.awardAmount)) : ''}</div>` : ''}
-    ${q.map((x, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x.n)}</b> <span class="mut3 sm">${esc(x.c || "")}</span>${x.sel ? ` <span class="chip ok">${esc(t('pur.selected'))}</span>` : ''}</div><div class="sp"></div><div class="mono">${esc(money(x.a))}</div>${canAct ? `<button class="btn sm" data-act="pQSel" data-p="${esc(p.id)}" data-i="${i}">${esc(t(x.sel ? 'pur.unsel' : 'pur.sel'))}</button><button class="btn sm" data-act="pQDel" data-p="${esc(p.id)}" data-i="${i}">×</button>` : ''}</div>`).join('')}
+    ${q.map((x, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>${esc(x.n)}</b> <span class="mut3 sm">${esc(x.c || "")}</span>${x.sel ? ` <span class="chip ok">${esc(t('pur.selected'))}</span>` : ''}</div><div class="sp"></div><div class="mono">${x.d ? `<span class="mut3 sm">${esc(money(x.g))} − ${esc(money(x.d))} = </span>` : ''}${esc(money(x.a))}</div>${canAct ? `<button class="btn sm" data-act="pQSel" data-p="${esc(p.id)}" data-i="${i}">${esc(t(x.sel ? 'pur.unsel' : 'pur.sel'))}</button><button class="btn sm" data-act="pQDel" data-p="${esc(p.id)}" data-i="${i}">×</button>` : ''}</div>`).join('')}
     ${canAct && (p.method === 'direct' ? !q.length : q.length < 10) ? `<div style="margin-top:8px"><button class="btn sm" data-act="pQAdd" data-p="${esc(p.id)}">+ ${esc(t(p.method === 'direct' ? 'pur.dpm.vendor' : 'pur.qadd'))}</button></div>` : ''}`;
+}
+// দরদাতার টাকা: ছাড়ের পরের নিট (a), ছাড়ের আগের মোট (g), ছাড় (d)
+const dnum = v => { const n = parseFloat(enDig(String(v || '')).replace(/,/g, '')); return isFinite(n) ? n : null; };
+function qNet() {
+  const g = num($('#qA').value); if (g == null) return null;
+  const dv = Math.max(0, dnum($('#qD').value) || 0), d = Math.min(g, $('#qDT').value === 'pct' ? Math.round(g * dv) / 100 : dv);
+  return {g, d, a: Math.round((g - d) * 100) / 100};
 }
 const actLabel = a => { const k = 'act.' + a, v = t(k); return v === k ? a : v; };
 async function reopen(id) { await loadPurchases(true); if ($('#pBody')) { $('#pBody').innerHTML = rows(); if ($('#pSum')) $('#pSum').innerHTML = sumHtml(); } await showDrawer(id); }
@@ -399,30 +407,40 @@ Object.assign(ACT, {
     const dpm = p.method === 'direct';
     const vs = (await loadVendors()).filter(v => v.active !== false);
     openModal(`<h3>${esc(t(dpm ? 'pur.dpm.vendor' : 'pur.qadd'))}</h3><div class="fld"><label class="lbl" for="qV">${esc(t('pur.vendor'))}</label><input class="inp" id="qV" placeholder="${esc(t('pur.vendor.ph'))}"><div class="hint" id="qVH"></div></div>
-      <div class="fld"><label class="lbl" for="qA">${esc(t(dpm ? 'pur.dpm.amt' : 'pur.qamt'))}</label><input class="inp" id="qA" inputmode="numeric" value="${dpm && p.estimate ? esc(dig(Number(p.estimate))) : ''}"></div>
+      <div class="fld"><label class="lbl" for="qA">${esc(t(dpm ? 'pur.dpm.amt' : 'pur.qamt'))} — ছাড়ের আগে</label><input class="inp" id="qA" inputmode="numeric" value="${dpm && p.estimate ? esc(dig(Number(p.estimate))) : ''}"></div>
+      <div class="fld"><label class="lbl" for="qD">ছাড় (থাকলে)</label><div class="row"><input class="inp" id="qD" inputmode="decimal" placeholder="০" style="flex:1"><select class="sel" id="qDT" style="max-width:120px"><option value="amt">টাকা</option><option value="pct">শতাংশ (%)</option></select></div><div class="hint" id="qNet"></div></div>
       <div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.cancel'))}</button><button class="btn pri" data-act="pQSave" data-p="${esc(p.id)}">${esc(t('btn.save'))}</button></div>`);
     $('#qA').addEventListener('input', e => { e.target.value = cleanAmt(e.target.value); });
+    const upNet = () => { const r = qNet(); $('#qNet').textContent = r && r.d > 0 ? `মোট ${money(r.g)} − ছাড় ${money(r.d)} = নিট ${money(r.a)}` : ''; };
+    ['qA', 'qD', 'qDT'].forEach(i => { $('#' + i).addEventListener('input', upNet); $('#' + i).addEventListener('change', upNet); }); upNet();
     attachVendorPick($('#qV'), $('#qVH'), () => vs);
     setTimeout(() => { const i = $('#qV'); if (i) i.focus(); }, 30);
   },
   pQSave: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
     const dpm = p.method === 'direct';
-    const typed = $('#qV').value.trim(), a = num($('#qA').value);
-    if (!typed || a == null) return toast(t('pur.err.q'), true);
+    const typed = $('#qV').value.trim(), nt = qNet(), a = nt ? nt.a : null;
+    if (!typed || a == null || a < 0) return toast(t('pur.err.q'), true);
     el.disabled = true;
     try {
       let v = pickedVendor($('#qV'), S.vendors || []);
       if (!v) v = await quickVendor(typed.slice(0, 150));
       const entry = {v: v.id, c: v.code || "", n: String(pick(v.nameBn, v.name)).slice(0, 150), a, sel: dpm};
+      if (nt.d > 0) { entry.g = nt.g; entry.d = nt.d; }   // ছাড় থাকলে: g = ছাড়ের আগের মোট, d = ছাড়; a সবসময় নিট (প্রদেয়)
       auditNext('purchaseEdit', `${t(dpm ? 'pur.dpm.vendor' : 'pur.qadd')}: ${v.name || v.nameBn} ${a}`, p.code);
-      await txUpd(p.id, c => {
+      const save = en => txUpd(p.id, c => {
         const q = [...(c.quotes || [])];
         if (c.status !== 'running') throw stale();
-        if (dpm) return {quotes: [entry], vendorId: entry.v, vendorName: entry.n, awardAmount: a};
+        if (dpm) return {quotes: [en], vendorId: en.v, vendorName: en.n, awardAmount: a};
         if (q.some(x => x.v === v.id)) { const e = new Error('dup'); e.code = 'qdup'; throw e; }
-        if (q.length >= 10) throw stale(); q.push(entry); return {quotes: q};
+        if (q.length >= 10) throw stale(); q.push(en); return {quotes: q};
       });
+      try { await save(entry); }
+      catch (e0) {
+        // ডাটাবেসের নিয়ম নতুন ঘর (g, d) না নিলে: শুধু নিট টাকা (a) রেখে আবার চেষ্টা — হিসাব ঠিকই থাকে
+        if (e0 && e0.code === 'permission-denied' && entry.d) { const en = {v: entry.v, c: entry.c, n: entry.n, a: entry.a, sel: entry.sel}; auditNext('purchaseEdit', `${t(dpm ? 'pur.dpm.vendor' : 'pur.qadd')}: ${v.name || v.nameBn} ${a} (ছাড় ${entry.d})`, p.code); await save(en); toast('ছাড়ের আলাদা তথ্য রাখা যায়নি; নিট টাকা সংরক্ষিত হয়েছে'); }
+        else throw e0;
+      }
       closeModal(); await reopen(p.id);
     } catch (e) { el.disabled = false; if (e.code === 'qdup') return toast(t('pur.err.qdup'), true); toast(t('pur.err.stale'), true); closeModal(); refresh(); }
   },

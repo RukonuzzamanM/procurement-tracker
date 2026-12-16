@@ -1,5 +1,5 @@
 // Procurement Tracker service worker: network-first (নতুন কোড আগে), নেট না থাকলে শেষবারের কপি
-const CACHE = 'pt-shell-v1';
+const CACHE = 'pt-shell-v2';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

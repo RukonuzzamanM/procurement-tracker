@@ -3,7 +3,9 @@
 import {S, ACT, $, $$, esc, t, toast, openModal, closeModal} from './state.js';
 import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate, toDate, isoDate, hundredths, fromHundredths, bnFix, lakhH, gen} from './bn.js';
 
-const KEY = 'pt_docset', MKEY = 'pt_margins', DKEY = 'pt_divmap', SKEY = 'pt_docsel';
+import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
+const KEY = 'pt_docset', MKEY = 'pt_margins', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
+import {fold} from './vpick.js';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
 
@@ -25,7 +27,7 @@ const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6
 export const loadMargins = () => { const m = jget(MKEY, {}), o = {}; Object.keys(MDEF).forEach(k => { o[k] = Object.assign({}, MDEF[k], m[k] || {}); }); return o; };
 
 // ---- বিভাগের বাংলা নাম (আনুমানিক; ব্যবহারকারী বদলালে মনে রাখা হয়) ----
-const DIV = [[/amld|anti.?money/i, 'এন্টি মানি লন্ডারিং এবং ঝুঁকি ব্যবস্থাপনা বিভাগ'], [/\bhrd\b|human resource/i, 'মানব সম্পদ বিভাগ'], [/circle.?1/i, 'সার্কেল-১'], [/circle.?2/i, 'সার্কেল-২'], [/circle.?3/i, 'সার্কেল-৩'], [/circle.?4/i, 'সার্কেল-৪'],
+const DIV = [[/\bbod\b|back office/i, 'ব্যাক অফিস বিভাগ'], [/amld|anti.?money/i, 'এন্টি মানি লন্ডারিং এবং ঝুঁকি ব্যবস্থাপনা বিভাগ'], [/\bhrd\b|human resource/i, 'মানব সম্পদ বিভাগ'], [/circle.?1/i, 'সার্কেল-১'], [/circle.?2/i, 'সার্কেল-২'], [/circle.?3/i, 'সার্কেল-৩'], [/circle.?4/i, 'সার্কেল-৪'],
   [/recovery/i, 'রিকভারি বিভাগ'], [/secretariat|bscad/i, 'বোর্ড সচিবালয় ও কোম্পানি অ্যাফেয়ার্স বিভাগ'], [/common services|\bcsd\b/i, 'সাধারণ সেবা বিভাগ'], [/security manag|\bsmd\b/i, 'নিরাপত্তা ব্যবস্থাপনা বিভাগ'],
   [/trade finance|\btfd\b/i, 'ট্রেড ফাইন্যান্স বিভাগ'], [/dmd.?2/i, 'উপ-ব্যবস্থাপনা পরিচালক-২ এর কার্যালয়'], [/chairman/i, 'চেয়ারম্যান মহোদয়ের কার্যালয়'], [/\bict\b/i, 'আইসিটি বিভাগ'],
   [/audit/i, 'নিরীক্ষা ও পরিদর্শন বিভাগ'], [/compliance/i, 'কমপ্লায়েন্স বিভাগ'], [/bbti|training/i, 'বেসিক ব্যাংক প্রশিক্ষণ ইনস্টিটিউট (বিবিটিআই)'], [/public relation|\bprd\b/i, 'জনসংযোগ বিভাগ'],
@@ -37,7 +39,7 @@ export function divBn(name) {
 }
 export const divRemember = (name, bn) => { if (!name || !bn) return; const m = jget(DKEY, {}); m[name] = bn; jset(DKEY, m); };
 // "Audit & Inspection Division, Level-11" → "Audit & Inspection Division"
-const DIVEN = [[/amld|anti.?money/i, 'Anti-Money Laundering & Risk Management Division']];
+const DIVEN = [[/amld|anti.?money/i, 'Anti-Money Laundering & Risk Management Division'], [/\bbod\b|back office/i, 'Back Office Division'], [/bbti|training inst/i, 'Basic Bank Training Institute (BBTI)'], [/\bbcd\b|branch control/i, 'Branch Control Division'], [/\bfad\b|finance and acc/i, 'Finance and Accounts Division']];
 export const divEnClean = n => { for (let i = 0; i < DIVEN.length; i++) if (DIVEN[i][0].test(n || '')) return DIVEN[i][1]; return divEnClean0(n); };
 const divEnClean0 = n => String(n || '').replace(/,?\s*(level|lvl)\s*-?\s*\d+\s*/i, '').replace(/,?\s*\d+(st|nd|rd|th)\s*floor/i, '').replace(/[,\s]+$/, '').trim();
 
@@ -47,16 +49,19 @@ const sigBlock = (s, e) => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}
 export function calc(c, st) {
   const items = (c.items || []).map(r => ({desc: r.desc, qty: num(r.qty) || 1, rate: num(r.rate)}));
   items.forEach(r => { r.total = r.qty * r.rate; });
-  const sum = items.reduce((a, r) => a + r.total, 0), amount = num(c.amount) || sum;
+  const sum = items.reduce((a, r) => a + r.total, 0), gross = num(c.amount) || sum;
+  // ছাড়: টাকা বা শতাংশ; প্রদেয় নিট টাকাই নোট/কার্যাদেশ/FAD ও প্রাক-নিরীক্ষা সীমার হিসাবে যায়
+  const dv = Math.max(0, num(c.discV) || 0), disc = Math.min(gross, c.discT === 'pct' ? Math.round(gross * dv) / 100 : dv), amount = Math.round((gross - disc) * 100) / 100;
   const pre = c.pre === 'yes' ? true : c.pre === 'no' ? false : amount > Number(st.preAudit);
   const d = toDate(c.noteDate) || new Date();
   const alloc = hundredths(c.alloc), spent = hundredths(c.spent), rem = alloc - spent, thisH = lakhH(amount), left = rem - thisH;
-  return {items, sum, amount, pre, d, alloc, spent, rem, thisH, left, over: amount > Number(st.limit)};
+  return {items, sum, gross, disc, dv, pct: c.discT === 'pct', amount, pre, d, alloc, spent, rem, thisH, left, over: amount > Number(st.limit)};
 }
 const itemsTbl = (k, c, bn) => {
   const rows = k.items.map((r, i) => `<tr><td class="c">${bnDig(String(i + 1).padStart(2, '0'))}</td><td>${esc(r.desc)}</td><td class="c">${bnDig(String(r.qty).padStart(2, '0'))}টি</td><td class="r">${bnTk(r.rate)}</td><td class="r">${bnTk(r.total)}</td></tr>`).join('');
   return `<table class="ds-t"><thead><tr><th>ক্রমিক নং</th><th>কার্য বিবরণী</th><th>সংখ্যা</th><th>একক দর (টাকা)</th><th>মোট দর (টাকা)</th></tr></thead><tbody>${rows}
-    <tr><td colspan="4" class="r"><b>সর্বমোট ভ্যাটসহ মূল্য টাকা=</b></td><td class="r"><b>${bnTk(k.amount)}</b></td></tr></tbody></table>`;
+    ${k.disc > 0 ? `<tr><td colspan="4" class="r">মোট মূল্য টাকা=</td><td class="r">${bnTk(k.gross)}</td></tr><tr><td colspan="4" class="r">বাদ: ছাড়${k.pct ? ' (' + bnDig(k.dv) + '%)' : ''} টাকা=</td><td class="r">${bnTk(k.disc)}</td></tr>` : ''}
+    <tr><td colspan="4" class="r"><b>${k.disc > 0 ? 'ছাড়ের পর প্রদেয় নিট' : 'সর্বমোট ভ্যাটসহ'} মূল্য টাকা=</b></td><td class="r"><b>${bnTk(k.amount)}</b></td></tr></tbody></table>`;
 };
 
 export function noteHtml(c, st) {
@@ -80,6 +85,7 @@ export function noteHtml(c, st) {
   <p class="ds-subj">বিষয়ঃ ${subj}</p>
   <p>বেসিক ব্যাংক পিএলসি প্রধান কার্যালয়ের ${div} ${letter}অবহিত করেন যে, ${c.letterDate ? 'বিভাগের ' : ''}ফটোকপি মেশিনটি${model} ${reason} এমতাবস্থায়, উক্ত ফটোকপি মেশিনের ${work} ${msv} এর মাধ্যমে সম্পন্ন করা হয়। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এ উল্লেখিত ‘সরাসরি ক্রয়’ পদ্ধতি অনুসরণ করা হয়। পরবর্তীতে ${msv} আলোচ্য কাজ সম্পন্নের পর মোট ${amtW} টাকার বিল জমা দেয়।${wcc} বিলের বিস্তারিত তথ্য নিম্নের সারণিতে উল্লেখ করা হলোঃ</p>
   ${itemsTbl(k, c)}
+  ${k.disc > 0 ? `<p>উল্লেখ্য, বিলের মোট ${bnTk(k.gross)} টাকা থেকে ${bnTk(k.disc)} টাকা ছাড় প্রদান করায় ${msv} কে প্রদেয় নিট টাকার পরিমাণ ${amtW} টাকা।</p>` : ''}
   <p>উক্ত ব্যয়টি ${yr} সালের প্রধান কার্যালয়ের জন্য ${esc(st.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(st.head)} খাতে প্রধান কার্যালয়ের জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
   <div class="ds-lk">(লক্ষ টাকায়)</div>
   <table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(st.head)}</td><td class="c">${bnFix(k.alloc)}</td><td class="c">${bnFix(k.spent)}</td><td class="c">${bnFix(k.rem)}</td><td class="c">${bnFix(k.thisH)}</td><td class="c">${bnFix(k.left)}</td></tr></tbody></table>
@@ -101,7 +107,7 @@ export function woHtml(c, st) {
   <p>জনাব,</p>
   <p>উপর্যুক্ত বিষয়ে ${esc(gen(c.division))} ফটোকপি মেশিন${c.model ? ' (' + esc(c.model) + ')' : ''}-এর ${what} কাজটি পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এর ‘সরাসরি ক্রয়’ পদ্ধতিতে ${msv}-কে সম্পন্ন করার জন্য নিম্নোক্ত বিবরণ ও দরে কার্যাদেশ প্রদান করা হলোঃ</p>
   ${itemsTbl(k, c)}
-  <p>কাজের মোট মূল্য ${bnTkWords(k.amount)} টাকা (মূসক ও আয়কর ইত্যাদি সহ)।</p>
+  <p>${k.disc > 0 ? `কাজের মোট মূল্য ${bnTk(k.gross)} টাকা হতে ${bnTk(k.disc)} টাকা ছাড় বাদে প্রদেয় নিট মূল্য` : 'কাজের মোট মূল্য'} ${bnTkWords(k.amount)} টাকা (মূসক ও আয়কর ইত্যাদি সহ)।</p>
   <p><b>শর্তাবলিঃ</b></p>
   <p class="ds-li">১. কার্যাদেশ প্রাপ্তির ${bnDig(days)} (${bnWords(days)}) কার্যদিবসের মধ্যে কাজ সম্পন্ন করতে হবে।</p>
   <p class="ds-li">২. কাজে ব্যবহৃত যন্ত্রাংশ/সামগ্রী নতুন, মানসম্মত ও মূল (অরিজিনাল) হতে হবে এবং কাজের মান সংশ্লিষ্ট বিভাগ কর্তৃক প্রত্যয়িত হতে হবে।</p>
@@ -116,6 +122,17 @@ export function fadHtml(c, st) {
   const k = calc(c, st), d = k.d, dg = st.dgm, V = esc(c.vendor);
   const what = c.kind === 'toner' ? 'Toner' : 'spare parts';
   const where = esc(c.divEn || c.division) + (c.locEn ? ', ' + esc(c.locEn) : '');
+  if (c.fadLang === 'bn') {
+    const wb = c.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ', line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
+    return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
+  <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.ref)}</p>
+  <p class="ds-en">উপ-মহাব্যবস্থাপক<br>অর্থ ও হিসাব বিভাগ<br>বেসিক ব্যাংক পিএলসি<br>প্রধান কার্যালয়, ঢাকা।</p>
+  <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী ${esc(c.vendor) ? 'M/s. ' + V + ' এর অনুকূলে ' : ''}ব্যাংকের ${esc(gen(c.division))} ফটোকপি মেশিনের ${wb} সরবরাহ বাবদ ${bnTk(k.amount)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
+  <p class="ds-en">জনাব,</p>
+  <p class="ds-en">${line} অনুগ্রহপূর্বক মূসক, আয়কর ও অন্যান্য প্রযোজ্য কর্তন (যদি থাকে) সাপেক্ষে সংশ্লিষ্ট খাত ডেবিট করে M/s. ${V} এর অনুকূলে বিলটি পরিশোধের ব্যবস্থা গ্রহণের জন্য অনুরোধ করা হলো।</p>
+  <p class="ds-en">ধন্যবাদান্তে,</p><div style="height:42px"></div>
+  <p class="ds-en">${esc(dg.name)}<br>উপ-মহাব্যবস্থাপক<br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</p>`;
+  }
   const line = k.pre ? 'Enclosed please find herewith the above mentioned bill duly pre-audited and approved by authority for your necessary action.' : 'Enclosed please find herewith the above mentioned bill duly approved by authority for your necessary action.';
   return `<div class="ds-fh"><b><i>BASIC Bank PLC</i></b><br>Common Services Division<br>Head office, Dhaka</div>
   <p class="ds-en">Dated: ${enDate(d)}<br>Ref.: ${esc(c.ref)}</p>
@@ -128,73 +145,153 @@ export function fadHtml(c, st) {
 }
 
 // ---- প্রিভিউ ও ছাপা ----
-const FIELDS = [['noteDate', 'নোটের তারিখ', 'date'], ['letterDate', 'বিভাগের পত্রের তারিখ', 'date'], ['division', 'বিভাগ (বাংলা)', 'text'], ['divEn', 'Division (English)', 'text'], ['location', 'স্থান (যেমন: গাউছে পাক বিপণী বিতানে ১২ তলায়)', 'text'], ['locEn', 'Location (English)', 'text'],
-  ['model', 'মেশিন মডেল', 'text'], ['vendor', 'বিক্রেতা (M/s. ছাড়া)', 'text'], ['vendorAddr', 'বিক্রেতার ঠিকানা', 'text'], ['amount', 'মোট টাকা (ফাঁকা = সারির যোগফল)', 'text'],
-  ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text'], ['spent', 'খরচ (লক্ষ টাকা)', 'text'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date'], ['ref', 'FAD পত্রের স্মারক নং', 'text'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text'], ['woNo', 'কার্যাদেশের স্মারক নং', 'text'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text']];
-let CX = null, ST = null;
-const parseItems = txt => String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const p = l.split('|').map(x => x.trim()); return {desc: p[0], qty: p[1] || '1', rate: p[2] || '0'}; });
-export const itemsText = items => (items || []).map(r => `${r.desc} | ${r.qty} | ${r.rate}`).join('\n');
+const DOCN = {note: 'অফিস নোট (লিগ্যাল)', wo: 'কার্যাদেশ (A4)', fad: 'FAD পত্র (A4)'};
+const SHOWS = {note: ['note'], wo: ['wo'], fad: ['fad'], nw: ['note', 'wo'], all: ['note', 'wo', 'fad']};
+// [আইডি, লেবেল, ধরন, কোন নথিতে লাগে (n=নোট w=কার্যাদেশ f=FAD), অপশন]
+const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], ['letterDate', 'বিভাগের পত্রের তারিখ', 'date', 'n'], ['division', 'বিভাগ (বাংলা)', 'text', 'nwf'], ['divEn', 'Division (English)', 'text', 'f'], ['location', 'স্থান (যেমন: গাউছে পাক বিপণী বিতানে ১২ তলায়)', 'text', 'n'], ['locEn', 'Location (English)', 'text', 'f'],
+  ['model', 'মেশিন মডেল', 'text', 'nw'], ['vendor', 'বিক্রেতা (M/s. ছাড়া)', 'text', 'nwf'], ['vendorAddr', 'বিক্রেতার ঠিকানা', 'text', 'w'], ['amount', 'মোট টাকা, ছাড়ের আগে (ফাঁকা = সারির যোগফল)', 'text', 'nwf'],
+  ['discT', 'ছাড়ের ধরন', 'select', 'nwf', [['amt', 'টাকা'], ['pct', 'শতাংশ (%)']]], ['discV', 'ছাড়ের পরিমাণ (থাকলে)', 'text', 'nwf'],
+  ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text', 'n'], ['spent', 'খরচ (লক্ষ টাকা)', 'text', 'n'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date', 'n'], ['ref', 'FAD পত্রের স্মারক নং', 'text', 'f'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text', 'f'],
+  ['fadLang', 'FAD পত্রের ভাষা', 'select', 'f', [['en', 'English'], ['bn', 'বাংলা']]], ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
+let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null;
+const rv = id => { const e = $('#ds_' + id); return e ? e.value.trim() : ''; };
 
+const rowHtml = it => `<div class="ds-ir"><div class="ds-nm"><input class="inp ds-in" data-f="n" value="${esc(it.desc || '')}" placeholder="নাম লিখুন — সাজেশন আসবে" autocomplete="off"></div>
+  <input class="inp" data-f="q" inputmode="numeric" value="${esc(it.qty == null ? 1 : it.qty)}" aria-label="সংখ্যা"><input class="inp" data-f="r" inputmode="decimal" value="${esc(it.rate == null ? '' : it.rate)}" placeholder="একক দর" aria-label="একক দর">
+  <span class="ds-lt mono"></span><button class="btn sm" type="button" data-act="dsDelRow" aria-label="সারি মুছুন">×</button></div>`;
+function readItems() {
+  return $$('#ds_items .ds-ir').map(r => ({desc: r.querySelector('[data-f=n]').value.trim(), qty: r.querySelector('[data-f=q]').value.trim() || '1', rate: r.querySelector('[data-f=r]').value.trim() || '0'})).filter(x => x.desc || num(x.rate));
+}
 function readCtx() {
   const c = Object.assign({}, CX);
   FIELDS.forEach(f => { const e = $('#ds_' + f[0]); if (e) c[f[0]] = e.value.trim(); });
-  c.items = parseItems($('#ds_items').value); c.kind = $('#ds_kind').value; c.pre = $('#ds_pre').value; c.wcc = $('#ds_wcc').checked;
+  c.items = readItems(); c.kind = $('#ds_kind').value; c.pre = $('#ds_pre').value; const w = $('#ds_wcc'); if (w) c.wcc = w.checked;
   return c;
 }
 function pageStyle(m, key) { const x = m[key], p = PAPER[key]; return `padding:${x.t}mm ${x.r}mm ${x.b}mm ${x.l}mm;width:${p.w}mm;min-height:${p.h}mm`; }
 function render() {
   const c = readCtx(), st = ST, m = loadMargins(), k = calc(c, st); CX = c;
+  $$('#ds_items .ds-ir').forEach(r => { const q = num(r.querySelector('[data-f=q]').value) || 1, x = num(r.querySelector('[data-f=r]').value) || 0; r.querySelector('.ds-lt').textContent = x ? bnTk(q * x) : ''; });
   const warn = [];
   if (!k.amount) warn.push('মোট টাকা শূন্য');
   if (c.amount && k.sum && num(c.amount) !== k.sum) warn.push(`সারির যোগফল (${bnTk(k.sum)}) ও মোট (${bnTk(num(c.amount))}) মেলেনি`);
-  if (k.over) warn.push(`টাকা অর্পিত ক্ষমতার সীমা (${bnTk(st.limit)}) ছাড়িয়েছে`);
+  if (c.discV && num(c.discV) > 0 && c.discT !== 'pct' && num(c.discV) > k.gross) warn.push('ছাড় মোট টাকার চেয়ে বেশি');
+  if (c.discT === 'pct' && num(c.discV) > 100) warn.push('ছাড়ের শতাংশ ১০০-র বেশি');
+  if (k.over) warn.push(`নিট টাকা অর্পিত ক্ষমতার সীমা (${bnTk(st.limit)}) ছাড়িয়েছে`);
   if (k.left < 0) warn.push('বাজেটে অবশিষ্ট টাকা নেই');
   $('#ds_warn').innerHTML = warn.length ? `<div class="note">${warn.map(esc).join(' · ')}</div>` : '';
-  $('#ds_tpl').textContent = k.pre ? `টাকা ${bnTk(st.preAudit)} এর বেশি → প্রাক-নিরীক্ষা টেমপ্লেট` : `টাকা ${bnTk(st.preAudit)} বা কম → সাধারণ অনুমোদন টেমপ্লেট`;
-  const mk = (key, html) => { const e = $('#dsv_' + key); if (e) e.innerHTML = html; const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
-  mk('note', noteHtml(c, st)); mk('wo', woHtml(c, st)); mk('fad', fadHtml(c, st));
+  $('#ds_tpl').innerHTML = (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
+  const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.className = 'ds-body ds-b-' + key + (key === 'fad' && c.fadLang === 'bn' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
+  if (SHOW.indexOf('note') >= 0) mk('note', noteHtml(c, st)); if (SHOW.indexOf('wo') >= 0) mk('wo', woHtml(c, st)); if (SHOW.indexOf('fad') >= 0) mk('fad', fadHtml(c, st));
+}
+// ---- সাজেশন ও শেষ ৫ দর ----
+const moneyBn = n => bnDig(grp(n));
+function histHtml(c, row) {
+  const name = row ? row.querySelector('[data-f=n]').value.trim() : '', kind = c.kind === 'toner' ? 'toner' : 'part', cm = compat(c.model || '');
+  const hint = cm.toner.length || cm.drum ? `<div class="mut3 sm">এই মডেলের সঙ্গে মেলে: ${[cm.toner.length ? 'টোনার ' + cm.toner.join(', ') : '', cm.drum ? 'ড্রাম ' + cm.drum : '', cm.dev ? 'ডেভেলপার ' + cm.dev : ''].filter(Boolean).map(esc).join(' · ')}</div>` : '';
+  if (!name) return `<div class="mut3 sm">নাম লিখলে বা বাছাই করলে এখানে আগের শেষ ৫টি ক্রয়ের দর ও সরবরাহকারী দেখাবে।</div>` + hint;
+  const h = history(kind, name, 999), L = h.list.slice(0, 5), s = stats(h.rates), cur = row ? num(row.querySelector('[data-f=r]').value) || 0 : 0, vk = fold0(c.vendor);
+  if (!L.length) { const pr = priceOf(kind, name); return `<div class="ds-hh"><b>${esc(name)}</b> — আগের কোনো ক্রয় পাওয়া যায়নি${pr ? ` · ক্যাটালগের আনুমানিক দর ${esc(bnTk(pr))}` : ''}</div>${hint}`; }
+  let warn = '';
+  const sv = h.list.find(x => vk && fold0(x.v) === vk);
+  if (cur && sv && cur > sv.r) warn = `এই সরবরাহকারীকে আগে ${bnTk(sv.r)} দেওয়া হয়েছে (${bnSlash(sv.d)}); এখনকার দর ${bnTk(cur)} — বেশি।`;
+  else if (cur && s && cur > s.avg * 1.15) warn = `গড় দর ${bnTk(s.avg)} এর চেয়ে প্রায় ${bnDig(Math.round((cur / s.avg - 1) * 100))}% বেশি।`;
+  else if (cur && s && cur <= s.min) warn = '';
+  return `<div class="ds-hh"><b>${esc(name)}</b> — শেষ ${bnDig(L.length)}টি ক্রয়${h.all > L.length ? ` (মোট ${bnDig(h.all)}টি)` : ''}</div>
+  <div class="tw"><table class="tbl ds-ht"><thead><tr><th>তারিখ</th><th>সরবরাহকারী</th><th>বিভাগ</th><th class="r">একক দর</th></tr></thead><tbody>${L.map(x => `<tr><td class="sm">${esc(bnSlash(x.d) || '—')}</td><td>${esc(x.v || '—')}</td><td class="sm">${esc(divBn(x.div || ''))}</td><td class="r mono">${esc(moneyBn(x.r))}</td></tr>`).join('')}</tbody></table></div>
+  ${s ? `<div class="ds-chips"><span class="chip ok">সর্বনিম্ন ${esc(bnTk(s.min))}</span><span class="chip">গড় ${esc(bnTk(s.avg))}</span><span class="chip">সর্বোচ্চ ${esc(bnTk(s.max))}</span><span class="chip">সর্বশেষ ${esc(bnTk(L[0].r))}</span></div>` : ''}
+  ${warn ? `<div class="note" style="margin-top:6px">${esc(warn)}</div>` : ''}${hint}`;
+}
+const fold0 = s => String(s || '').toLowerCase().replace(/[^a-z0-9ঀ-৿]+/g, ' ').trim();
+function updHist() { const e = $('#ds_hist'); if (e) e.innerHTML = histHtml(CX || readCtx(), ACTROW && document.body.contains(ACTROW) ? ACTROW : null); }
+let SUG = [], SI = -1;
+function closeSug() { const e = $('#dsSug'); if (e) e.remove(); SUG = []; SI = -1; }
+function showSug(row) {
+  closeSug(); const inp = row.querySelector('[data-f=n]'), c = CX || readCtx();
+  SUG = suggest(c.kind === 'toner' ? 'toner' : 'part', inp.value, c.model, 8); if (!SUG.length) return;
+  const box = document.createElement('div'); box.id = 'dsSug'; box.className = 'vpl ds-sug';
+  box.innerHTML = SUG.map((s, i) => `<div class="vpi" data-i="${i}"><b>${esc(s.label)}</b>${s.price ? `<span class="mut3 sm"> · আনুমানিক ${esc(bnTk(s.price))}</span>` : ''}<div class="mut3 sm">${esc(s.sub)}</div></div>`).join('');
+  row.querySelector('.ds-nm').appendChild(box);
+  box.addEventListener('mousedown', ev => { ev.preventDefault(); const it = ev.target.closest('.vpi'); if (it) pickSug(row, Number(it.dataset.i)); });
+}
+function pickSug(row, i) {
+  const s = SUG[i]; if (!s) return; const c = CX || readCtx(), kind = c.kind === 'toner' ? 'toner' : 'part';
+  row.querySelector('[data-f=n]').value = s.name;
+  const r = row.querySelector('[data-f=r]'), q = row.querySelector('[data-f=q]'); if (!q.value) q.value = '1';
+  if (!num(r.value)) { const h = history(kind, s.name, 1); r.value = h.list.length ? h.list[0].r : (s.price || ''); }
+  closeSug(); ACTROW = row; render(); updHist(); r.focus(); r.select();
+}
+function bindForm() {
+  const f = $('.ds-form');
+  f.addEventListener('input', ev => {
+    const el = ev.target;
+    if (el.dataset && el.dataset.dsm) { const a = el.dataset.dsm.split('.'), mm = loadMargins(); mm[a[0]][a[1]] = Math.max(0, Number(el.value) || 0); jset(MKEY, mm); }
+    if (el.dataset && el.dataset.f === 'n') { ACTROW = el.closest('.ds-ir'); showSug(ACTROW); }
+    render(); updHist();
+  });
+  f.addEventListener('change', ev => { if (ev.target.id === 'ds_kind') { closeSug(); render(); updHist(); } });
+  f.addEventListener('focusin', ev => { const r = ev.target.closest && ev.target.closest('.ds-ir'); if (r) { if (ACTROW !== r) { ACTROW = r; updHist(); } if (ev.target.dataset.f === 'n') showSug(r); } else closeSug(); });
+  f.addEventListener('keydown', ev => {
+    const el = ev.target; if (!(el.dataset && el.dataset.f === 'n')) return;
+    const box = $('#dsSug'); if (!box) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); SI = (SI + (ev.key === 'ArrowDown' ? 1 : -1) + SUG.length) % SUG.length; $$('.vpi', box).forEach((x, i) => x.classList.toggle('on', i === SI)); }
+    else if (ev.key === 'Enter' && SI >= 0) { ev.preventDefault(); pickSug(el.closest('.ds-ir'), SI); }
+    else if (ev.key === 'Escape') { ev.stopPropagation(); closeSug(); }
+  });
+  f.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !a.closest || !a.closest('.ds-nm')) closeSug(); }, 120));
 }
 function marginRow(key, label, m) {
-  const x = m[key], inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-dsm="${key}.${f}" value="${x[f]}" min="0" max="60" step="1"></label>`;
-  return `<div class="ds-mrow"><b>${esc(label)}</b> <span class="mut3 sm">(${PAPER[key].name})</span>
+  const x = m[key], inp = (fl, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-dsm="${key}.${fl}" value="${x[fl]}" min="0" max="60" step="1"></label>`;
+  return `<div class="ds-mrow"><b>${esc(label)}</b>
     <span class="ds-mleft">বাম মার্জিন <button class="btn sm" data-act="dsMg" data-k="${key}" data-d="-1">−</button><input type="number" class="inp" data-dsm="${key}.l" value="${x.l}" min="0" max="80" step="1"><button class="btn sm" data-act="dsMg" data-k="${key}" data-d="1">+</button> মিমি</span>
     ${inp('t', 'উপর')}${inp('r', 'ডান')}${inp('b', 'নিচ')}</div>`;
 }
-export function openDocs(ctx) {
-  ST = loadSet(); CX = Object.assign({}, ctx);
+const fieldHtml = f => {
+  const v = CX[f[0]] == null ? '' : CX[f[0]];
+  const ctl = f[2] === 'select' ? `<select class="sel" id="ds_${f[0]}">${f[4].map(o => `<option value="${o[0]}" ${String(v || f[4][0][0]) === o[0] ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>` : `<input class="inp" id="ds_${f[0]}" type="${f[2]}" value="${esc(v)}">`;
+  return `<div class="fld"><label class="lbl" for="ds_${f[0]}">${esc(f[1])}</label>${ctl}</div>`;
+};
+export function openDocs(ctx, which) {
+  ST = loadSet(); CX = Object.assign({}, ctx); SHOW = SHOWS[which] || SHOWS.nw; ACTROW = null;
   const d = toDate(CX.noteDate) || new Date(); CX.noteDate = isoDate(d);
   if (!CX.asOf) CX.asOf = isoDate(new Date(d.getFullYear(), d.getMonth(), 0));
   if (!CX.alloc) CX.alloc = ST.alloc; if (!CX.spent) CX.spent = ST.spent;
-  if (!CX.ref) CX.ref = ST.ref; if (!CX.delivery) CX.delivery = ST.delivery;
-  const m = loadMargins(), sel = jget(SKEY, {note: true, wo: true, fad: false});
-  const fld = FIELDS.map(f => `<div class="fld"><label class="lbl" for="ds_${f[0]}">${esc(f[1])}</label><input class="inp" id="ds_${f[0]}" type="${f[2]}" value="${esc(CX[f[0]] == null ? '' : CX[f[0]])}"></div>`).join('');
-  openModal(`<div class="docbar"><b>অফিস নোট · কার্যাদেশ · FAD পত্র</b><span class="sp"></span><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
-    <div class="ds-form"><div class="ds-grid">${fld}
+  if (!CX.ref) CX.ref = ST.ref; if (!CX.delivery) CX.delivery = ST.delivery; if (!CX.fadLang) CX.fadLang = jget(LKEY, 'en');
+  const L = SHOW.map(k => ({note: 'n', wo: 'w', fad: 'f'})[k]).join(''), m = loadMargins();
+  const fld = FIELDS.filter(f => f[3].split('').some(x => L.indexOf(x) >= 0)).map(fieldHtml).join('');
+  const items = (CX.items && CX.items.length ? CX.items : [{desc: '', qty: 1, rate: ''}]);
+  const title = SHOW.map(k => DOCN[k].replace(/ \(.*\)/, '')).join(' + ');
+  openModal(`<div class="docbar"><b>${esc(title)}</b><span class="sp"></span><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
+    <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>
+        <span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
+      <div class="ds-grid">${fld}
       <div class="fld"><label class="lbl" for="ds_kind">কাজের ধরন</label><select class="sel" id="ds_kind"><option value="parts">যন্ত্রাংশ পরিবর্তন</option><option value="toner">টোনার</option></select></div>
-      <div class="fld"><label class="lbl" for="ds_pre">প্রাক-নিরীক্ষা</label><select class="sel" id="ds_pre"><option value="auto">স্বয়ংক্রিয় (টাকার পরিমাণ দেখে)</option><option value="yes">হ্যাঁ (প্রাক-নিরীক্ষা টেমপ্লেট)</option><option value="no">না (সাধারণ টেমপ্লেট)</option></select></div>
-      <div class="fld"><label class="lbl"><input type="checkbox" id="ds_wcc"> কাজ সমাপ্তির প্রত্যয়নপত্র (WCC) সংযুক্ত — নোটে উল্লেখ</label></div></div>
-      <div class="fld"><label class="lbl" for="ds_items">কার্য বিবরণী — প্রতি লাইনে: বিবরণ | সংখ্যা | একক দর</label><textarea class="txa" id="ds_items" rows="5">${esc(itemsText(CX.items))}</textarea></div>
+      <div class="fld"><label class="lbl" for="ds_pre">প্রাক-নিরীক্ষা</label><select class="sel" id="ds_pre"><option value="auto">স্বয়ংক্রিয় (নিট টাকা দেখে)</option><option value="yes">হ্যাঁ (প্রাক-নিরীক্ষা টেমপ্লেট)</option><option value="no">না (সাধারণ টেমপ্লেট)</option></select></div>
+      ${SHOW.indexOf('note') >= 0 ? `<div class="fld"><label class="lbl"><input type="checkbox" id="ds_wcc"> কাজ সমাপ্তির প্রত্যয়নপত্র (WCC) সংযুক্ত — নোটে উল্লেখ</label></div>` : ''}</div>
+      <div class="fld"><label class="lbl">কার্য বিবরণী — নাম লিখলে সাজেশন আসবে; নতুন নাম ছাপার সময় নিজে থেকে জমা হবে</label>
+        <div class="ds-ih"><span>বিবরণ</span><span>সংখ্যা</span><span>একক দর</span><span>মোট</span><span></span></div><div id="ds_items">${items.map(rowHtml).join('')}</div>
+        <div style="margin-top:6px"><button class="btn sm" type="button" data-act="dsAddRow">+ সারি যোগ</button></div><div id="ds_hist" class="ds-hist"></div></div>
       <div id="ds_warn"></div><div class="hint" id="ds_tpl"></div>
-      <div class="ds-margins"><b>ছাপার মার্জিন (মিমি)</b> — পরিবর্তন সঙ্গে সঙ্গে সংরক্ষিত হয়${marginRow('note', 'অফিস নোট', m)}${marginRow('wo', 'কার্যাদেশ', m)}${marginRow('fad', 'FAD পত্র', m)}</div>
-      <div class="ds-pick"><label><input type="checkbox" data-dssel="note" ${sel.note ? 'checked' : ''}> অফিস নোট (লিগ্যাল)</label><label><input type="checkbox" data-dssel="wo" ${sel.wo ? 'checked' : ''}> কার্যাদেশ (A4)</label><label><input type="checkbox" data-dssel="fad" ${sel.fad ? 'checked' : ''}> FAD পত্র (A4)</label>
-        <button class="btn pri" data-act="dsPrint">এক ক্লিকে ছাপুন</button><span class="mut3 sm">প্রিন্ট ডায়ালগে বাম মার্জিনের জন্য "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে।</span></div></div>
-    <div class="ds-prev">${['note', 'wo', 'fad'].map(k => `<div class="ds-ph"><b>${k === 'note' ? 'অফিস নোট' : k === 'wo' ? 'কার্যাদেশ' : 'FAD পত্র'}</b> <button class="btn sm" data-act="dsPrint" data-k="${k}">শুধু এটি ছাপুন</button><span class="mut3 sm"> লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়; ফর্মের ঘর বদলালে প্রিভিউ নতুন করে তৈরি হয়।</span></div>
+      <div class="ds-margins"><b>ছাপার মার্জিন (মিমি)</b> — পরিবর্তন সঙ্গে সঙ্গে সংরক্ষিত হয়${SHOW.map(k => marginRow(k, DOCN[k], m)).join('')}</div></div>
+    <div class="ds-prev">${SHOW.map(k => `<div class="ds-ph"><b>${esc(DOCN[k])}</b><span class="mut3 sm"> — লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়; ফর্মের ঘর বদলালে প্রিভিউ নতুন করে তৈরি হয়।</span></div>
       <div class="ds-scale"><div class="ds-sheet ds-s-${k}" id="dss_${k}"><div class="ds-body ds-b-${k}" id="dsv_${k}" contenteditable="true" spellcheck="false"></div></div></div>`).join('')}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
-  $('#ds_kind').value = CX.kind || 'parts'; $('#ds_pre').value = CX.pre || 'auto'; $('#ds_wcc').checked = CX.wcc != null ? !!CX.wcc : true;
-  $('.ds-form').addEventListener('input', ev => {
-    const el = ev.target;
-    if (el.dataset && el.dataset.dsm) { const a = el.dataset.dsm.split('.'), mm = loadMargins(); mm[a[0]][a[1]] = Math.max(0, Number(el.value) || 0); jset(MKEY, mm); }
-    render();
-  });
-  $('.ds-form').addEventListener('change', ev => { const el = ev.target; if (el.dataset && el.dataset.dssel) { const s = jget(SKEY, {note: true, wo: true, fad: false}); s[el.dataset.dssel] = el.checked; jset(SKEY, s); } });
-  render();
+  $('#ds_kind').value = CX.kind || 'parts'; $('#ds_pre').value = CX.pre || 'auto'; const w = $('#ds_wcc'); if (w) w.checked = CX.wcc != null ? !!CX.wcc : true;
+  bindForm(); render(); updHist();
 }
-
+// ছাপার নথি বাছাই — চারটি আলাদা বোতাম
+let PEND = null;
+export function chooser(ctx) {
+  PEND = ctx;
+  openModal(`<h3>${esc(t('pur.docs'))}</h3><div class="hint" style="margin-bottom:10px">যেটি দরকার সেটি বাছুন। প্রতিটিতে তথ্য যাচাই, মার্জিন ঠিক করা ও ছাপা যায়।</div>
+    ${[['note', 'অফিস নোট', 'লিগ্যাল কাগজ'], ['wo', 'কার্যাদেশ', 'A4 · বিভাগীয় প্রধানের স্বাক্ষরে'], ['fad', 'FAD ফরওয়ার্ডিং পত্র', 'A4 · English / বাংলা']].map(x => `<button class="btn ds-big" data-act="dsChoose" data-w="${x[0]}"><b>${x[1]}</b><span class="mut3 sm">${x[2]}</span></button>`).join('')}
+    <button class="btn pri ds-big" data-act="dsChoose" data-w="nw"><b>অফিস নোট + কার্যাদেশ একসাথে</b><span class="sm" style="opacity:.8">এক ক্লিকে দুটিই ছাপুন</span></button>
+    <div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>`);
+}
 function doPrint(keys) {
   const m = loadMargins(); if (!keys.length) return toast('কমপক্ষে একটি নথি বাছাই করুন', true);
-  if (CX) rememberBudget(CX.alloc || '', CX.spent || '');
-  const pgs = keys.map(k => { const e = $('#dsv_' + k); return `<section class="ds-pg ds-pg-${k}"><div class="ds-body ds-b-${k}">${e.innerHTML}</div></section>`; }).join('');
+  if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); jset(LKEY, CX.fadLang || 'en'); }
+  const pgs = keys.map(k => { const e = $('#dsv_' + k); return `<section class="ds-pg ds-pg-${k}"><div class="${e.className}">${e.innerHTML}</div></section>`; }).join('');
   let host = $('#dsPrint'); if (!host) { host = document.createElement('div'); host.id = 'dsPrint'; document.body.appendChild(host); }
   host.innerHTML = pgs;
   let sty = $('#dsPageStyle'); if (!sty) { sty = document.createElement('style'); sty.id = 'dsPageStyle'; document.head.appendChild(sty); }
@@ -204,11 +301,20 @@ function doPrint(keys) {
   window.addEventListener('afterprint', done, {once: true});
   window.print();
 }
+function saveLearn() {
+  const c = readCtx(), k = calc(c, ST); CX = c;
+  return learn(c.kind === 'toner' ? 'toner' : 'part', k.items.map(r => ({desc: r.desc, qty: r.qty, rate: r.rate})), c.vendor, c.division, isoDate(k.d));
+}
 
-const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'অর্পিত ক্ষমতার সীমা (টাকা)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
+const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'অর্পিত ক্ষমতার সীমা (টাকা)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
 const SIGF = [['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
+const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
-  dsPrint: el => { const k = el.dataset.k; if (k) return doPrint([k]); const s = jget(SKEY, {note: true, wo: true, fad: false}); doPrint(['note', 'wo', 'fad'].filter(x => s[x])); },
+  dsChoose: el => { const c = PEND; closeModal(); if (c) openDocs(c, el.dataset.w); },
+  dsPrint: el => { const k = el.dataset.k; doPrint(k === 'all' ? SHOW.slice() : [k]); },
+  dsLearn: () => { const n = saveLearn(); toast(n ? `${bnDig(n)}টি নতুন নাম ক্যাটালগে জমা হয়েছে` : 'দর ক্যাটালগে জমা হয়েছে'); updHist(); },
+  dsAddRow: () => { $('#ds_items').insertAdjacentHTML('beforeend', rowHtml({desc: '', qty: 1, rate: ''})); const r = $('#ds_items').lastElementChild; ACTROW = r; r.querySelector('[data-f=n]').focus(); },
+  dsDelRow: el => { const r = el.closest('.ds-ir'); if ($$('#ds_items .ds-ir').length > 1) { if (ACTROW === r) ACTROW = null; r.remove(); } else r.querySelectorAll('input').forEach(i => { i.value = i.dataset.f === 'q' ? '1' : ''; }); closeSug(); render(); updHist(); },
   dsMg: el => { const k = el.dataset.k, mm = loadMargins(); mm[k].l = Math.max(0, mm[k].l + Number(el.dataset.d)); jset(MKEY, mm); const i = document.querySelector(`[data-dsm="${k}.l"]`); if (i) i.value = mm[k].l; render(); },
   dsSet: () => {
     const st = loadSet();
@@ -216,13 +322,12 @@ Object.assign(ACT, {
     const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" value="${esc(st[k])}"></div>`).join('');
     openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে।</div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
   },
-  dsSetBack: () => { const c = CX ? readCtxSafe() : null; closeModal(); if (c) openDocs(c); },
+  dsSetBack: () => { const c = CX, w = LAST_SHOW(); closeModal(); if (c) openDocs(c, w); },
   dsSetSave: () => {
-    const st = loadSet();
+    const st = loadSet(), w = LAST_SHOW();
     $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (a[0] === 'limit' || a[0] === 'preAudit' || a[0] === 'delivery') ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
-    jset(KEY, st); const c = CX ? readCtxSafe() : null; closeModal(); toast(t('saved')); if (c) openDocs(c);
+    jset(KEY, st); const c = CX; closeModal(); toast(t('saved')); if (c) openDocs(c, w);
   },
 });
-function readCtxSafe() { return CX; }
 // বাজেটের সর্বশেষ মান মনে রাখা (পরের নথির জন্য)
 export function rememberBudget(alloc, spent) { const st = loadSet(); st.alloc = alloc; st.spent = spent; jset(KEY, st); }

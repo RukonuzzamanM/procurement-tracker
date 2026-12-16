@@ -48,7 +48,8 @@ const DOCS = {wo: ['pur.doc.wo', workOrder], cs: ['pur.doc.cs', comparative], an
 Object.assign(ACT, {
   pDocs: el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
-    openModal(`<h3>${esc(t('pur.docs'))}</h3><div class="hint" style="margin-bottom:10px">${esc(t('pur.docs.h'))}</div><button class="btn pri" style="display:block;width:100%;text-align:left;margin-bottom:8px" data-act="pOffice" data-p="${esc(p.id)}">অফিস নোট (লিগ্যাল) · কার্যাদেশ · FAD পত্র — এক ক্লিকে ছাপুন</button>${Object.entries(DOCS).map(([k, [lab]]) => `<button class="btn" style="display:block;width:100%;text-align:left;margin-bottom:8px" data-act="pDoc" data-k="${k}" data-p="${esc(p.id)}">${esc(t(lab))}</button>`).join('')}<div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>`);
+    const B = (w, a, b2, pri) => `<button class="btn ds-big${pri ? ' pri' : ''}" data-act="pOffice" data-w="${w}" data-p="${esc(p.id)}"><b>${a}</b><span class="${pri ? '' : 'mut3 '}sm">${b2}</span></button>`;
+    openModal(`<h3>${esc(t('pur.docs'))}</h3><div class="hint" style="margin-bottom:10px">যেটি দরকার সেটি বাছুন। প্রতিটিতে তথ্য যাচাই, মার্জিন ঠিক করা ও ছাপা যায়।</div>${B('note', 'অফিস নোট', 'লিগ্যাল কাগজ')}${B('wo', 'কার্যাদেশ', 'A4 · বিভাগীয় প্রধানের স্বাক্ষরে')}${B('fad', 'FAD ফরওয়ার্ডিং পত্র', 'A4 · English / বাংলা')}${B('nw', 'অফিস নোট + কার্যাদেশ একসাথে', 'এক ক্লিকে দুটিই ছাপুন', 1)}<div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>`);
   },
   pOffice: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
@@ -59,9 +60,11 @@ Object.assign(ACT, {
     const v = vendorOf(p), amt = p.awardAmount != null ? p.awardAmount : p.estimate;
     if (!ctx) ctx = {division: p.dept || '', divEn: '', vendor: p.vendorName || '', items: [{desc: p.title, qty: 1, rate: amt}], amount: amt, kind: 'parts', noteDate: new Date().toISOString().slice(0, 10)};
     if (v) { ctx.vendor = v.name || v.nameBn || ctx.vendor; ctx.vendorAddr = ctx.vendorAddr || v.address || ''; }
-    if (p.awardAmount != null) ctx.amount = p.awardAmount;
+    const sq = (p.quotes || []).find(q => q.sel);
+    if (sq && sq.d) { ctx.amount = sq.g; ctx.discT = 'amt'; ctx.discV = sq.d; if (ctx.items.length === 1 && !p.notes) ctx.items = [{desc: p.title, qty: 1, rate: sq.g}]; }
+    else if (p.awardAmount != null) ctx.amount = p.awardAmount;
     ctx.woNo = p.code;
-    closeModal(); (await import('./docset.js')).openDocs(ctx);
+    closeModal(); (await import('./docset.js')).openDocs(ctx, el.dataset.w || 'nw');
   },
   pDoc: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p), d = DOCS[el.dataset.k]; if (!p || !d) return;
