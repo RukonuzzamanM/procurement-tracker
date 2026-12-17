@@ -9,6 +9,7 @@ import {refresh} from './nav.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
+import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
 const LK = 'pt_rfq';
@@ -77,13 +78,13 @@ function rowsHtml() {
   L.sort((a, b) => (b.t || 0) - (a.t || 0));
   if (!L.length) return `<tr><td colspan="6" class="mut3" style="text-align:center;padding:18px">কোনো আরএফকিউ ক্রয় নেই। "+ নতুন ক্রয়" দিয়ে শুরু করুন।</td></tr>`;
   return L.map(c => { const k = calcCase(c, st); return `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td>${esc(catName(c.cat))}</td>
-    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td><span class="chip">${esc(stageOf(c))}</span></td></tr>`; }).join('');
+    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td><span class="chip">${esc(stageOf(c))}</span>${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
 }
 export async function render() {
   await loadCases(); await loadCat();
   const cs = CATS0.slice(); const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm${FL.cat === c[0] ? ' pri' : ''}" data-act="rqFilter" data-c="${esc(c[0])}">${esc(c[1])}</button>`).join(' ');
   return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips}</div><div>${statusHtml()}</div></div>
-    <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button>${Object.keys(CASES).some(k => CASES[k] && !CASES[k].pcode) ? ' <button class="btn" data-act="rqMkAll" title="যেসব কেসের মূল ক্রয় নেই, সবগুলোর জন্য একসাথে">সব কেসের মূল ক্রয় তৈরি করুন</button>' : ''}</div>
     <div class="hint" style="margin-bottom:8px">৭৫,০০০ টাকার বেশি ও ৫ লক্ষ পর্যন্ত ক্রয় এখানে: প্রাক্কলন → কোটেশন নোট → তুলনা → অনুমোদন নোট → কার্যাদেশ → বিল ও প্রাক-নিরীক্ষা → FAD। কোটেশন আহ্বান ও মূল্যায়ন e-GP তে হয়; এখানে শুধু ফল লেখা থাকে।</div>
     <div style="overflow:auto"><table class="tbl"><thead><tr><th>শাখা/বিভাগ ও বিষয়</th><th>ধরন</th><th class="num">প্রাক্কলন</th><th class="num">কার্যাদেশ</th><th>বিজয়ী</th><th>ধাপ</th></tr></thead><tbody id="rqRows">${rowsHtml()}</tbody></table></div></div>`;
 }
@@ -94,7 +95,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -169,7 +170,7 @@ function docBtns() {
 function drawEditor() {
   if (ED.method === 'dc' && TAB === 'award') TAB = 'wo';
   const tabs = stages(ED).map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
-  openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span><button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
+  openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${barHtml(ED)} <button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ED._new ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
@@ -316,17 +317,32 @@ Object.assign(ACT, {
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
-  rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
-  rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।', t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
+  rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
+  rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
   rqDoc: async el => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
+  rqMkPur: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
+  rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
+  rqMkAll: async () => {
+    const n = Object.keys(CASES).filter(k => CASES[k] && !CASES[k].pcode).length; if (!n) return;
+    const have = {}; (S.settings.itemCodes || []).forEach(x => { have[x.c] = 1; });
+    const nw = Object.keys(CASES).map(k => CASES[k]).filter(c => c && !c.pcode).map(c => itemFor(c)).filter((x, i, a) => !have[x] && a.indexOf(x) === i);
+    if (!await ask(`${dig(n)}টি আরএফকিউ কেসের জন্য মূল ক্রয় তৈরি হবে (প্রতিটি আলাদা কোড, কাউন্টার ও অডিটসহ; তৈরির তারিখ হবে আজকের)। প্রাক্কলন শূন্য বা সীমা ছাড়ানো কেস বাদ যাবে।${nw.length ? ' আইটেম কোড তালিকায় নতুন যোগ হবে: ' + nw.join(', ') + '।' : ''} এগোবেন?`, 'তৈরি করুন')) return;
+    const r = await makeAll(CASES, saveCase);
+    toast(`${dig(r.ok)}টি তৈরি` + (r.skip ? `, ${dig(r.skip)}টি বাদ` : '') + (r.fail ? `, ${dig(r.fail)}টি ব্যর্থ` : '') + (r.why.length ? ' — ' + r.why.slice(0, 2).join('; ') : ''), r.fail > 0); refresh();
+  },
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     printDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));
     const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' || DOC === 'wodc' ? 'wo' : ''; if (what) learn(ED, what);
-    if (DOC === 'wo' || DOC === 'wodc') { ED.woIssued = true; await saveCase(ED); }
-    if (DOC === 'fad') { ED.fadDone = true; await saveCase(ED); }
+    let ch = false;
+    if (DOC === 'wo' || DOC === 'wodc') { ED.woIssued = true; ch = true; }
+    if (DOC === 'fad') { ED.fadDone = true; ch = true; }
+    if (DOC === 'quote') { ED.quoteDone = true; ch = true; }
+    if (DOC === 'award') { ED.awardDone = true; ch = true; }
+    if (DOC === 'bill') { ED.billDone = true; ch = true; }
+    if (ch) { await saveCase(ED); if (ED.pcode) { const sy = await syncCase(ED); if (sy.state === 'warn') toast(sy.msg, true); else if (sy.changed) toast(sy.msg); } }
   },
 });

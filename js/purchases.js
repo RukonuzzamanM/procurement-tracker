@@ -173,8 +173,8 @@ function readForm(p) {
   return {title: title.slice(0, 200), dept: $('#fpDept').value.trim().slice(0, 100), notes: $('#fpNotes').value.trim().slice(0, 1000), estimate: est, over, overReason: reason.slice(0, 300)};
 }
 
-async function createPurchase(f, item, extra) {
-  const st = S.settings, uid = S.me.uid, type = FP.type, method = FP.method;
+async function createPurchase(f, item, extra, o) {
+  const st = S.settings, uid = S.me.uid, type = o ? o.type : FP.type, method = o ? o.method : FP.method;
   const auditText = `${type}/${method} · ${f.estimate} · ${f.title}${f.over ? ' · over: ' + f.overReason : ''}`;
   const year = codeYear(st), key = counterKey(st, method, item, year);
   let lastErr;
@@ -214,11 +214,28 @@ async function autoApprove(code) {
   await txUpd(code, c => { if (c.status !== 'running' || c.done !== 1) throw stale(); return {done: 2, status: 'running', 'st.approval': F.D.serverTimestamp(), 'stBy.approval': S.me.uid}; });
 }
 
+// ---- আরএফকিউ কেস থেকে চালানো ক্রয়: একই লেনদেন-পথ, একই কাউন্টার ও অডিট (rfqsync.js ব্যবহার করে) ----
+export async function rfqMake(f, item, extra, type, method) {
+  const code = await createPurchase(f, item, extra, {type, method});
+  if (method === 'direct') { try { await autoApprove(code); } catch (e) { /* পরের সিংকে ধরা পড়বে */ } }
+  return code;
+}
+export async function rfqPatch(code, patch, note) {
+  auditNext('purchaseEdit', String(note || 'RFQ').slice(0, 120), code);
+  await txUpd(code, c => { if (c.status !== 'running') throw stale(); return patch; });
+}
+export async function rfqStage(code, fromDone, key, n) {
+  auditNext('purchaseStage', `${key} (${fromDone + 1}/${n}) RFQ`, code);
+  await txUpd(code, c => { if (c.status !== 'running' || c.done !== fromDone) throw stale(); return {done: fromDone + 1, status: fromDone + 1 === n ? 'completed' : 'running', ['st.' + key]: F.D.serverTimestamp(), ['stBy.' + key]: S.me.uid}; });
+}
+
 /* ---------- বিস্তারিত (সাইড উইন্ডো) ---------- */
 async function showDrawer(id) {
   const p = S.purchases.find(x => x.id === id); if (!p) return;
   const adm = isAdmin(), mine = p.ownerUid === S.me.uid, n = visKeys(p.method).length;
-  const canAct = p.status === 'running' && (adm || mine);
+  let lk = null; try { lk = await (await import('./rfqsync.js')).linkOf(p.code); } catch (e) { lk = null; }
+  const canAct = p.status === 'running' && (adm || mine) && !lk;
+  const lkHtml = lk ? `<div class="info" style="margin-bottom:12px"><b>আরএফকিউ থেকে চলছে</b> — এই ক্রয়ের ধাপ, দর ও বিল আরএফকিউ এডিটর থেকে নিজে হালনাগাদ হয়; এখানে সম্পাদনা বন্ধ।<div style="margin-top:8px"><button class="btn sm pri" data-act="rqOpenFromPur" data-id="${esc(lk.id)}">আরএফকিউ এডিটরে খুলুন</button></div></div>` : '';
   let hist = '';
   if (adm) {
     try {
@@ -232,7 +249,7 @@ async function showDrawer(id) {
     const done = i < p.done, cur = k === nkey && p.status === 'running', ts = p.st && p.st[k];
     return `<li class="${done ? 'd' : cur ? 'c' : ''}"><b style="font-weight:${cur ? 600 : 400};${!done && !cur ? 'color:var(--ink3)' : ''}">${esc(stName(k))}</b>${ts && ts.toDate ? `<div class="w">${esc(fdate(ts))}</div>` : ''}</li>`;
   }).join('');
-  const body = `<dl class="kv">
+  const body = `${lkHtml}<dl class="kv">
     <dt>${esc(t('f.name'))}</dt><dd><b>${esc(p.title)}</b></dd>
     <dt>${esc(t('pur.type'))}</dt><dd>${esc(t('type.' + p.type))}</dd><dt>${esc(t('pur.method'))}</dt><dd>${methodChip(p.method)}</dd>
     <dt>${esc(t('pur.item'))}</dt><dd>${esc(p.item)} · ${esc(pick(...(S.settings.itemCodes.filter(x => x.c === p.item).map(x => [x.bn, x.en])[0] || [p.itemName || '', p.itemName || ''])))}${p.itemNew && !S.settings.itemCodes.some(x => x.c === p.item) ? ` <span class="chip warn">${esc(t('pur.item.pending'))}</span>` : ''}</dd>
@@ -244,11 +261,11 @@ async function showDrawer(id) {
     <dt>${esc(t('pur.created'))}</dt><dd>${esc(fdate(p.createdAt))}</dd></dl>
     ${p.status === 'cancelled' && p.cancel ? `<div class="err" style="margin-top:12px"><b>${esc(t('pur.cancelled'))}</b> · ${esc(t(p.cancel.issued ? 'pur.c.after' : 'pur.c.before'))}<br>${esc(p.cancel.reason)}${p.cancel.retender ? `<br>${esc(t('pur.c.re'))}: <b>${esc(p.cancel.retender)}</b>` : ''}<div class="sm mut3">${esc(fdate(p.cancel.at))} · ${esc(t('pur.c.atstage'))}: ${esc(p.cancel.atStage >= 1 ? stName(STAGES[p.method][Math.min(p.cancel.atStage, n) - 1]) : '—')}</div></div>` : ''}
     ${quotesBlock(p, canAct)}
-    ${billsBlock(p, canAct || (adm && p.status === 'completed'))}
+    ${billsBlock(p, canAct || (adm && !lk && p.status === 'completed'))}
     ${p.over ? `<div class="note" style="margin-top:12px"><b>${esc(t('pur.over'))}:</b> ${esc(p.overReason)}</div>` : ''}
     <h4 style="margin:18px 0 10px;font-size:13px">${esc(t('pur.timeline'))} · ${dig(Math.min(visDone(p), n))}/${dig(n)}</h4><ul class="tl">${tl}</ul>${hist}`;
   const next = p.status === 'running' ? nextKey(p) : null;
-  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button><button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button><button class="btn" data-act="pClone" data-p="${esc(p.id)}">${esc(t('pur.clone'))}</button><button class="btn" data-act="pTpl" data-p="${esc(p.id)}">${esc(t('pur.tpl.save'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && p.status !== 'cancelled' && p.done > undoMin(p) ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
+  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button><button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button><button class="btn" data-act="pClone" data-p="${esc(p.id)}">${esc(t('pur.clone'))}</button><button class="btn" data-act="pTpl" data-p="${esc(p.id)}">${esc(t('pur.tpl.save'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && !lk && p.status !== 'cancelled' && p.done > undoMin(p) ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
   openDrawer(p.code, p.title, body, foot);
   $('#drawer .dr-head').style.background = MCOL[p.method];
 }
