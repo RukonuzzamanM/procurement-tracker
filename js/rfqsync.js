@@ -6,7 +6,7 @@ import {F, dref} from './fb.js';
 import {loadPurchases, loadVendors} from './data.js';
 import {STAGES, limitCheck} from './defaults.js';
 import {loadSet} from './docset.js';
-import {calcCase} from './rfqdocs.js';
+import {calcCase, isDirect} from './rfqdocs.js';
 import {askName} from './extras.js';
 import {addItemCode, CODE_RE} from './items.js';
 import {catName} from './catalog2.js';
@@ -16,8 +16,8 @@ import {rfqMake, rfqPatch, rfqStage} from './purchases.js';
 // ক্যাটাগরি → মূল ক্রয়ের আইটেম কোডের প্রার্থী (তালিকায় যেটা চালু আছে সেটা; না থাকলে প্রথমটা নতুন কোড হিসেবে)
 const CAND = {ac: ['AC'], cctv: ['CCTV'], copier: ['COPIER', 'PHC', 'IT'], pabx: ['PABX', 'TEL'], works: ['WORKS', 'REN'], decor: ['DECOR', 'REN'], car: ['VEH', 'CAR'], other: ['OTH']};
 const TYPE = {works: 'works', decor: 'works'};
-const isDc = c => c.method === 'dc';
-export const methodOf = c => (isDc(c) ? 'direct' : 'rfq');
+const isDc = isDirect;
+export const methodOf = c => (isDc(c) ? 'direct' : c.method === 'ltm' ? 'ltm' : c.method === 'otm' ? 'otm' : 'rfq');
 const has = x => !!String(x == null ? '' : x).trim();
 const r2 = x => Math.round(Number(x) * 100) / 100;
 
@@ -31,7 +31,9 @@ export function itemFor(c) {
 // আরএফকিউয়ের কতগুলো ধাপ সম্পন্ন (= মূল ক্রয়ের done)। পরের ধাপের কাজ হয়ে গেলে আগের ধাপগুলোও সম্পন্ন ধরা হয়।
 export function targetDone(c, st) {
   const k = calcCase(c, st);
-  const ok = isDc(c)
+  const ok = (c.method === 'ltm' || c.method === 'otm')
+    ? [true, !!c.quoteDone, !!(c.quoteDone && has(c.egpId)), has(c.tenderPub), has(c.tenderOpen), k.bids.some(b => b.tot > 0), !!(c.awardDone && k.w), !!c.woIssued, has(c.wccNo), !!(c.billDone || c.fadDone), !!c.fadDone]
+    : isDc(c)
     ? [true, true, !!c.woIssued, has(c.wccNo), !!(c.billDone || c.fadDone), !!c.fadDone]
     : [true, !!c.quoteDone, k.bids.some(b => b.tot > 0), !!(c.awardDone && k.w), !!c.woIssued, has(c.wccNo), !!(c.billDone || c.fadDone), !!c.fadDone];
   let d = 1; ok.forEach((v, i) => { if (v) d = i + 1; });
@@ -145,7 +147,7 @@ export async function makePurchase(c, saveCase, o) {
     if (!reason) { c._mkWhy = 'cancel'; return null; }
   }
   if (!quiet) {
-    const yes = await ask(`মূল ক্রয় তৈরি হবে: ${title} · পদ্ধতি: ${method === 'direct' ? 'সরাসরি (DPM)' : 'আরএফকিউ'} · আইটেম কোড: ${item}${ex ? '' : ' (নতুন)'} · প্রাক্কলন: ${money(est)}। এরপর আরএফকিউয়ের ধাপ সম্পন্ন হলে মূল ক্রয়ের ধাপ নিজে এগোবে; মূল ক্রয়ের পাশের উইন্ডোতে এটি সম্পাদনা করা যাবে না।`, 'তৈরি করুন');
+    const yes = await ask(`মূল ক্রয় তৈরি হবে: ${title} · পদ্ধতি: ${method === 'direct' ? 'সরাসরি (DPM)' : method === 'ltm' ? 'LTM' : method === 'otm' ? 'OTM' : 'আরএফকিউ'} · আইটেম কোড: ${item}${ex ? '' : ' (নতুন)'} · প্রাক্কলন: ${money(est)}। এরপর আরএফকিউয়ের ধাপ সম্পন্ন হলে মূল ক্রয়ের ধাপ নিজে এগোবে; মূল ক্রয়ের পাশের উইন্ডোতে এটি সম্পাদনা করা যাবে না।`, 'তৈরি করুন');
     if (!yes) { c._mkWhy = 'cancel'; return null; }
   }
   try {

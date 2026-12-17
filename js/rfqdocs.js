@@ -53,7 +53,9 @@ const intro = c => {
   const d = c.reqDate ? bnSlash(c.reqDate) : '';
   return `${place(c)} ${c.reqRef ? `তার পত্র সূত্র নং ${bnDig(esc(c.reqRef))}${d ? ', তারিখঃ ' + d : ''} এর মাধ্যমে ` : ''}${esc(c.reason || '')}`.trim();
 };
-const methodName = c => (c.method === 'dc' ? 'সরাসরি ক্রয় (Direct Contracting)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
+export const isDirect = c => c.method === 'dc' || c.method === 'cash';
+export const isTender = c => c.method === 'ltm' || c.method === 'otm';
+export const methodName = c => (c.method === 'ltm' ? 'সীমিত দরপত্র পদ্ধতি (LTM)' : c.method === 'otm' ? 'উন্মুক্ত দরপত্র পদ্ধতি (OTM)' : c.method === 'cash' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : c.method === 'dc' ? 'সরাসরি ক্রয় (Direct Contracting)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
 const hdr = (st, label, date) => `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">${esc(st.noteDept)}</div><div class="ds-h2"><b>${label}</b></div><div class="ds-date">${bnDate(date)}</div>`;
 const spHtml = lines => (lines || []).map(l => `<div class="ds-sp">${esc(l)}</div>`).join('');
 const apPara = (ap, st, cap, what) => {
@@ -92,13 +94,13 @@ export function estHtml(c, st) {
 // ---- ২. কোটেশন আহ্বানের অনুমোদন নোট (লিগ্যাল) ----
 export function quoteNoteHtml(c, st) {
   const k = calcCase(c, st), ap = k.apQ, rows = k.items.map(it => ({n: it.n, u: it.u, q: it.q, r: it.r, lines: specLines(it)})), d = k.d('quoteDate');
-  const dc = c.method === 'dc', lim = Number(st.rfqMax) || 500000, limTxt = `${bnDig((lim / 100000).toFixed(2))} লক্ষ`;
+  const dc = isDirect(c), lim = (c.method === 'cash' ? Number(st.dpmMax) : Number(st.rfqMax)) || 500000, limTxt = `${bnDig((lim / 100000).toFixed(2))} লক্ষ`;
   return `${hdr(st, 'অফিস নোট', d)}
   <p class="ds-subj">বিষয়ঃ ব্যাংকের ${place(c)} ${title(c)} ক্রয়ের অনুমোদন প্রসঙ্গে।</p>
   <p>${intro(c)}</p>
   <p>এতদপ্রেক্ষিতে, উক্ত আইটেম ক্রয়ের বিনির্দেশ ও প্রাক্কলন ব্যয় এতদসংগে সংযুক্ত করা হলো।</p>
   ${enTbl(rows, k.est)}
-  <p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>
+  ${isTender(c) ? `<p>উল্লেখ্য যে, পিপিআর, ২০২৫ অনুযায়ী ${methodName(c)} ই-জিপি সিস্টেমের মাধ্যমে অনুসরণ করে ক্রয়কার্য নির্বাহ করা যায়।</p>` : `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>`}
   <p>উপর্যুক্ত ক্রয়ের কাজ পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ অনুযায়ী ${methodName(c)} অনুসরণ করে সম্পন্ন করা যেতে পারে।</p>
   <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
   <p>অতএব, ${methodName(c)} অনুসরণ করে ব্যাংকের ${place(c)} জন্য ${title(c)} ক্রয়ের জন্য অনুমোদন করা যেতে পারে।</p>
@@ -121,18 +123,21 @@ export function awardNoteHtml(c, st) {
   const lowest = wi === 0, rank = ['সর্বনিম্ন', 'দ্বিতীয় সর্বনিম্ন', 'তৃতীয় সর্বনিম্ন'][wi] || '';
   const b = budget(c, st, w.tot, k.cap), yr = bnDig(k.d('awardDate').getFullYear());
   const egp = c.egpId ? ` ই-জিপি টেন্ডার/কোটেশন আইডি-${bnDig(esc(c.egpId))}।` : '';
+  const T = isTender(c), Q = T ? 'দরপত্র' : 'কোটেশন', nn = bnDig(String(n).padStart(2, '0'));
+  const mw = c.method === 'dc' ? 'সরাসরি ক্রয়' : c.method === 'cash' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : T ? methodName(c) : 'কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি';
+  const lead = T ? `আলোচ্য কাজের জন্য ই-জিপি সিস্টেমে দরপত্র আহ্বান করা হলে, এ সংক্রান্ত ${nn} টি কোম্পানি দরপত্র দাখিল করে।` : `আলোচ্য কাজের জন্য কতিপয় কোম্পানির নিকট থেকে কোটেশন চাওয়া হলে, এ সংক্রান্ত ${nn} টি কোম্পানি কোটেশন প্রদান করে।`;
   return `${hdr(st, 'অফিস নথি', d)}
-  <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} এর জন্য কার্যাদেশ প্রদান প্রসঙ্গে।</p>
-  <p>${intro(c)} এমতাবস্থায়, আলোচ্য কাজের জন্য কতিপয় কোম্পানির নিকট থেকে কোটেশন চাওয়া হলে, এ সংক্রান্ত ${bnDig(String(n).padStart(2, '0'))} টি কোম্পানি কোটেশন প্রদান করে। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ এ উল্লেখিত ‘${c.method === 'dc' ? 'সরাসরি ক্রয়' : 'কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি'}’ অনুসরণ করা হয়।${egp} নিম্নের সারণিতে প্রতিষ্ঠানগুলো হতে সংগৃহীত কোটেশনগুলোর তথ্য উল্লেখ করা হলোঃ</p>
+  <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} এর জন্য ${T ? 'অ্যাওয়ার্ড অনুমোদন' : 'কার্যাদেশ প্রদান'} প্রসঙ্গে।</p>
+  <p>${intro(c)} এমতাবস্থায়, ${lead} এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ এ উল্লেখিত ‘${mw}’ অনুসরণ করা হয়।${egp} নিম্নের সারণিতে প্রতিষ্ঠানগুলো হতে সংগৃহীত কোটেশনগুলোর তথ্য উল্লেখ করা হলোঃ</p>
   <table class="ds-t ds-cmp"><thead>${head}</thead><tbody>${body}${tot}</tbody></table>
-  <p>উক্ত কোটেশনসমূহ যাচাই করে দেখা যায় যে, মেসার্স ${V} এর কোটেশনের মোট মূল্য ${bnTk(w.tot)} টাকা, যা ${lowest ? 'সর্বনিম্ন ও সাড়াদানকারী (Responsive)' : rank + ' (সর্বনিম্ন নয়)'} এবং ${cmp}।</p>
+  <p>উক্ত ${Q}সমূহ যাচাই করে দেখা যায় যে, মেসার্স ${V} এর ${Q}ের মোট মূল্য ${bnTk(w.tot)} টাকা, যা ${lowest ? 'সর্বনিম্ন ও সাড়াদানকারী (Responsive)' : rank + ' (সর্বনিম্ন নয়)'} এবং ${cmp}।</p>
   ${c.winWhy && !lowest ? `<p>${esc(c.winWhy)}</p>` : ''}
   <p>উক্ত ব্যয়টি ${yr} সালের ${esc(b.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(b.head)} খাতে ${scope(c, k)} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
   ${budgetTbl(b, c)}
   <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
   <p class="ds-atob"><b>অতএব, নিম্নোক্ত বিষয়গুলো ${ap.lv === 'dgm' ? esc(st.incTitle) + ', সাধারণ সেবা বিভাগ' : 'ব্যাংকের ব্যবস্থাপনা কর্তৃপক্ষের'} সদয় অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
-  <p class="ds-li">১. ব্যাংকের ${place(c)} ${title(c)} এর জন্য ${lowest ? 'সর্বনিম্ন কোটেশন প্রদানকারী' : ''} প্রতিষ্ঠান মেসার্স ${V} কে নির্বাচন করা এবং</p>
-  <p class="ds-li">২. কোটেশন অনুযায়ী ${lowest ? 'সর্বনিম্ন দরদাতা ' : ''}মেসার্স ${V} এর অনুকূলে আলোচ্য কাজের জন্য মোট ${bnTk(w.tot)} টাকার কার্যাদেশ প্রদান করা।</p>
+  <p class="ds-li">১. ব্যাংকের ${place(c)} ${title(c)} এর জন্য ${lowest ? (T ? 'সর্বনিম্ন দরপত্র দাখিলকারী' : 'সর্বনিম্ন কোটেশন প্রদানকারী') : ''} প্রতিষ্ঠান মেসার্স ${V} কে নির্বাচন করা এবং</p>
+  <p class="ds-li">২. ${Q} অনুযায়ী ${lowest ? 'সর্বনিম্ন দরদাতা ' : ''}মেসার্স ${V} এর অনুকূলে আলোচ্য কাজের জন্য মোট ${bnTk(w.tot)} টাকার ${T ? 'নোটিফিকেশন অব অ্যাওয়ার্ড (NOA) জারি' : 'কার্যাদেশ প্রদান'} করা।</p>
   ${sigRow(chain(st, ap.lv), 'অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য।')}`;
 }
 
@@ -257,8 +262,30 @@ export function fadRfqHtml(c, st) {
   <p class="ds-en">ধন্যবাদান্তে,</p><div style="height:42px"></div>
   <p class="ds-en">${esc(dg.name)}<br>উপ-মহাব্যবস্থাপক<br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</p>`;
 }
+// ---- নোটিফিকেশন অব অ্যাওয়ার্ড (NOA) — e-GP স্ট্যান্ডার্ড ফরম (e-PG3A-9 ধাঁচ), ইংরেজি ----
+const addWork = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); let k = 0; while (k < n) { x.setDate(x.getDate() + 1); const g = x.getDay(); if (g !== 5 && g !== 6) k++; } return x; };
+const lastWork = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); while (x.getDay() === 5 || x.getDay() === 6) x.setDate(x.getDate() - 1); return x; };
+export function noaHtml(c, st) {
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>Enter bidder rates first.</p>';
+  const dg = st.dgm, d = k.d('woDate'), works = c.cat === 'works' || c.cat === 'decor', pe = esc(c.placeEn || ''), te = esc(c.titleEn || '');
+  const pct = Number(c.psPct) > 0 ? Number(c.psPct) : 5, pd = Math.max(1, Number(c.psDays) || 14), sd = Math.max(1, Number(c.signDays) || 21);
+  const psAmt = Math.round(w.tot * pct / 100), psBy = lastWork(addWork(d, pd)), sgBy = lastWork(new Date(d.getFullYear(), d.getMonth(), d.getDate() + sd));
+  const form = esc(c.noaForm || (works ? 'e-PW3A-9' : 'e-PG3A-9')), what = works ? 'execution of the Works' : 'supply of the Goods', nm = te + (pe ? ' at ' + pe : '');
+  const tdate = c.tenderDate ? enDate(c.tenderDate) : (w.date ? enDate(w.date) : '..........');
+  return `<div class="po-pg">
+  <div class="po-ti">Notification of Award (Form ${form})</div>
+  <div class="po-row"><b>Reference No: ${esc(c.woNo || '')}</b><b>Date: ${enDate(d)}</b></div>
+  <p><b>To:</b><br>M/S. ${esc(w.v)}${w.addr ? '<br>' + esc(w.addr).replace(/\n/g, '<br>') : ''}</p>
+  <p>This is to notify you that your Tender dated ${tdate} for the ${what} for <b>${nm}</b> for the Contract Price of BDT <b>${enTk(w.tot)}</b> <b>(${enWords(w.tot)})</b> as evaluated in accordance with the Instructions to Tenderers, has been approved by the competent authority.</p>
+  <p>You are, thus, requested to take following actions:</p>
+  <p style="margin-left:10mm">i. furnish a Performance Security in the specified format and in the amount of Tk ${enTk(psAmt)} <b>(${enWords(psAmt)})</b>, within ${pd} working days of issuance of this letter but no later than ${enDate(psBy)} in accordance with ITT Clause No ${esc(c.ittPs || '65')};</p>
+  <p style="margin-left:10mm">ii. sign the Agreement within ${sd} days of issuance of this letter but no later than ${enDate(sgBy)} in accordance with ITT Clause No ${esc(c.ittSign || '67')}.</p>
+  <p>You may proceed with the ${works ? 'execution of the Works' : 'supply of the Goods'} only upon completion of the above tasks. You may also please note that this Notification of Award shall constitute the formation of this Agreement which shall become binding upon you.</p>
+  <p>We attach the draft Agreement and all other documents for your perusal and signature.</p>
+  <table class="po-b" style="width:55%;margin-left:auto;margin-top:14mm"><tr><td style="height:24mm">Signed<br><br>${esc(dg.en || dg.name)}<br>Deputy General Manager &amp; Divisional In-charge, Common Services Division</td></tr><tr><td>Duly authorized to sign for and on behalf of</td></tr><tr><td>BASIC Bank PLC</td></tr><tr><td>Date: ${enDate(d)}</td></tr></table></div>`;
+}
 export const DOCS = {
   est: {n: 'প্রাক্কলন রিপোর্ট', k: 'rq', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'note', f: quoteNoteHtml},
   award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'note', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
-  bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD ফরওয়ার্ডিং পত্র (বাংলা)', k: 'rq', f: fadRfqHtml},
+  noa: {n: 'নোটিফিকেশন অব অ্যাওয়ার্ড (NOA)', k: 'rq', f: noaHtml}, bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD ফরওয়ার্ডিং পত্র (বাংলা)', k: 'rq', f: fadRfqHtml},
 };

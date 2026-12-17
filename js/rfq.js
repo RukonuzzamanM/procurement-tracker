@@ -8,7 +8,7 @@ import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
-import {calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
+import {isDirect, isTender, calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
@@ -26,7 +26,8 @@ const CATD = {
 };
 const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. কোটেশন নোট'], ['bids', '৩. দরদাতা ও তুলনা'], ['award', '৪. অনুমোদন নোট'], ['wo', '৫. কার্যাদেশ'], ['bill', '৬. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৭. FAD']];
 
-const stages = c => STG0.filter(s => !(c.method === 'dc' && s[0] === 'award')).map(s => (c.method === 'dc' && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s));
+const STGT = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. অনুমোদন নোট'], ['tender', '৩. e-GP দরপত্র'], ['bids', '৪. দরদাতা (সাড়াদানকারী)'], ['award', '৫. অ্যাওয়ার্ড নোট'], ['wo', '৬. NOA'], ['bill', '৭. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৮. FAD']];
+const stages = c => (isTender(c) ? STGT : STG0.filter(s => !(isDirect(c) && s[0] === 'award')).map(s => (isDirect(c) && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s)));
 // ---- লোড / সেভ ----
 export async function loadCases(force) {
   if (CASES && !force) return CASES;
@@ -95,7 +96,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -123,7 +124,7 @@ function tabHtml(c) {
   const st = loadSet(), k = calcCase(c, st);
   if (TAB === 'req') {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
-    return `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['rfq', 'আরএফকিউ (কোটেশন)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
+    return `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — যেমন: নাটোর শাখা', c.placeBn, {w: 200})}${fld('placeEn', 'Branch/Division (English) — Natore Branch', c.placeEn, {w: 200})}</div>
     ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
@@ -134,9 +135,10 @@ function tabHtml(c) {
     <div class="fld"><label class="lbl">আইটেম ও প্রাক্কলিত দর</label><div id="rqItems">${its.map(itemRow).join('')}</div><div style="margin-top:6px"><button class="btn sm" data-act="rqItAdd">+ নতুন আইটেম (হাতে)</button></div></div>
     <div class="hint" id="rqHint">${hintEst(c)}</div>`;
   }
-  if (TAB === 'quote') return `${fld('quoteDate', 'নোটের তারিখ', c.quoteDate, {type: 'date'})}${fld('egpId', 'e-GP টেন্ডার/কোটেশন আইডি (পরে বসবে; অনুমোদন নোটে উল্লেখ যাবে)', c.egpId)}<div class="hint" id="rqHint">${hintEst(c)}<br>স্বাক্ষর: প্রস্তুতকারী → এসপিও → এজিএম → ডিজিএম${k.apQ.lv === 'dgm' ? '' : ' → ' + esc(lvTitle(k.apQ.lv, st)) + ' পর্যন্ত'}।</div>${c.method === 'dc' ? '<div class="note">সরাসরি ক্রয়ের নোটের ভাষা নমুনা পেলে ঠিক করা হবে; আপাতত আরএফকিউ নোটের কাঠামো ব্যবহার হচ্ছে।</div>' : ''}`;
+  if (TAB === 'tender') return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('egpId', 'e-GP টেন্ডার আইডি', c.egpId, {w: 220})}${fld('tenderPub', 'দরপত্র প্রকাশের তারিখ', c.tenderPub, {type: 'date'})}${fld('tenderOpen', 'দরপত্র খোলার তারিখ', c.tenderOpen, {type: 'date'})}${fld('tenderDate', 'বিজয়ী দরদাতার দরপত্রের তারিখ (NOA-তে বসবে)', c.tenderDate, {type: 'date'})}</div><div class="hint">দরপত্র ই-জিপি সিস্টেমে হয়; এখানে শুধু আইডি ও তারিখ রাখুন (কোনো নথি ছাপা লাগে না)। তারিখ দিলে মূল ক্রয়ের ধাপ (আহ্বান → দরপত্র → উন্মুক্তকরণ) এগিয়ে যায়। পরের ধাপে শুধু সাড়াদানকারী (Responsive) দরদাতাদের দর দিন।</div>`;
+  if (TAB === 'quote') return `${fld('quoteDate', 'নোটের তারিখ', c.quoteDate, {type: 'date'})}${fld('egpId', 'e-GP টেন্ডার/কোটেশন আইডি (পরে বসবে; অনুমোদন নোটে উল্লেখ যাবে)', c.egpId)}<div class="hint" id="rqHint">${hintEst(c)}<br>স্বাক্ষর: প্রস্তুতকারী → এসপিও → এজিএম → ডিজিএম${k.apQ.lv === 'dgm' ? '' : ' → ' + esc(lvTitle(k.apQ.lv, st)) + ' পর্যন্ত'}।</div>${isDirect(c) ? '<div class="note">সরাসরি ক্রয়ের নোটের ভাষা নমুনা পেলে ঠিক করা হবে; আপাতত আরএফকিউ নোটের কাঠামো ব্যবহার হচ্ছে।</div>' : ''}`;
   if (TAB === 'bids') {
-    const dc = c.method === 'dc', its = k.items, bids = (c.bids && c.bids.length ? c.bids : [{}, {}, {}]).slice(0, dc ? 1 : 99);
+    const dc = isDirect(c), its = k.items, bids = (c.bids && c.bids.length ? c.bids : [{}, {}, {}]).slice(0, dc ? 1 : 99);
     return `<div class="hint">${dc ? 'সরাসরি ক্রয়: যার কাছ থেকে কিনবেন সেই সরবরাহকারীর নাম ও দর লিখুন।' : 'e-GP তে মূল্যায়নের পর প্রতিটি কোম্পানির দর এখানে লিখুন। সর্বনিম্ন নিজে চিহ্নিত হবে।'}</div><div id="rqBids">${bids.map((b, bi) => `<div class="rq-bid card"><div class="row" style="gap:8px;flex-wrap:wrap"><input class="inp" data-f="v" value="${esc(b.v || '')}" placeholder="কোম্পানির নাম (মেসার্স ছাড়া)" style="flex:1;min-width:180px"><input class="inp" data-f="date" type="date" value="${esc(b.date || '')}" title="কোটেশনের তারিখ" style="width:150px">${dc ? '' : `<button class="btn sm" data-act="rqBidDel" data-i="${bi}" aria-label="মুছুন">×</button>`}</div>
       <input class="inp" data-f="addr" value="${esc(b.addr || '')}" placeholder="ঠিকানা (কার্যাদেশে বসবে)" style="margin-top:6px">
       <table class="tbl sm" style="margin-top:6px"><thead><tr><th>আইটেম</th><th class="num">প্রাক্কলন</th><th>একক দর</th><th>ব্র্যান্ড/মডেল</th></tr></thead><tbody>${its.map((it, i) => `<tr><td>${esc(it.n)} <span class="mut3">× ${esc(String(it.q))}</span></td><td class="num">${esc(money(it.r))}</td><td><input class="inp" data-r="${i}" inputmode="decimal" value="${esc((b.rates || [])[i] == null ? '' : (b.rates || [])[i])}" style="width:100px"></td><td><input class="inp" data-b="${i}" value="${esc((b.brand || [])[i] || '')}" placeholder="ঐচ্ছিক"></td></tr>`).join('')}</tbody></table></div>`).join('')}</div>
@@ -144,7 +146,8 @@ function tabHtml(c) {
   }
   if (TAB === 'award') return `${fld('awardDate', 'নোটের তারিখ', c.awardDate, {type: 'date'})}<div id="rqWin"></div>${fld('winWhy', 'সর্বনিম্ন নয় এমন কোম্পানি বাছলে কারণ (নোটে বসবে)', c.winWhy, {ta: 2})}${brFlds(c, k)}<div class="hint" id="rqHint"></div>`;
   if (TAB === 'wo') return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('woNo', 'স্মারক নং (Ref.)', c.woNo, {w: 260})}${fld('woDate', 'কার্যাদেশের তারিখ', c.woDate, {type: 'date'})}${fld('delivDays', 'সরবরাহের সময় (দিন)', c.delivDays, {w: 120})}${fld('warr', 'ওয়ারেন্টি (মাস; None লেখা যাবে)', c.warr == null ? '12' : c.warr, {w: 170})}${fld('secPct', 'সিকিউরিটি মানি (%)', c.secPct, {w: 120})}${fld('secMonths', 'সিকিউরিটি রাখার মেয়াদ (মাস)', c.secMonths, {w: 140})}</div>
-    <div class="hint">${c.method === 'dc' ? 'সরাসরি ক্রয়ের কার্যাদেশ ডিপিএমের মতো বাংলায়, ব্যাংকের হেডিং সহ; সিকিউরিটি মানি ০ রাখলে শর্তে আসবে না।' : 'কার্যাদেশ ইংরেজিতে, ব্যাংকের হেডিং/প্যাড ছাড়া (আপনি নিজের প্যাডে ছাপবেন); মূল কপির পর Duplicate Copy নিজে আসবে।'} ওয়ারেন্টি প্রতিটি আইটেমের ঘর থেকে (ধাপ ১)। বিজয়ী: <b>${k.w ? esc(k.w.v) : '—'}</b> · ${k.w ? bnTk(k.w.tot) : ''}</div>`;
+    ${isTender(c) ? `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('psPct', 'পারফরম্যান্স সিকিউরিটি (%)', c.psPct == null || c.psPct === '' ? '5' : c.psPct, {w: 150})}${fld('psDays', 'সিকিউরিটি জমার সময় (কার্যদিবস)', c.psDays == null || c.psDays === '' ? '14' : c.psDays, {w: 170})}${fld('signDays', 'চুক্তি স্বাক্ষরের সময় (দিন)', c.signDays == null || c.signDays === '' ? '21' : c.signDays, {w: 150})}${fld('ittPs', 'ITT ধারা (সিকিউরিটি)', c.ittPs || '65', {w: 110})}${fld('ittSign', 'ITT ধারা (চুক্তি)', c.ittSign || '67', {w: 110})}${fld('noaForm', 'ফরম নং', c.noaForm || (c.cat === 'works' || c.cat === 'decor' ? 'e-PW3A-9' : 'e-PG3A-9'), {w: 130})}</div><div class="note">সিকিউরিটির % ও দিন দরপত্র দলিলের TDS অনুযায়ী ঠিক করুন; ডিফল্ট (৫%, ১৪ ও ২১ দিন) অনির্ধারিত। কাজের (Works) NOA-র ভাষা এখনও পণ্যের ফরম থেকে মানানো খসড়া।</div>` : ''}
+    <div class="hint">${isDirect(c) ? 'সরাসরি ক্রয়ের কার্যাদেশ ডিপিএমের মতো বাংলায়, ব্যাংকের হেডিং সহ; সিকিউরিটি মানি ০ রাখলে শর্তে আসবে না।' : 'কার্যাদেশ ইংরেজিতে, ব্যাংকের হেডিং/প্যাড ছাড়া (আপনি নিজের প্যাডে ছাপবেন); মূল কপির পর Duplicate Copy নিজে আসবে।'} ওয়ারেন্টি প্রতিটি আইটেমের ঘর থেকে (ধাপ ১)। বিজয়ী: <b>${k.w ? esc(k.w.v) : '—'}</b> · ${k.w ? bnTk(k.w.tot) : ''}</div>`;
   if (TAB === 'bill') { const bl = k.bl; return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('billAmt', 'বিলের মোট টাকা (ফাঁকা = কার্যাদেশের সমান: ' + (k.woAmt ? bnTk(k.woAmt) : '—') + ')', c.billAmt, {w: 240})}${fld('billNoteDate', 'নোটের তারিখ', c.billNoteDate, {type: 'date'})}${sel('pre', 'প্রাক-নিরীক্ষা', c.pre, [['auto', 'স্বয়ংক্রিয় (সীমা দেখে)'], ['yes', 'হ্যাঁ'], ['no', 'না']])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('wccNo', 'Work Completion Certificate সূত্র নং', c.wccNo, {w: 260})}${fld('wccDate', 'WCC এর তারিখ', c.wccDate, {type: 'date'})}</div>
     ${k.bill && k.woAmt && k.bill < k.woAmt ? fld('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন (নোটে একটি অনুচ্ছেদ আসবে)', c.billWhy, {ta: 2}) : ''}
@@ -164,11 +167,12 @@ function awardPane(c) {
   const h = $('#rqHint'); if (h) h.innerHTML = k.w ? `বিজয়ী: <b>${esc(k.w.v)}</b> ${bnTk(k.w.tot)}${k.w.tot > k.est ? ' · <span class="note">প্রাক্কলনের চেয়ে বেশি</span>' : ''} · অনুমোদনকারী: <b>${esc(k.apW.title)}</b>` : 'আগে ধাপ ৩-এ দর দিন।';
 }
 function docBtns() {
-  const dc = ED.method === 'dc', L = [['est', 'প্রাক্কলন রিপোর্ট'], ['quote', 'কোটেশন/অনুমোদন নোট']].concat(dc ? [] : [['award', 'মূল্যায়নের পর অনুমোদন নোট']]).concat([[dc ? 'wodc' : 'wo', 'কার্যাদেশ'], ['bill', 'বিল ও প্রাক-নিরীক্ষা নোট'], ['fad', 'FAD পত্র']]);
+  const dc = isDirect(ED), L = (ED.method === 'cash' ? [] : [['est', 'প্রাক্কলন রিপোর্ট']]).concat([['quote', isTender(ED) ? 'অনুমোদন নোট' : 'কোটেশন/অনুমোদন নোট']]).concat(dc ? [] : [['award', isTender(ED) ? 'অ্যাওয়ার্ড নোট' : 'মূল্যায়নের পর অনুমোদন নোট']]).concat([[dc ? 'wodc' : isTender(ED) ? 'noa' : 'wo', isTender(ED) ? 'NOA' : 'কার্যাদেশ'], ['bill', 'বিল ও প্রাক-নিরীক্ষা নোট'], ['fad', 'FAD পত্র']]);
   return L.map(x => `<button class="btn${x[0] === 'wodc' ? '' : ''}" data-act="rqDoc" data-d="${x[0]}">${esc(x[1])}</button>`).join(' ');
 }
 function drawEditor() {
-  if (ED.method === 'dc' && TAB === 'award') TAB = 'wo';
+  if (isDirect(ED) && TAB === 'award') TAB = 'wo';
+  if (!isTender(ED) && TAB === 'tender') TAB = 'quote';
   const tabs = stages(ED).map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${barHtml(ED)} <button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
@@ -210,7 +214,7 @@ function bind() {
     if (el.dataset && el.dataset.f === 'n' && el.closest('.rq-it')) rowSearch(el);
     sync();
   });
-  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_method') { if (ED.method === 'dc' && String(ED.secPct) === '10') ED.secPct = 0; if (ED.method !== 'dc' && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
+  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_method') { if (isDirect(ED) && String(ED.secPct) === '10') ED.secPct = 0; if (!isDirect(ED) && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
 }
 function sync() {
   readForm(); if (!ED) return;
@@ -291,7 +295,7 @@ async function learn(c, what) {
 const mgHtml = (m, k) => { const x = m[k], inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>${k === 'note' ? 'লিগ্যাল পাতার মার্জিন (মিমি)' : 'A4 পাতার মার্জিন (মিমি)'}</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">${k === 'note' ? 'স্ট্যান্ডার্ড' : 'স্ট্যান্ডার্ড ২৫'}</button></div>`; };
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
-  const en = key === 'wo', m = loadMargins(), pk = d.k;
+  const en = key === 'wo' || key === 'noa', m = loadMargins(), pk = d.k;
   const html = d.f(ED, stFor(ED, st));
   openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
     ${mgHtml(m, pk)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
@@ -336,9 +340,9 @@ Object.assign(ACT, {
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     printDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));
-    const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' || DOC === 'wodc' ? 'wo' : ''; if (what) learn(ED, what);
+    const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' || DOC === 'wodc' || DOC === 'noa' ? 'wo' : ''; if (what) learn(ED, what);
     let ch = false;
-    if (DOC === 'wo' || DOC === 'wodc') { ED.woIssued = true; ch = true; }
+    if (DOC === 'wo' || DOC === 'wodc' || DOC === 'noa') { ED.woIssued = true; ch = true; }
     if (DOC === 'fad') { ED.fadDone = true; ch = true; }
     if (DOC === 'quote') { ED.quoteDone = true; ch = true; }
     if (DOC === 'award') { ED.awardDone = true; ch = true; }
