@@ -9,7 +9,7 @@ import {refresh} from './nav.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
-import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0} from './catalog2.js';
+import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
 const LK = 'pt_rfq';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
@@ -202,12 +202,14 @@ function attachComm() {
 function bind() {
   const b = $('#rqBody'); if (!b) return;
   attachBids(); attachComm();
+  loadCat().then(() => { $$('#rqItems .rq-it').forEach(drawRowHist); });
   b.addEventListener('input', ev => {
     const el = ev.target;
     if (el.id === 'rqCs') { csSearch(el.value); return; }
+    if (el.dataset && el.dataset.f === 'n' && el.closest('.rq-it')) rowSearch(el);
     sync();
   });
-  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_method') { if (ED.method === 'dc' && String(ED.secPct) === '10') ED.secPct = 0; if (ED.method !== 'dc' && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!$('#rq_titleEn').value || Object.keys(CATD).some(k => CATD[k][1] === $('#rq_titleEn').value)) $('#rq_titleEn').value = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
+  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_method') { if (ED.method === 'dc' && String(ED.secPct) === '10') ED.secPct = 0; if (ED.method !== 'dc' && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
 }
 function sync() {
   readForm(); if (!ED) return;
@@ -228,6 +230,44 @@ function pickItem(x) {
   list.push({n: it.n, q: 1, u: it.u || 'unit', r: last, w: it.w || '', sp: it.sp || []});
   (it.sub || []).forEach(s => { list.push({n: s.n, q: s.q || 1, u: s.u || 'unit', r: lastRate(ED.cat, s.n), w: '', sp: []}); });
   ED.items = list; $('#rqBody').innerHTML = tabHtml(ED); bind(); sync();
+}
+// ---- আইটেম সারিতে নাম লিখলে ক্যাটালগ সাজেশন ও শেষ ৫টি ক্রয়ের ইতিহাস ----
+let RSL = {row: -1, list: []};
+const dmy = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d || '')); return m ? bnDig(m[3] + '/' + m[2] + '/' + m[1].slice(2)) : (d ? String(d) : '—'); };
+function histLines(it) {
+  let L = histOf(it); const pur = L.filter(h => h.s !== 'est'); if (pur.length) L = pur;
+  return L.slice(0, 5).map(h => `<div class="rq-hl">${esc(dmy(h.d))} · <b>${esc(h.v || '—')}</b> · ${esc(money(h.r))}${Number(h.q) > 1 ? ' × ' + esc(bnDig(h.q)) : ''} <span class="mut3">(${esc(SRC[h.s] || h.s)}${h.ref ? ' · ' + esc(h.ref) : ''})</span></div>`).join('');
+}
+function rowOf(el) { const row = el.closest('.rq-it'); return row ? {row, i: $$('#rqItems .rq-it').indexOf(row)} : null; }
+function sgBox(row) { let b = row.querySelector('.rq-sg'); if (!b) { b = document.createElement('div'); b.className = 'rq-sg'; row.querySelector('.rq-it1').insertAdjacentElement('afterend', b); } return b; }
+function rowSearch(inp) {
+  const r = rowOf(inp); if (!r) return; const box = sgBox(r.row), q = inp.value.trim();
+  const exact = q ? allItems(ED.cat).filter(x => x.id === itemId(ED.cat, q))[0] : null;
+  const L = q ? suggestItems(ED.cat, q, 6).filter(x => !exact || x.it.id !== exact.id) : [];
+  RSL = {row: r.i, list: L};
+  const hh = exact ? `<div class="rq-hh"><b>ক্যাটালগে আছে — শেষ ক্রয়/দর:</b>${histLines(exact) || '<div class="rq-hl mut3">এখনো দর জমা হয়নি</div>'}</div>` : '';
+  const sg = L.length ? `<div class="rq-sl">${L.map((x, i) => `<div class="vpi" data-act="rqRowPick" data-i="${i}"><b>${esc(x.it.n)}</b>${x.st ? `<span class="mut3 sm"> · শেষ দর ${esc(money(x.st.last))} (${esc(bnDig(x.st.n))}টি রেকর্ড)</span>` : ''}${histLines(x.it) ? `<div class="rq-hh">${histLines(x.it)}</div>` : ''}</div>`).join('')}</div>` : '';
+  box.innerHTML = sg + hh;
+}
+function drawRowHist(row) {
+  const inp = row.querySelector('[data-f=n]'); if (!inp || !inp.value.trim()) return;
+  const it = allItems(ED.cat).filter(x => x.id === itemId(ED.cat, inp.value.trim()))[0]; if (!it) return;
+  const L = histLines(it); if (L) sgBox(row).innerHTML = `<div class="rq-hh"><b>শেষ ক্রয়/দর:</b>${L}</div>`;
+}
+// কেস সংরক্ষণের সময় আইটেমের নাম (ও একক/স্পেক/ওয়ারেন্টি) ক্যাটালগে জমা; বিজয়ী/কার্যাদেশ থাকলে দরও
+async function ensureItems(c) {
+  try {
+    await loadCat(); const L = [];
+    (c.items || []).forEach(it => {
+      if (!it.n || !it.n.trim()) return;
+      const ex = allItems(c.cat).filter(x => x.id === itemId(c.cat, it.n))[0], before = ex ? JSON.stringify(ex) : '';
+      const x = addHist(c.cat, it.n, null, {u: it.u, sp: it.sp, w: it.w});
+      if (!ex || JSON.stringify(x) !== before) L.push(x);
+    });
+    if (L.length) await saveItems(L);
+    const k = calcCase(c, loadSet());
+    if (k.w) { await learn(c, 'award'); if (c.woIssued) await learn(c, 'wo'); }
+  } catch (e) { /* ক্যাটালগ জমা ব্যর্থ হলে কেস সংরক্ষণ আটকাবে না */ }
 }
 // ক্যাটালগে নতুন আইটেম ও দর জমা: est → প্রাক্কলন; award → সব কোটেশন; wo → কার্যাদেশ
 async function learn(c, what) {
@@ -265,13 +305,20 @@ Object.assign(ACT, {
   rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },
+  rqRowPick: el => {
+    const x = RSL.list[Number(el.dataset.i)]; if (!x) return; readForm();
+    const it = x.it, cur = ED.items[RSL.row] || {}, last = x.st ? x.st.last : '';
+    const row = {n: it.n, q: cur.q || 1, u: it.u || cur.u || 'unit', r: cur.r !== '' && cur.r != null ? cur.r : last, w: it.w || cur.w || '', sp: (cur.sp && cur.sp.length) ? cur.sp : (it.sp || [])};
+    const subs = (it.sub || []).map(sb => ({n: sb.n, q: sb.q || 1, u: sb.u || 'unit', r: lastRate(ED.cat, sb.n), w: '', sp: []}));
+    ED.items.splice(RSL.row, 1, row, ...subs); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync();
+  },
   rqItAdd: () => { readForm(); ED.items.push({n: '', q: 1, u: 'unit', r: '', w: '', sp: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
-  rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
+  rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।', t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
