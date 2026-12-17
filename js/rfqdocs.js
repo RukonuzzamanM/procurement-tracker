@@ -1,0 +1,198 @@
+// আরএফকিউ (কোটেশন) ক্রয়ের নথির ছাঁচ: প্রাক্কলন রিপোর্ট, কোটেশন আহ্বানের নোট, অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট,
+// ইংরেজি কার্যাদেশ (মূল + Duplicate), বিল ও প্রাক-নিরীক্ষা নোট, FAD পত্র। এখানে শুধু হিসাব ও এইচটিএমএল; ডিওএম/ডেটা নেই।
+import {esc} from './state.js';
+import {bnDig, num, grp, bnTk, enTk, bnTkWords, bnDate, bnSlash, enDate, toDate, hundredths, lakhH, bnFix, bnWords} from './bn.js';
+import {approver, billApprover} from './docset.js';
+
+export const TL = {dgm: null, gm: 'মহাব্যবস্থাপক', dmd: 'উপ-ব্যবস্থাপনা পরিচালক', md: 'ব্যবস্থাপনা পরিচালক ও সিইও'};
+export const lvTitle = (lv, st) => (lv === 'dgm' ? st.incTitle : TL[lv]);
+const yearsTxt = m => { m = Number(m) || 0; if (!m) return ''; return m % 12 === 0 ? (m / 12) + (m / 12 === 1 ? ' year' : ' years') : m + ' months'; };
+const yearsBn = m => { m = Number(m) || 0; return m % 12 === 0 ? bnDig(m / 12) + ' বছর' : bnDig(m) + ' মাস'; };
+const N = v => (v == null ? 0 : num(v));
+
+// ---- হিসাব ----
+export function calcCase(c, st) {
+  const items = (c.items || []).map((it, i) => ({i, n: it.n, u: it.u || 'unit', q: N(it.q) || 1, r: N(it.r), sp: it.sp || [], w: N(it.w)}));
+  items.forEach(it => { it.t = it.q * it.r; });
+  const est = items.reduce((a, it) => a + it.t, 0);
+  const bids = (c.bids || []).map(b => {
+    const rates = items.map((it, i) => N((b.rates || [])[i]));
+    const tot = items.reduce((a, it, i) => a + it.q * rates[i], 0);
+    return {v: b.v || '', addr: b.addr || '', date: b.date || '', brand: b.brand || [], rates, tot};
+  });
+  let low = -1; bids.forEach((b, i) => { if (b.tot > 0 && (low < 0 || b.tot < bids[low].tot)) low = i; });
+  const win = c.win !== undefined && c.win !== '' && bids[Number(c.win)] ? Number(c.win) : low;
+  const w = win >= 0 ? bids[win] : null, woAmt = w ? w.tot : 0;
+  const cap = c.cap !== false;
+  const apQ = approver(est, st, cap), apW = approver(woAmt || est, st, cap), bl = billApprover(apW, st);
+  const bill = N(c.billAmt) || woAmt, pre = c.pre === 'yes' ? true : c.pre === 'no' ? false : bill > Number(st.preAudit);
+  return {items, est, bids, low, win, w, woAmt, cap, apQ, apW, bl, bill, pre, d: (k) => toDate(c[k]) || new Date()};
+}
+const budget = (c, st, amount, cap, asOfKey) => {
+  const sfx = cap ? 'C' : '', alloc = hundredths(st['alloc' + sfx]), spent = hundredths(st['spent' + sfx]), rem = alloc - spent, thisH = lakhH(amount);
+  return {head: cap ? st.headC : st.head, alloc, spent, rem, thisH, left: rem - thisH, asOf: st['asOf' + sfx]};
+};
+const budgetTbl = (b, c) => {
+  const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট<br>(লক্ষ টাকায়)', `${bnSlash(b.asOf)} পর্যন্ত খরচের পরিমাণ<br>(লক্ষ টাকায়)`, 'অবশিষ্ট পরিমাণ<br>(লক্ষ টাকায়)', 'নথিতে উল্লেখিত টাকার পরিমাণ<br>(লক্ষ টাকায়)', 'বাকি টাকার পরিমাণ<br>(লক্ষ টাকায়)'];
+  return `<div class="ds-lk">(লক্ষ টাকায়)</div><table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(b.head)}</td><td class="c">${bnFix(b.alloc)}</td><td class="c">${bnFix(b.spent)}</td><td class="c">${bnFix(b.rem)}</td><td class="c">${bnFix(b.thisH)}</td><td class="c">${bnFix(b.left)}</td></tr></tbody></table>`;
+};
+const sig = s => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}</div><div>${esc(s.desig)}${s.id ? ', আইডি-' + esc(s.id) : ''}</div></div>`;
+const sigRow = (list, last, foot) => `<div class="ds-sgs">${list.map((s, i) => (i === list.length - 1 && last ? sig(s).replace(/<\/div>$/, '<div class="ds-ap">' + last + '</div></div>') : sig(s))).join('')}</div>${foot || ''}`;
+const place = c => esc(c.placeBn || ''), title = c => esc(c.titleBn || '');
+const intro = c => {
+  const d = c.reqDate ? bnSlash(c.reqDate) : '';
+  return `${place(c)} ${c.reqRef ? `তার পত্র সূত্র নং ${bnDig(esc(c.reqRef))}${d ? ', তারিখঃ ' + d : ''} এর মাধ্যমে ` : ''}${esc(c.reason || '')}`.trim();
+};
+const methodName = c => (c.method === 'dc' ? 'সরাসরি ক্রয় (Direct Contracting)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
+const hdr = (st, label, date) => `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">${esc(st.noteDept)}</div><div class="ds-h2"><b>${label}</b></div><div class="ds-date">${bnDate(date)}</div>`;
+const spHtml = lines => (lines || []).map(l => `<div class="ds-sp">${esc(l)}</div>`).join('');
+const apPara = (ap, st, cap, what) => {
+  const exp = cap ? 'মূলধনী ব্যয়' : 'রাজস্ব ব্যয়', rng = ap.lv === 'md' ? `${bnDig(grp(ap.from))}.০০ টাকা থেকে ${bnDig(grp(ap.upto))}.০০ টাকা পর্যন্ত` : `${bnDig(grp(ap.from))}.০০ টাকা থেকে ${bnDig(grp(ap.upto))}.০০ টাকা পর্যন্ত`;
+  if (ap.lv === 'dgm') return `প্রসঙ্গত উল্লেখ্য যে, আলোচ্য ${what} অনুমোদন (${bnDig(grp(ap.upto))}.০০ টাকা পর্যন্ত) ব্যাংকের “অর্পিত আর্থিক ক্ষমতা-২০২১” (সংযুক্তি–১, পৃষ্ঠা-১, ${exp}, ক্রমিক নং-২) অনুযায়ী ${esc(st.incTitle)}, সাধারণ সেবা বিভাগ এর ক্ষমতার মধ্যে রয়েছে।`;
+  return `প্রসঙ্গত উল্লেখ্য যে, আলোচ্য ${what} অনুমোদন (${rng}) ব্যাংকের “অর্পিত আর্থিক ক্ষমতা-২০২১” (সংযুক্তি–১, পৃষ্ঠা-১, ${exp}, ক্রমিক নং-২) অনুযায়ী ${esc(lvTitle(ap.lv, st))} মহোদয়ের ক্ষমতার মধ্যে রয়েছে।`;
+};
+// স্বাক্ষর: নথি প্রস্তুতকারী → এসপিও → এজিএম → ডিজিএম → (জিএম → ডিএমডি → এমডি) অনুমোদনকারী পর্যন্ত
+const chain = (st, lv) => {
+  const L = [st.officer, st.spo, st.agm, st.dgm], ord = ['gm', 'dmd', 'md'], upto = lv === 'dgm' ? -1 : ord.indexOf(lv);
+  for (let i = 0; i <= upto; i++) L.push(st[ord[i]]);
+  return L.filter(s => s && s.name);
+};
+const enTbl = (rows, withTot) => `<table class="ds-t"><thead><tr><th>S/N</th><th>Items</th><th>Quantity</th><th>Unit Price</th><th>Total Price</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td class="c">${String(i + 1).padStart(2, '0')}</td><td>${esc(r.n)}${spHtml(r.lines)}</td><td class="c">${r.q} ${esc(r.u)}</td><td class="r">${enTk(r.r)}</td><td class="r">${enTk(r.q * r.r)}</td></tr>`).join('')}<tr><td colspan="4" class="r"><b>Total</b></td><td class="r"><b>${enTk(withTot)}</b></td></tr></tbody></table>`;
+const specLines = it => it.sp.concat(it.w && !it.sp.some(l => /warrant/i.test(l)) ? ['Warranty: ' + yearsTxt(it.w)] : []);
+
+// ---- ১. বিনির্দেশ ও প্রাক্কলন কমিটি রিপোর্ট (A4) ----
+export function estHtml(c, st) {
+  const k = calcCase(c, st), d = k.d('estDate'), cm = (c.comm && c.comm.length === 3 ? c.comm : [st.agm.name, st.spo.name, st.officer.name]);
+  const rows = k.items.map(it => ({n: it.n, u: it.u, q: it.q, r: it.r, lines: specLines(it)}));
+  const mt = methodName(c);
+  const tr = [['অপারেশন ম্যানেজার/২য় জ্যেষ্ঠ কর্মকর্তা, সাধারণ সেবা বিভাগ', cm[0], 'আহবায়ক'], ['সংশ্লিষ্ট পণ্য, কার্য, ভৌত সেবা ও সেবা ক্রয়, বিক্রয় কার্য তত্ত্বাবধানে (সিভিল/অটোমোবাইল ইঞ্জিনিয়ার) দায়িত্বপ্রাপ্ত কর্মকর্তা।', cm[1], 'সদস্য'], ['সংশ্লিষ্ট পণ্য, কার্য, ভৌত সেবা ও সেবা ক্রয়, বিক্রয়ে দায়িত্বপ্রাপ্ত কর্মকর্তা, সাধারণ সেবা বিভাগ', cm[2], 'সদস্য সচিব']];
+  return `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">সাধারণ সেবা বিভাগ, প্রধান কার্যালয়</div><div class="ds-h2"><b>বিনির্দেশ ও প্রাক্কলন কমিটি রিপোর্ট</b></div><div class="ds-date">${bnDate(d)}</div>
+  <p class="ds-subj">বিষয়ঃ ${place(c)} ${title(c)} ক্রয়ের জন্য বিনির্দেশ ও প্রাক্কলিত ব্যয় নির্ধারণের জন্য কমিটির প্রতিবেদন।</p>
+  <p>${intro(c)} এমতাবস্থায়, আলোচ্য কাজের জন্য ${mt} অনুসরণ করে ${place(c)} ${title(c)} ক্রয়ের পূর্বে আলোচ্য ক্রয়ের বিনির্দেশ ও প্রাক্কলন ব্যয় নির্ধারণ করা প্রয়োজন। এখানে উল্লেখ্য যে, ${mt} অনুসরণ করে পণ্য, কার্য এবং সেবা ক্রয়ের জন্য বিনির্দেশ ও প্রাক্কলন ব্যয় নির্ধারণ করার জন্য ব্যাংকের নিম্নলিখিত নির্বাহী ও কর্মকর্তাদের সমন্বয়ে সারণি-১ অনুযায়ী একটি স্থায়ী বিনির্দেশ ও প্রাক্কলন কমিটি গঠন করা হয়েছেঃ</p>
+  <p><b>সারণি-১: বিনির্দেশ ও প্রাক্কলন কমিটি</b></p>
+  <table class="ds-t"><thead><tr><th>ক্রমিক নং</th><th>কর্মকর্তা/নির্বাহীগণ</th><th>কর্মকর্তা/নির্বাহীগণের নাম</th><th>কমিটিতে দায়িত্ব</th></tr></thead><tbody>${tr.map((r, i) => `<tr><td class="c">${bnDig(i + 1)}</td><td>${esc(r[0])}</td><td>জনাব ${esc(r[1])}</td><td class="c">${r[2]}</td></tr>`).join('')}</tbody></table>
+  <p>উপরোক্ত কমিটি ${bnSlash(d)} ইং তারিখে ${place(c)} ${title(c)} ক্রয়ের বিষয়ে একটি সভায় মিলিত হয়। উক্ত সভায় বিনির্দেশ ও প্রাক্কলন কমিটি বাজার মূল্য যাচাই করে নিম্নলিখিত ছকে প্রাক্কলিত ব্যয় নির্ধারণ করে, যা সর্ব সাকুল্যে ${bnTk(k.est)} টাকা। বিস্তারিত প্রাক্কলিত ব্যয় নিম্নে দেয়া হলঃ</p>
+  <p><b>সারণি-২: বিনির্দেশ ও প্রাক্কলন ব্যয়</b></p>${enTbl(rows, k.est)}
+  <p>অতএব ${place(c)} ${title(c)} ক্রয়ের জন্য প্রাক্কলিত ব্যয় হিসাবে সর্ব সাকুল্যে ${bnTk(k.est)} টাকা প্রাক্কলন মূল্য হিসাবে সুপারিশ পূর্বক অত্র প্রতিবেদনটি ব্যবস্থাপনার সদয় অবগতি ও প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য পেশ করা হল।</p>
+  <div class="ds-sgs" style="grid-template-columns:1fr 1fr 1fr">${[[cm[2], 'সদস্য সচিব', st.officer], [cm[1], 'সদস্য', st.spo], [cm[0], 'আহবায়ক', st.agm]].map(r => `<div class="ds-sg"><div class="ds-sn">${esc(r[0])}</div><div>${esc(r[2].desig)}, ${r[1]}</div>${r[2].id ? '<div>আইডি-' + esc(r[2].id) + '</div>' : ''}</div>`).join('')}</div>`;
+}
+
+// ---- ২. কোটেশন আহ্বানের অনুমোদন নোট (লিগ্যাল) ----
+export function quoteNoteHtml(c, st) {
+  const k = calcCase(c, st), ap = k.apQ, rows = k.items.map(it => ({n: it.n, u: it.u, q: it.q, r: it.r, lines: specLines(it)})), d = k.d('quoteDate');
+  const dc = c.method === 'dc', lim = Number(st.rfqMax) || 500000, limTxt = `${bnDig((lim / 100000).toFixed(2))} লক্ষ`;
+  return `${hdr(st, 'অফিস নোট', d)}
+  <p class="ds-subj">বিষয়ঃ ব্যাংকের ${place(c)} ${title(c)} ক্রয়ের অনুমোদন প্রসঙ্গে।</p>
+  <p>${intro(c)}</p>
+  <p>এতদপ্রেক্ষিতে, উক্ত আইটেম ক্রয়ের বিনির্দেশ ও প্রাক্কলন ব্যয় এতদসংগে সংযুক্ত করা হলো।</p>
+  ${enTbl(rows, k.est)}
+  <p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>
+  <p>উপর্যুক্ত ক্রয়ের কাজ পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ অনুযায়ী ${methodName(c)} অনুসরণ করে সম্পন্ন করা যেতে পারে।</p>
+  <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
+  <p>অতএব, ${methodName(c)} অনুসরণ করে ব্যাংকের ${place(c)} জন্য ${title(c)} ক্রয়ের জন্য অনুমোদন করা যেতে পারে।</p>
+  ${sigRow(chain(st, ap.lv), 'অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য।')}`;
+}
+
+// ---- ৩. তুলনামূলক বিবরণী সহ অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট (লিগ্যাল) ----
+export function awardNoteHtml(c, st) {
+  const k = calcCase(c, st), ap = k.apW, d = k.d('awardDate'), B = k.bids.filter(b => b.tot > 0), n = B.length, w = k.w;
+  if (!w) return `<p>দরদাতার দর দিন — তারপর এই নোট তৈরি হবে।</p>`;
+  const head = `<tr><th rowspan="2">ক্রমিক নং</th><th rowspan="2">কার্যবিবরণী</th><th rowspan="2">পরিমাণ</th>${B.map(b => `<th colspan="2">মেসার্স ${esc(b.v)}</th>`).join('')}</tr><tr>${B.map(() => '<th>একক মূল্য</th><th>মোট মূল্য</th>').join('')}</tr>`;
+  const body = k.items.map((it, i) => {
+    const cells = B.map(b => `<td class="r">${bnTk(b.rates[i])}</td><td class="r">${bnTk(b.rates[i] * it.q)}</td>`).join('');
+    const hasBr = B.some(b => b.brand[i]);
+    return `<tr><td class="c">${bnDig(String(i + 1).padStart(2, '0'))}.</td><td>${esc(it.n)}</td><td class="c">${bnDig(String(it.q).padStart(2, '0'))} ${esc(it.u)}</td>${cells}</tr>` + (hasBr ? `<tr><td></td><td>ব্রান্ড ও মডেলঃ</td><td></td>${B.map(b => `<td colspan="2" class="c">${esc(b.brand[i] || '')}</td>`).join('')}</tr>` : '');
+  }).join('');
+  const tot = `<tr><td colspan="3" class="r"><b>সর্বমোট</b></td>${B.map(b => `<td colspan="2" class="r"><b>${bnTk(b.tot)}</b></td>`).join('')}</tr>`;
+  const sorted = B.slice().sort((a, b) => a.tot - b.tot), wi = sorted.indexOf(w), V = esc(w.v);
+  const diff = k.est - w.tot, cmp = diff >= 0 ? `প্রাক্কলিত ব্যয় ${bnTk(k.est)} টাকার চেয়ে ${bnTk(diff)} টাকা কম` : `প্রাক্কলিত ব্যয় ${bnTk(k.est)} টাকার চেয়ে ${bnTk(-diff)} টাকা বেশি`;
+  const lowest = wi === 0, rank = ['সর্বনিম্ন', 'দ্বিতীয় সর্বনিম্ন', 'তৃতীয় সর্বনিম্ন'][wi] || '';
+  const b = budget(c, st, w.tot, k.cap), yr = bnDig(k.d('awardDate').getFullYear());
+  const egp = c.egpId ? ` ই-জিপি টেন্ডার/কোটেশন আইডি-${bnDig(esc(c.egpId))}।` : '';
+  return `${hdr(st, 'অফিস নথি', d)}
+  <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} এর জন্য কার্যাদেশ প্রদান প্রসঙ্গে।</p>
+  <p>${intro(c)} এমতাবস্থায়, আলোচ্য কাজের জন্য কতিপয় কোম্পানির নিকট থেকে কোটেশন চাওয়া হলে, এ সংক্রান্ত ${bnDig(String(n).padStart(2, '0'))} টি কোম্পানি কোটেশন প্রদান করে। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ এ উল্লেখিত ‘${c.method === 'dc' ? 'সরাসরি ক্রয়' : 'কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি'}’ অনুসরণ করা হয়।${egp} নিম্নের সারণিতে প্রতিষ্ঠানগুলো হতে সংগৃহীত কোটেশনগুলোর তথ্য উল্লেখ করা হলোঃ</p>
+  <table class="ds-t ds-cmp"><thead>${head}</thead><tbody>${body}${tot}</tbody></table>
+  <p>উক্ত কোটেশনসমূহ যাচাই করে দেখা যায় যে, মেসার্স ${V} এর কোটেশনের মোট মূল্য ${bnTk(w.tot)} টাকা, যা ${lowest ? 'সর্বনিম্ন ও সাড়াদানকারী (Responsive)' : rank + ' (সর্বনিম্ন নয়)'} এবং ${cmp}।</p>
+  ${c.winWhy && !lowest ? `<p>${esc(c.winWhy)}</p>` : ''}
+  <p>উক্ত ব্যয়টি ${yr} সালের ${esc(b.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(b.head)} খাতে ${k.cap ? 'প্রধান কার্যালয় ও শাখার' : 'প্রধান কার্যালয়ের'} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
+  ${budgetTbl(b, c)}
+  <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
+  <p class="ds-atob"><b>অতএব, নিম্নোক্ত বিষয়গুলো ${ap.lv === 'dgm' ? esc(st.incTitle) + ', সাধারণ সেবা বিভাগ' : 'ব্যাংকের ব্যবস্থাপনা কর্তৃপক্ষের'} সদয় অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
+  <p class="ds-li">১. ব্যাংকের ${place(c)} ${title(c)} এর জন্য ${lowest ? 'সর্বনিম্ন কোটেশন প্রদানকারী' : ''} প্রতিষ্ঠান মেসার্স ${V} কে নির্বাচন করা এবং</p>
+  <p class="ds-li">২. কোটেশন অনুযায়ী ${lowest ? 'সর্বনিম্ন দরদাতা ' : ''}মেসার্স ${V} এর অনুকূলে আলোচ্য কাজের জন্য মোট ${bnTk(w.tot)} টাকার কার্যাদেশ প্রদান করা।</p>
+  ${sigRow(chain(st, ap.lv), 'অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য।')}`;
+}
+
+// ---- ৪. কার্যাদেশ (ইংরেজি, A4; PAD নয় — হেডিং ছাড়া) — মূল ও Duplicate ----
+export function woHtml(c, st) {
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>Enter bidder rates first.</p>';
+  const rows = k.items.map((it, i) => {
+    const lines = []; if (w.brand[i]) lines.push(w.brand[i]);
+    if (it.w) lines.push('Warranty: ' + yearsTxt(it.w));
+    return {n: it.n, u: it.u, q: it.q, r: w.rates[i], lines};
+  });
+  const dg = st.dgm, d = k.d('woDate'), te = esc(c.titleEn || ''), pe = esc(c.placeEn || '');
+  const wd = Math.max(1, Number(c.delivDays) || 15), sp = Number(c.secPct) || 10, sm = Number(c.secMonths) || 12;
+  const offer = w.date ? ` dated ${enDate(w.date)}` : '';
+  const one = dup => `<div class="ds-wo-pg">
+  <div class="ds-wo-top"><span>Ref.: ${esc(c.woNo || '')}<br>Date: ${enDate(d)}</span>${dup ? '<b>Duplicate Copy</b>' : ''}</div>
+  <p>M/S. ${esc(w.v)}${w.addr ? '<br>' + esc(w.addr).replace(/\n/g, '<br>') : ''}</p>
+  <p><b>Subject :  Issuance of work order of Tk. ${enTk(w.tot)} for ${te}${pe ? ' at ' + pe : ''} of the Bank.</b></p>
+  <p>Dear Sir,</p>
+  <p>This has reference to your offer${offer} submitted to us for ${te}${pe ? ' at ' + pe : ''} of the Bank.</p>
+  <p>In this regard, we are pleased to place work order for ${te}${pe ? ' at ' + pe : ''} of the Bank as per following specifications, quantities, prices and terms and conditions.</p>
+  ${enTbl(rows, w.tot)}
+  <p><b>Terms and conditions :</b></p>
+  <p class="ds-li">1. You are hereby advised to supply and Install the above mentioned items within ${wd} days from the date of issuing the work order.</p>
+  <p class="ds-li">2. Government duty, VAT, Tax etc. (if any) will be deduced from your bill.</p>
+  <p class="ds-li">3. You have to provide work completion certificate from ${c.placeKind === 'ho' ? 'the concerned Division' : 'Branch'} for payment of the bill.</p>
+  <p class="ds-li">4. ${sp}% of the total bill will be retained with the Bank for ${sm} months from the date of delivery as security money.</p>
+  ${dup ? '' : '<p>If the above terms and conditions are accepted to you, please return us the duplicate copy of this letter duly signed by you as a token of your acceptance.</p>'}
+  <p>Thanking you<br>Yours truly,</p><div style="height:46px"></div>
+  <p>${esc(dg.en || dg.name)}<br>Deputy General Manager<br>Common Services Division</p></div>`;
+  return one(false) + '<div class="ds-pbk"></div>' + one(true);
+}
+
+// ---- ৫. বিল ও প্রাক-নিরীক্ষা নোট (লিগ্যাল) ----
+export function billNoteHtml(c, st) {
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>দরদাতা ও কার্যাদেশ আগে ঠিক করুন।</p>';
+  const d = k.d('billNoteDate'), V = esc(w.v), bill = k.bill, wo = k.woAmt, b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear());
+  const wb = k.apW, bl = k.bl, blT = bl.lv === 'md' ? esc(lvTitle('md', st)) : esc(lvTitle(bl.lv, st)) + ', সাধারণ সেবা বিভাগ';
+  const wcc = c.wccNo || c.wccDate ? ` উক্ত কাজটি সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${c.placeKind === 'ho' ? esc(c.placeBn) : place(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে। (কপি সংযুক্ত)।` : '';
+  const less = bill < wo ? `<p>উল্লেখ্য যে, কার্যাদেশের মোট ${bnTk(wo)} টাকার বিপরীতে বিলের পরিমাণ ${bnTk(bill)} টাকা, অর্থাৎ কার্যাদেশের তুলনায় ${bnTk(wo - bill)} টাকা কম। ${esc(c.billWhy || 'প্রকৃত সরবরাহ/সম্পাদিত কাজের পরিমাণ অনুযায়ী বিল দাখিল করা হয়েছে।')}</p>` : '';
+  const sm = Number(c.secMonths) || 12, sp = Number(c.secPct) || 10;
+  const items = [`১. আলোচ্য কাজ বাবদ মোট ${bnTk(bill)} টাকা খরচের অনুমোদন; এবং`, `২. উক্ত কাজের মূল্য হিসেবে ফিনান্স এন্ড একাউন্টস ডিভিশন কর্তৃক ${place(c)} ডেবিট করে মেসার্স ${V} কে মোট ${bnTk(bill)} টাকা ${sp}% সিকিউরিটি মানি, মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।`];
+  const sg = [st.officer, st.spo, st.agm, st.dgm].filter(s => s && s.name);
+  return `${hdr(st, 'অফিস নথি', d)}
+  <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} বাবদ মোট ${bnTk(bill)} টাকা খরচের বিল প্রদানের অনুমোদন প্রসঙ্গে।</p>
+  <p>ব্যাংক ব্যবস্থাপনার অনুমোদনক্রমে বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} করার জন্য মেসার্স ${V} এর অনুকূলে ${bnTk(wo)} টাকার কার্যাদেশ${c.woNo ? ` (কার্যাদেশ সূত্র নং-${bnDig(esc(c.woNo))}${c.woDate ? ', তারিখঃ ' + bnSlash(c.woDate) : ''})` : ''} প্রদান করা হয়। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ এ উল্লেখিত ${methodName(c)} অনুসরণ করা হয়। মেসার্স ${V} আলোচ্য কাজ সম্পন্ন করার পর মোট ${bnTk(bill)} টাকার বিল জমা দেয়। (বিলের কপি সংযুক্ত)।${wcc}</p>
+  ${less}
+  <p>উল্লেখ্য যে, ${esc(b.head)} খাতে ${k.cap ? 'প্রধান কার্যালয় ও শাখার' : 'প্রধান কার্যালয়ের'} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
+  ${budgetTbl(b, c)}
+  <p>প্রসঙ্গত উল্লেখ্য যে, ${apPara(wb, st, k.cap, 'কাজের').replace(/^প্রসঙ্গত উল্লেখ্য যে, /, '')}${bl.lv !== wb.lv || true ? ` কিন্তু উক্ত কাজের বিলের অনুমোদন “অর্পিত আর্থিক ক্ষমতা-২০২১” এর ${esc(st.billClause)} অনুসারে ${blT} মহোদয়ের ক্ষমতার মধ্যে রয়েছে।` : ''}</p>
+  <p>এখানে উল্লেখ্য যে, কার্যাদেশ এর শর্তানুযায়ী ${bnDig(sp)}% সিকিউরিটি মানি কাজ শেষ হবার পর ${bnDig(sm)} মাস পর্যন্ত ব্যাংকের নিকট জমা থাকবে।</p>
+  <p class="ds-atob"><b>অতএব, ব্যাংকের ${blT} মহোদয়ের সদয় অবগতি ও অনুমোদনের জন্য উপস্থাপন করা হলোঃ</b></p>
+  ${items.map(x => `<p class="ds-li">${x}</p>`).join('')}
+  ${sigRow(sg, k.pre ? '' : 'অনুগ্রহপূর্বক অনুমোদনের জন্য।', k.pre ? '<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>' : '')}`;
+}
+
+// ---- ৬. FAD ফরওয়ার্ডিং পত্র (ইংরেজি, A4) ----
+export function fadRfqHtml(c, st) {
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>Enter bidder rates first.</p>';
+  const d = k.d('fadDate'), dg = st.dgm, V = esc(w.v), te = esc(c.titleEn || ''), pe = esc(c.placeEn || '');
+  const line = k.pre ? 'Enclosed please find herewith the above mentioned bill duly pre-audited and approved by authority for your necessary action.' : 'Enclosed please find herewith the above mentioned bill duly approved by authority for your necessary action.';
+  return `<div class="ds-fh"><b><i>BASIC Bank PLC</i></b><br>Common Services Division<br>Head office, Dhaka</div>
+  <p class="ds-en">Dated: ${enDate(d)}<br>Ref.: ${esc(c.fadRef || '')}</p>
+  <p class="ds-en">The Deputy General Manager<br>Finance and Accounts Division<br>BASIC Bank Limited<br>Head Office, Dhaka.</p>
+  <p class="ds-en ds-fs">Subject: Approval No. ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${d.getFullYear()} for Tk. ${enTk(k.bill)} A/C: M/s. ${V} for ${te}${pe ? ' at ' + pe : ''} of the Bank.</p>
+  <p class="ds-en">Dear Sir,</p>
+  <p class="ds-en">${line} Please arrange to pay the bill in favour of M/s. ${V} by debiting Respective Head after deduction of ${esc(String(Number(c.secPct) || 10))}% security money, VAT, Tax and others charges if any.</p>
+  <p class="ds-en">Thanking you<br>Yours faithfully,</p><div style="height:42px"></div>
+  <p class="ds-en">${esc(dg.en || dg.name)}<br>Deputy General Manager<br>Common Services Division<br>Head Office, Dhaka</p>`;
+}
+export const DOCS = {
+  est: {n: 'প্রাক্কলন রিপোর্ট', k: 'wo', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'note', f: quoteNoteHtml},
+  award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'note', f: awardNoteHtml}, wo: {n: 'কার্যাদেশ (English)', k: 'wo', f: woHtml},
+  bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD পত্র', k: 'fad', f: fadRfqHtml},
+};

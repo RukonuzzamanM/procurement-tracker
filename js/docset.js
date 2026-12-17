@@ -19,7 +19,7 @@ export const DEF = {
   dmd: {name: 'আবু মোঃ মোফাজ্জেল', desig: 'উপ-ব্যবস্থাপনা পরিচালক', id: ''},
   md: {name: 'মোঃ কামরুজ্জামান খান', desig: 'ব্যবস্থাপনা পরিচালক ও সিইও', id: ''},
   incTitle: 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান)',
-  limit: 20000, limitC: 25000, gmLimit: 100000, dmdLimit: 200000, mdLimit: 2500000, dpmMax: 75000, warranty: 12, preAudit: 10000, ppr: '২০২৫',
+  rfqMax: 500000, billClause: 'পৃষ্ঠা নং-৪, ক্রমিক নং-৬ এর ধারা ক.৫', limit: 20000, limitC: 25000, gmLimit: 100000, dmdLimit: 200000, mdLimit: 2500000, dpmMax: 75000, warranty: 12, preAudit: 10000, ppr: '২০২৫',
   authority: '“অর্পিত আর্থিক ক্ষমতা-২০২১” (সংযুক্তি–১, পৃষ্ঠা-১, রাজস্ব ব্যয়, ক্রমিক নং-২)',
   head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '', headC: 'উপকরণ ও যন্ত্রপাতি (মূলধনী)', allocC: '', spentC: '', asOfC: '',
   ref: '53.09.0000.815.02.001.', delivery: 7,
@@ -27,6 +27,7 @@ export const DEF = {
 export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
 const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}};
 const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
+export const fsStep = (k, d) => { const f = loadFs(); f[k] = Math.min(16, Math.max(7, Math.round((f[k] + d) * 2) / 2)); jset(FKEY, f); return f[k]; };
 export const loadFs = () => Object.assign({note: 10, wo: 10, fad: 10}, jget(FKEY, {}));
 export const loadMargins = () => { const m = jget(MKEY, {}), o = {}; Object.keys(MDEF).forEach(k => { o[k] = Object.assign({}, MDEF[k], m[k] || {}); }); return o; };
 
@@ -346,9 +347,14 @@ export function chooser(ctx) {
     <div class="foot"><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>`);
 }
 function doPrint(keys) {
-  const m = loadMargins(); if (!keys.length) return toast('কমপক্ষে একটি নথি বাছাই করুন', true);
+  if (!keys.length) return toast('কমপক্ষে একটি নথি বাছাই করুন', true);
   if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); jset(LKEY, CX.fadLang || 'en'); }
-  const pgs = keys.map(k => { const e = $('#dsv_' + k); return `<section class="ds-pg ds-pg-${k}"><div class="${e.className}" style="font-size:${loadFs()[k] || 10}pt">${e.innerHTML}</div></section>`; }).join('');
+  printDocs(keys.map(k => { const e = $('#dsv_' + k); return {k, cls: e.className, html: e.innerHTML}; }));
+}
+// সাধারণ ছাপা: list = [{k:'note'|'wo'|'fad', cls, html}] — অন্য মডিউলও (আরএফকিউ) এটি ব্যবহার করে
+export function printDocs(list) {
+  const m = loadMargins();
+  const pgs = list.map(e => `<section class="ds-pg ds-pg-${e.k}"><div class="${e.cls || 'ds-body ds-b-' + e.k}" style="font-size:${loadFs()[e.k] || 10}pt">${e.html}</div></section>`).join('');
   let host = $('#dsPrint'); if (!host) { host = document.createElement('div'); host.id = 'dsPrint'; document.body.appendChild(host); }
   host.innerHTML = pgs;
   let sty = $('#dsPageStyle'); if (!sty) { sty = document.createElement('style'); sty.id = 'dsPageStyle'; document.head.appendChild(sty); }
@@ -363,7 +369,7 @@ function saveLearn() {
   return learn(c.kind === 'toner' ? 'toner' : 'part', k.items.map(r => ({desc: r.desc, qty: r.qty, rate: r.rate})), c.vendor, c.division, isoDate(k.d));
 }
 
-const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — রাজস্ব ব্যয় (টাকা)'], ['limitC', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — মূলধনী ক্রয়/মেশিন (টাকা)'], ['gmLimit', 'মহাব্যবস্থাপক (জিএম) এর সীমা — পর্যন্ত (টাকা)'], ['mdLimit', 'ব্যবস্থাপনা পরিচালক (এমডি) এর সীমা — পর্যন্ত (টাকা)'], ['dmdLimit', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি) এর সীমা — পর্যন্ত; এর উপরে এমডি (টাকা)'], ['dpmMax', 'মেশিন ক্রয়ে DPM-এর সর্বোচ্চ সীমা; এর উপরে আরএফকিউ (টাকা)'], ['warranty', 'মেশিনের ওয়ারেন্টি (মাস, ডিফল্ট)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত — রাজস্ব (মেরামত)'], ['headC', 'বাজেট খাত — মূলধনী (মেশিন ক্রয়)'], ['allocC', 'মূলধনী: বরাদ্দকৃত বাজেট (লক্ষ টাকা)'], ['spentC', 'মূলধনী: খরচ (লক্ষ টাকা)'], ['asOfC', 'মূলধনী: খরচের তারিখ পর্যন্ত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
+const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — রাজস্ব ব্যয় (টাকা)'], ['limitC', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — মূলধনী ক্রয়/মেশিন (টাকা)'], ['gmLimit', 'মহাব্যবস্থাপক (জিএম) এর সীমা — পর্যন্ত (টাকা)'], ['mdLimit', 'ব্যবস্থাপনা পরিচালক (এমডি) এর সীমা — পর্যন্ত (টাকা)'], ['rfqMax', 'আরএফকিউ (কোটেশন) পদ্ধতির সীমা — পর্যন্ত (টাকা)'], ['billClause', 'বিলের অনুমোদনের ধারা (প্রাক-নিরীক্ষা নোটে বসে)'], ['dmdLimit', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি) এর সীমা — পর্যন্ত; এর উপরে এমডি (টাকা)'], ['dpmMax', 'মেশিন ক্রয়ে DPM-এর সর্বোচ্চ সীমা; এর উপরে আরএফকিউ (টাকা)'], ['warranty', 'মেশিনের ওয়ারেন্টি (মাস, ডিফল্ট)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত — রাজস্ব (মেরামত)'], ['headC', 'বাজেট খাত — মূলধনী (মেশিন ক্রয়)'], ['allocC', 'মূলধনী: বরাদ্দকৃত বাজেট (লক্ষ টাকা)'], ['spentC', 'মূলধনী: খরচ (লক্ষ টাকা)'], ['asOfC', 'মূলধনী: খরচের তারিখ পর্যন্ত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
 const SIGF = [['gm', 'মহাব্যবস্থাপক (জিএম) — জিএম/ডিএমডি/এমডি-অনুমোদিত নোটে'], ['dmd', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)'], ['md', 'ব্যবস্থাপনা পরিচালক (এমডি)'], ['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
 const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
@@ -396,7 +402,7 @@ Object.assign(ACT, {
   dsSetBack: () => { const c = CX, w = LAST_SHOW(); closeModal(); if (c) openDocs(c, w); },
   dsSetSave: () => {
     const st = loadSet(), w = LAST_SHOW();
-    $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (['limit', 'limitC', 'gmLimit', 'dmdLimit', 'mdLimit', 'dpmMax', 'warranty', 'preAudit', 'delivery'].indexOf(a[0]) >= 0) ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
+    $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (['limit', 'limitC', 'gmLimit', 'dmdLimit', 'mdLimit', 'rfqMax', 'dpmMax', 'warranty', 'preAudit', 'delivery'].indexOf(a[0]) >= 0) ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
     jset(KEY, st); const c = CX; closeModal(); toast(t('saved')); if (c) openDocs(c, w);
   },
 });

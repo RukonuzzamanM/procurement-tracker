@@ -8,6 +8,7 @@ import {NAVX} from './nav.js';
 import * as dash from './dash.js';
 import * as copier from './copier.js';
 import * as catalog from './catalog2.js';
+import * as rfq from './rfq.js';
 import * as vendors from './vendors.js';
 import * as users from './users.js';
 import * as settings from './settings.js';
@@ -23,6 +24,7 @@ const VIEWS = {
   purchases: {k: 'nav.purchases', ic: 'cart', m: purchases},
   vendors: {k: 'nav.vendors', ic: 'store', m: vendors},
   copier: {k: 'nav.copier', ic: 'chart', m: copier},
+  rfq: {k: 'nav.rfq', ic: 'cart', m: rfq},
   catalog: {k: 'nav.catalog', ic: 'cart', m: catalog},
   audit: {k: 'nav.audit', ic: 'hist', m: auditlog, admin: true},
   users: {k: 'nav.users', ic: 'users', m: users, admin: true},
@@ -107,7 +109,7 @@ function renderShell() {
     <aside class="side" id="side">
       <div class="brand"><div class="logo logo-img"><img src="img/mark.png" alt="" width="32" height="32"></div><div>${esc(t('app.name'))}</div></div>
       <nav class="nav">
-        ${['dash', 'purchases', 'reports', 'vendors', 'catalog', 'copier'].map(i => link(i, VIEWS[i])).join('')}
+        ${['dash', 'purchases', 'reports', 'vendors', 'rfq', 'catalog', 'copier'].map(i => link(i, VIEWS[i])).join('')}
         ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings'].map(i => link(i, VIEWS[i])).join('')}` : ''}
         <div class="grp">${esc(t('nav.more'))}</div>${link('about', VIEWS.about)}
       </nav>
