@@ -104,7 +104,7 @@ export function noteHtml(c, st) {
   <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ব্যাংকের ${ap.lv === 'dgm' ? inc + ', সাধারণ সেবা বিভাগ' : apT} মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
   <p class="ds-li">১. আলোচ্য ${wk} বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
   <p class="ds-li">২. উক্ত ${wkO} মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক প্রধান কার্যালয়ের সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
-  <div class="ds-sgs">${sigs.map((x, i) => k.pre || i < sigs.length - 1 ? sigBlock(st[x]) : sigBlock(st[x]).replace('<div class="ds-sn">', `<div class="ds-ap">অনুগ্রহপূর্বক অনুমোদনের জন্য।</div><div class="ds-sn">`)).join('')}</div>${k.pre ? foot : ''}`;
+  <div class="ds-sgs">${sigs.map((x, i) => k.pre || i < sigs.length - 1 ? sigBlock(st[x]) : sigBlock(st[x]).replace(/<\/div>$/, '<div class="ds-ap">অনুগ্রহপূর্বক অনুমোদনের জন্য।</div></div>')).join('')}</div>${k.pre ? foot : ''}`;
 }
 
 export function woHtml(c, st) {
