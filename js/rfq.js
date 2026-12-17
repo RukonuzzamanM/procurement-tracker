@@ -123,7 +123,7 @@ function tabHtml(c) {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
     return `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['rfq', 'আরএফকিউ (কোটেশন)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — যেমন: নাটোর শাখা', c.placeBn, {w: 200})}${fld('placeEn', 'Branch/Division (English) — Natore Branch', c.placeEn, {w: 200})}</div>
-    ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}${fld('titleEn', 'Subject (English) — কার্যাদেশ ও FAD-এ', c.titleEn)}
+    ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
     ${fld('reason', 'প্রেক্ষাপট — "… এর মাধ্যমে" এর পর থেকে লিখুন। যেমন: জানান যে, ২টি এসির কমপ্রেসর নষ্ট এবং মেরামতযোগ্য নয়। …', c.reason, {ta: 4})}
     <div class="row" style="gap:8px;flex-wrap:wrap">${[0, 1, 2].map(i => fld('cm' + i, ['কমিটি — আহবায়ক', 'কমিটি — সদস্য', 'কমিটি — সদস্য সচিব'][i], (c.comm || [])[i], {w: 190})).join('')}</div>
@@ -239,11 +239,11 @@ async function learn(c, what) {
 const mgHtml = (m, k) => { const x = m[k], inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>${k === 'note' ? 'লিগ্যাল পাতার মার্জিন (মিমি)' : 'A4 পাতার মার্জিন (মিমি)'}</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">${k === 'note' ? 'স্ট্যান্ডার্ড' : 'স্ট্যান্ডার্ড ২৫'}</button></div>`; };
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
-  const en = key === 'wo' || key === 'fad', m = loadMargins(), pk = d.k;
+  const en = key === 'wo', m = loadMargins(), pk = d.k;
   const html = d.f(ED, st);
   openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
     ${mgHtml(m, pk)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
-    <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
+    <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
   $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin(pk, i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, pk); }));
 }

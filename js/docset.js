@@ -160,9 +160,7 @@ export function woHtml(c, st) {
 
 export function fadHtml(c, st) {
   const k = calc(c, st), d = k.d, dg = st.dgm, V = esc(c.vendor);
-  const mach = c.kind === 'machine', what = c.kind === 'toner' ? 'Toner' : 'spare parts';
-  const where = esc(c.divEn || c.division) + (c.locEn ? ', ' + esc(c.locEn) : '');
-  if (c.fadLang === 'bn') {
+  const mach = c.kind === 'machine';
     const wb = mach ? 'ফটোকপি মেশিন' : c.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ', line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
     return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
   <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.ref)}</p>
@@ -172,27 +170,17 @@ export function fadHtml(c, st) {
   <p class="ds-en">${line} অনুগ্রহপূর্বক মূসক, আয়কর ও অন্যান্য প্রযোজ্য কর্তন (যদি থাকে) সাপেক্ষে সংশ্লিষ্ট খাত ডেবিট করে M/s. ${V} এর অনুকূলে বিলটি পরিশোধের ব্যবস্থা গ্রহণের জন্য অনুরোধ করা হলো।</p>
   <p class="ds-en">ধন্যবাদান্তে,</p><div style="height:42px"></div>
   <p class="ds-en">${esc(dg.name)}<br>উপ-মহাব্যবস্থাপক<br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</p>`;
-  }
-  const line = k.pre ? 'Enclosed please find herewith the above mentioned bill duly pre-audited and approved by authority for your necessary action.' : 'Enclosed please find herewith the above mentioned bill duly approved by authority for your necessary action.';
-  return `<div class="ds-fh"><b><i>BASIC Bank PLC</i></b><br>Common Services Division<br>Head office, Dhaka</div>
-  <p class="ds-en">Dated: ${enDate(d)}<br>Ref.: ${esc(c.ref)}</p>
-  <p class="ds-en">The Deputy General Manager<br>Finance and Accounts Division<br>BASIC Bank Limited<br>Head Office, Dhaka.</p>
-  <p class="ds-en ds-fs">Subject: Approval No. ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${d.getFullYear()} for Tk. ${enTk(k.amount)} A/C: M/s. ${V} ${mach ? 'for Purchase of Photocopier Machine for ' + where + ' of the Bank.' : 'for Supply ' + what + ' bill of Photocopier machine of ' + where + ' of the Bank.'}</p>
-  <p class="ds-en">Dear Sir,</p>
-  <p class="ds-en">${line} Please arrange to pay the bill in favour of M/s. ${V} by debiting Respective Head after deduction of VAT, Tax and others charges if any.</p>
-  <p class="ds-en">Thanking you<br>Yours faithfully,</p><div style="height:42px"></div>
-  <p class="ds-en">${esc(dg.en || dg.name)}<br>Deputy General Manager<br>Common Services Division<br>Head Office, Dhaka</p>`;
 }
 
 // ---- প্রিভিউ ও ছাপা ----
 const DOCN = {note: 'অফিস নোট (লিগ্যাল)', wo: 'কার্যাদেশ (A4)', fad: 'FAD পত্র (A4)'};
 const SHOWS = {note: ['note'], wo: ['wo'], fad: ['fad'], nw: ['note', 'wo'], all: ['note', 'wo', 'fad']};
 // [আইডি, লেবেল, ধরন, কোন নথিতে লাগে (n=নোট w=কার্যাদেশ f=FAD), অপশন]
-const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], ['letterDate', 'বিভাগের পত্রের তারিখ', 'date', 'n'], ['division', 'বিভাগ (বাংলা)', 'text', 'nwf'], ['divEn', 'Division (English)', 'text', 'f'], ['location', 'স্থান (যেমন: গাউছে পাক বিপণী বিতানে ১২ তলায়)', 'text', 'n'], ['locEn', 'Location (English)', 'text', 'f'],
+const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], ['letterDate', 'বিভাগের পত্রের তারিখ', 'date', 'n'], ['division', 'বিভাগ (বাংলা)', 'text', 'nwf'], ['location', 'স্থান (যেমন: গাউছে পাক বিপণী বিতানে ১২ তলায়)', 'text', 'n'],
   ['model', 'মেশিন মডেল', 'text', 'nw'], ['vendor', 'বিক্রেতা (M/s. ছাড়া)', 'text', 'nwf'], ['vendorAddr', 'বিক্রেতার ঠিকানা', 'text', 'w'], ['amount', 'মোট টাকা, ছাড়ের আগে (ফাঁকা = সারির যোগফল)', 'text', 'nwf'],
   ['discT', 'ছাড়ের ধরন', 'select', 'nwf', [['amt', 'টাকা'], ['pct', 'শতাংশ (%)']]], ['discV', 'ছাড়ের পরিমাণ (থাকলে)', 'text', 'nwf'],
   ['reason', 'ক্রয়ের কারণ (নোটে বসবে; শেষে "বিধায়" দিন)', 'text', 'n'], ['warranty', 'ওয়ারেন্টি (মাস)', 'text', 'w'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text', 'n'], ['spent', 'খরচ (লক্ষ টাকা)', 'text', 'n'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date', 'n'], ['ref', 'FAD পত্রের স্মারক নং', 'text', 'f'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text', 'f'],
-  ['fadLang', 'FAD পত্রের ভাষা', 'select', 'f', [['en', 'English'], ['bn', 'বাংলা']]], ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
+  ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
 let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null, ORIG = null, SAVED = false;
 function loadBudget(c, d) { const kd = c.kind; c.alloc = ST[bk(kd, 'alloc')] || ''; c.spent = ST[bk(kd, 'spent')] || ''; c.asOf = ST[bk(kd, 'asOf')] || isoDate(new Date((d || new Date()).getFullYear(), (d || new Date()).getMonth(), 0)); }
 // খসড়া: ফর্মে যা দেওয়া হয় তা এই কম্পিউটারের ব্রাউজারে ক্রয়/বিল/মেশিন অনুযায়ী নিজে থেকে জমা থাকে; জানালা বন্ধ করে আবার খুললে ফিরে আসে
@@ -233,7 +221,7 @@ function render() {
   if (k.left < 0) warn.push('বাজেটে অবশিষ্ট টাকা নেই');
   $('#ds_warn').innerHTML = warn.length ? `<div class="note">${warn.map(esc).join(' · ')}</div>` : '';
   $('#ds_tpl').innerHTML = `কাজের অনুমোদন: <b>${esc(k.ap.title)}</b> · বিলের অনুমোদন: <b>${esc(billApprover(k.ap, st).title)}</b> · ` + (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
-  const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.style.fontSize = (loadFs()[key] || 10) + 'pt'; e.className = 'ds-body ds-b-' + key + (key === 'fad' && c.fadLang === 'bn' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
+  const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.style.fontSize = (loadFs()[key] || 10) + 'pt'; e.className = 'ds-body ds-b-' + key + (key === 'fad' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
   if (SHOW.indexOf('note') >= 0) mk('note', noteHtml(c, st)); if (SHOW.indexOf('wo') >= 0) mk('wo', woHtml(c, st)); if (SHOW.indexOf('fad') >= 0) mk('fad', fadHtml(c, st));
 }
 // ---- সাজেশন ও শেষ ৫ দর ----
@@ -314,7 +302,7 @@ export function openDocs(ctx, which) {
   // বাজেটের তিন ঘরের উৎস সেটিংস: এখানে বদলালে সেটিংসও নিজে থেকে বদলে যায় (পরের সব নথিতে একই মান আসে)
   loadBudget(CX, d);
   if (CX.kind === 'machine' && !CX.reason) CX.reason = DEFREASON;
-  if (!CX.ref) CX.ref = ST.ref; if (!CX.delivery) CX.delivery = ST.delivery; if (!CX.fadLang) CX.fadLang = jget(LKEY, 'en');
+  if (!CX.ref) CX.ref = ST.ref; if (!CX.delivery) CX.delivery = ST.delivery;
   const L = SHOW.map(k => ({note: 'n', wo: 'w', fad: 'f'})[k]).join(''), m = loadMargins();
   const fld = FIELDS.filter(f => f[3].split('').some(x => L.indexOf(x) >= 0)).map(fieldHtml).join('');
   const items = (CX.items && CX.items.length ? CX.items : [{desc: '', qty: 1, rate: ''}]);
@@ -355,7 +343,7 @@ export function chooser(ctx) {
 }
 function doPrint(keys) {
   if (!keys.length) return toast('কমপক্ষে একটি নথি বাছাই করুন', true);
-  if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); jset(LKEY, CX.fadLang || 'en'); if (CX.vendor) import('./vendors.js').then(m => m.ensureVendors([{name: CX.vendor, addr: CX.vendorAddr}])).then(n => { if (n) toast(`${bnDig(n)}টি নতুন বিক্রেতা তালিকায় যোগ হয়েছে`); }).catch(() => {}); }
+  if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); if (CX.vendor) import('./vendors.js').then(m => m.ensureVendors([{name: CX.vendor, addr: CX.vendorAddr}])).then(n => { if (n) toast(`${bnDig(n)}টি নতুন বিক্রেতা তালিকায় যোগ হয়েছে`); }).catch(() => {}); }
   printDocs(keys.map(k => { const e = $('#dsv_' + k); return {k, cls: e.className, html: e.innerHTML}; }));
 }
 // সাধারণ ছাপা: list = [{k:'note'|'wo'|'fad', cls, html}] — অন্য মডিউলও (আরএফকিউ) এটি ব্যবহার করে

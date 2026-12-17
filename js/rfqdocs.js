@@ -29,11 +29,11 @@ export function calcCase(c, st) {
   return {items, est, bids, low, win, w, woAmt, cap, apQ, apW, bl, bill, pre, d: (k) => toDate(c[k]) || new Date()};
 }
 // রাজস্ব বাজেট শাখাভেদে আলাদা (মনে রাখা হয়); মূলধনী বাজেট গ্লোবাল — শাখাভেদ নেই
-const BRK = 'pt_brbud';
-export const brBudGet = name => { try { const m = JSON.parse(localStorage.getItem(BRK) || '{}'); return m[String(name || '').trim()] || null; } catch (e) { return null; } };
-export const brBudSet = (name, o) => { try { const n = String(name || '').trim(); if (!n) return; const m = JSON.parse(localStorage.getItem(BRK) || '{}'); m[n] = o; localStorage.setItem(BRK, JSON.stringify(m)); } catch (e) { /* স্থানীয় জমা না হলে ছাপা আটকাবে না */ } };
+const BRK = 'pt_brbud', brKey = n => String(n || '').trim().replace(/শাখার$/, 'শাখা');
+export const brBudGet = name => { try { const m = JSON.parse(localStorage.getItem(BRK) || '{}'); return m[brKey(name)] || null; } catch (e) { return null; } };
+export const brBudSet = (name, o) => { try { const n = brKey(name); if (!n) return; const m = JSON.parse(localStorage.getItem(BRK) || '{}'); m[n] = o; localStorage.setItem(BRK, JSON.stringify(m)); } catch (e) { /* স্থানীয় জমা না হলে ছাপা আটকাবে না */ } };
 export const isBrRev = (c, cap) => !cap && c.placeKind === 'branch';
-const scope = (c, k) => (k.cap ? 'প্রধান কার্যালয় ও শাখার' : c.placeKind === 'branch' ? place(c) + ' এর' : 'প্রধান কার্যালয়ের');
+const scope = (c, k) => (k.cap ? 'প্রধান কার্যালয় ও শাখার' : c.placeKind === 'branch' ? (/র$/.test(place(c).trim()) ? place(c).trim() : place(c).trim() + ' এর') : 'প্রধান কার্যালয়ের');
 const budget = (c, st, amount, cap, asOfKey) => {
   const sfx = cap ? 'C' : '', thisH = lakhH(amount);
   let a = st['alloc' + sfx], sp = st['spent' + sfx], asOf = st['asOf' + sfx];
@@ -242,20 +242,20 @@ export function billNoteHtml(c, st) {
 
 // ---- ৬. FAD ফরওয়ার্ডিং পত্র (ইংরেজি, A4) ----
 export function fadRfqHtml(c, st) {
-  const k = calcCase(c, st), w = k.w; if (!w) return '<p>Enter bidder rates first.</p>';
-  const d = k.d('fadDate'), dg = st.dgm, V = esc(w.v), te = esc(c.titleEn || ''), pe = esc(c.placeEn || '');
-  const line = k.pre ? 'Enclosed please find herewith the above mentioned bill duly pre-audited and approved by authority for your necessary action.' : 'Enclosed please find herewith the above mentioned bill duly approved by authority for your necessary action.';
-  return `<div class="ds-fh"><b><i>BASIC Bank PLC</i></b><br>Common Services Division<br>Head office, Dhaka</div>
-  <p class="ds-en">Dated: ${enDate(d)}<br>Ref.: ${esc(c.fadRef || '')}</p>
-  <p class="ds-en">The Deputy General Manager<br>Finance and Accounts Division<br>BASIC Bank Limited<br>Head Office, Dhaka.</p>
-  <p class="ds-en ds-fs">Subject: Approval No. ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${d.getFullYear()} for Tk. ${enTk(k.bill)} A/C: M/s. ${V} for ${te}${pe ? ' at ' + pe : ''} of the Bank.</p>
-  <p class="ds-en">Dear Sir,</p>
-  <p class="ds-en">${line} Please arrange to pay the bill in favour of M/s. ${V} by debiting Respective Head after deduction of ${esc(String(Number(c.secPct) || 10))}% security money, VAT, Tax and others charges if any.</p>
-  <p class="ds-en">Thanking you<br>Yours faithfully,</p><div style="height:42px"></div>
-  <p class="ds-en">${esc(dg.en || dg.name)}<br>Deputy General Manager<br>Common Services Division<br>Head Office, Dhaka</p>`;
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>দরদাতার দর আগে দিন।</p>';
+  const d = k.d('fadDate'), dg = st.dgm, V = esc(w.v), sp = c.secPct === '' || c.secPct == null ? 10 : Number(c.secPct);
+  const line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
+  return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
+  <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.fadRef || '')}</p>
+  <p class="ds-en">উপ-মহাব্যবস্থাপক<br>অর্থ ও হিসাব বিভাগ<br>বেসিক ব্যাংক পিএলসি<br>প্রধান কার্যালয়, ঢাকা।</p>
+  <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী M/s. ${V} এর অনুকূলে ব্যাংকের ${place(c)} ${title(c)} বাবদ মোট ${bnTk(k.bill)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
+  <p class="ds-en">জনাব,</p>
+  <p class="ds-en">${line} অনুগ্রহপূর্বক ${sp > 0 ? bnDig(sp) + '% সিকিউরিটি মানি, ' : ''}মূসক, আয়কর ও অন্যান্য প্রযোজ্য কর্তন (যদি থাকে) সাপেক্ষে সংশ্লিষ্ট খাত ডেবিট করে M/s. ${V} এর অনুকূলে বিলটি পরিশোধের ব্যবস্থা গ্রহণের জন্য অনুরোধ করা হলো।</p>
+  <p class="ds-en">ধন্যবাদান্তে,</p><div style="height:42px"></div>
+  <p class="ds-en">${esc(dg.name)}<br>উপ-মহাব্যবস্থাপক<br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</p>`;
 }
 export const DOCS = {
   est: {n: 'প্রাক্কলন রিপোর্ট', k: 'rq', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'note', f: quoteNoteHtml},
   award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'note', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
-  bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD পত্র', k: 'rq', f: fadRfqHtml},
+  bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD ফরওয়ার্ডিং পত্র (বাংলা)', k: 'rq', f: fadRfqHtml},
 };
