@@ -21,8 +21,9 @@ const CATD = {
   cctv: ['সিসিটিভি (ডিভিআর ভিত্তিক) ক্যামেরা, ডিভিআর, এইচডিডি, ইউপিএস ও আনুষঙ্গিক সরঞ্জাম সরবরাহ ও স্থাপন', 'Supply and Installation of CCTV Camera, DVR, HDD, UPS and other accessories for DVR based CCTV System'],
   copier: ['ফটোকপি মেশিন ক্রয়', 'Purchase of Photocopier Machine'], car: ['গাড়ি সংক্রান্ত ক্রয়/সেবা', 'Procurement for Vehicle'], other: ['', ''],
 };
-const STG = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. কোটেশন নোট'], ['bids', '৩. দরদাতা ও তুলনা'], ['award', '৪. অনুমোদন নোট'], ['wo', '৫. কার্যাদেশ'], ['bill', '৬. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৭. FAD']];
+const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. কোটেশন নোট'], ['bids', '৩. দরদাতা ও তুলনা'], ['award', '৪. অনুমোদন নোট'], ['wo', '৫. কার্যাদেশ'], ['bill', '৬. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৭. FAD']];
 
+const stages = c => STG0.filter(s => !(c.method === 'dc' && s[0] === 'award')).map(s => (c.method === 'dc' && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s));
 // ---- লোড / সেভ ----
 export async function loadCases(force) {
   if (CASES && !force) return CASES;
@@ -129,15 +130,15 @@ function tabHtml(c) {
   }
   if (TAB === 'quote') return `${fld('quoteDate', 'নোটের তারিখ', c.quoteDate, {type: 'date'})}${fld('egpId', 'e-GP টেন্ডার/কোটেশন আইডি (পরে বসবে; অনুমোদন নোটে উল্লেখ যাবে)', c.egpId)}<div class="hint" id="rqHint">${hintEst(c)}<br>স্বাক্ষর: প্রস্তুতকারী → এসপিও → এজিএম → ডিজিএম${k.apQ.lv === 'dgm' ? '' : ' → ' + esc(lvTitle(k.apQ.lv, st)) + ' পর্যন্ত'}।</div>${c.method === 'dc' ? '<div class="note">সরাসরি ক্রয়ের নোটের ভাষা নমুনা পেলে ঠিক করা হবে; আপাতত আরএফকিউ নোটের কাঠামো ব্যবহার হচ্ছে।</div>' : ''}`;
   if (TAB === 'bids') {
-    const its = k.items, bids = c.bids && c.bids.length ? c.bids : [{}, {}, {}];
-    return `<div class="hint">e-GP তে মূল্যায়নের পর প্রতিটি কোম্পানির দর এখানে লিখুন। সর্বনিম্ন নিজে চিহ্নিত হবে।</div><div id="rqBids">${bids.map((b, bi) => `<div class="rq-bid card"><div class="row" style="gap:8px;flex-wrap:wrap"><input class="inp" data-f="v" value="${esc(b.v || '')}" placeholder="কোম্পানির নাম (মেসার্স ছাড়া)" style="flex:1;min-width:180px"><input class="inp" data-f="date" type="date" value="${esc(b.date || '')}" title="কোটেশনের তারিখ" style="width:150px"><button class="btn sm" data-act="rqBidDel" data-i="${bi}" aria-label="মুছুন">×</button></div>
+    const dc = c.method === 'dc', its = k.items, bids = (c.bids && c.bids.length ? c.bids : [{}, {}, {}]).slice(0, dc ? 1 : 99);
+    return `<div class="hint">${dc ? 'সরাসরি ক্রয়: যার কাছ থেকে কিনবেন সেই সরবরাহকারীর নাম ও দর লিখুন।' : 'e-GP তে মূল্যায়নের পর প্রতিটি কোম্পানির দর এখানে লিখুন। সর্বনিম্ন নিজে চিহ্নিত হবে।'}</div><div id="rqBids">${bids.map((b, bi) => `<div class="rq-bid card"><div class="row" style="gap:8px;flex-wrap:wrap"><input class="inp" data-f="v" value="${esc(b.v || '')}" placeholder="কোম্পানির নাম (মেসার্স ছাড়া)" style="flex:1;min-width:180px"><input class="inp" data-f="date" type="date" value="${esc(b.date || '')}" title="কোটেশনের তারিখ" style="width:150px">${dc ? '' : `<button class="btn sm" data-act="rqBidDel" data-i="${bi}" aria-label="মুছুন">×</button>`}</div>
       <input class="inp" data-f="addr" value="${esc(b.addr || '')}" placeholder="ঠিকানা (কার্যাদেশে বসবে)" style="margin-top:6px">
       <table class="tbl sm" style="margin-top:6px"><thead><tr><th>আইটেম</th><th class="num">প্রাক্কলন</th><th>একক দর</th><th>ব্র্যান্ড/মডেল</th></tr></thead><tbody>${its.map((it, i) => `<tr><td>${esc(it.n)} <span class="mut3">× ${esc(String(it.q))}</span></td><td class="num">${esc(money(it.r))}</td><td><input class="inp" data-r="${i}" inputmode="decimal" value="${esc((b.rates || [])[i] == null ? '' : (b.rates || [])[i])}" style="width:100px"></td><td><input class="inp" data-b="${i}" value="${esc((b.brand || [])[i] || '')}" placeholder="ঐচ্ছিক"></td></tr>`).join('')}</tbody></table></div>`).join('')}</div>
-    <button class="btn sm" data-act="rqBidAdd">+ দরদাতা যোগ</button><div id="rqSum" style="margin-top:8px"></div>`;
+    ${dc ? '' : '<button class="btn sm" data-act="rqBidAdd">+ দরদাতা যোগ</button>'}<div id="rqSum" style="margin-top:8px"></div>`;
   }
   if (TAB === 'award') return `${fld('awardDate', 'নোটের তারিখ', c.awardDate, {type: 'date'})}<div id="rqWin"></div>${fld('winWhy', 'সর্বনিম্ন নয় এমন কোম্পানি বাছলে কারণ (নোটে বসবে)', c.winWhy, {ta: 2})}<div class="hint" id="rqHint"></div>`;
   if (TAB === 'wo') return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('woNo', 'স্মারক নং (Ref.)', c.woNo, {w: 260})}${fld('woDate', 'কার্যাদেশের তারিখ', c.woDate, {type: 'date'})}${fld('delivDays', 'সরবরাহের সময় (দিন)', c.delivDays, {w: 120})}${fld('secPct', 'সিকিউরিটি মানি (%)', c.secPct, {w: 120})}${fld('secMonths', 'সিকিউরিটি রাখার মেয়াদ (মাস)', c.secMonths, {w: 140})}</div>
-    <div class="hint">কার্যাদেশ ইংরেজিতে, ব্যাংকের হেডিং/প্যাড ছাড়া (আপনি নিজের প্যাডে ছাপবেন); মূল কপির পর Duplicate Copy নিজে আসবে। ওয়ারেন্টি প্রতিটি আইটেমের ঘর থেকে (ধাপ ১)। বিজয়ী: <b>${k.w ? esc(k.w.v) : '—'}</b> · ${k.w ? bnTk(k.w.tot) : ''}</div>`;
+    <div class="hint">${c.method === 'dc' ? 'সরাসরি ক্রয়ের কার্যাদেশ ডিপিএমের মতো বাংলায়, ব্যাংকের হেডিং সহ; সিকিউরিটি মানি ০ রাখলে শর্তে আসবে না।' : 'কার্যাদেশ ইংরেজিতে, ব্যাংকের হেডিং/প্যাড ছাড়া (আপনি নিজের প্যাডে ছাপবেন); মূল কপির পর Duplicate Copy নিজে আসবে।'} ওয়ারেন্টি প্রতিটি আইটেমের ঘর থেকে (ধাপ ১)। বিজয়ী: <b>${k.w ? esc(k.w.v) : '—'}</b> · ${k.w ? bnTk(k.w.tot) : ''}</div>`;
   if (TAB === 'bill') { const bl = k.bl; return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('billAmt', 'বিলের মোট টাকা (ফাঁকা = কার্যাদেশের সমান: ' + (k.woAmt ? bnTk(k.woAmt) : '—') + ')', c.billAmt, {w: 240})}${fld('billNoteDate', 'নোটের তারিখ', c.billNoteDate, {type: 'date'})}${sel('pre', 'প্রাক-নিরীক্ষা', c.pre, [['auto', 'স্বয়ংক্রিয় (সীমা দেখে)'], ['yes', 'হ্যাঁ'], ['no', 'না']])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('wccNo', 'Work Completion Certificate সূত্র নং', c.wccNo, {w: 260})}${fld('wccDate', 'WCC এর তারিখ', c.wccDate, {type: 'date'})}</div>
     ${k.bill && k.woAmt && k.bill < k.woAmt ? fld('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন (নোটে একটি অনুচ্ছেদ আসবে)', c.billWhy, {ta: 2}) : ''}
@@ -158,10 +159,11 @@ function awardPane(c) {
 }
 function docBtns() {
   const m = {req: ['est'], quote: ['quote'], bids: [], award: ['award'], wo: ['wo'], bill: ['bill'], fad: ['fad']}[TAB] || [];
-  return m.map(k => `<button class="btn pri" data-act="rqDoc" data-d="${k}">${esc(DOCS[k].n)} — প্রিভিউ ও ছাপা</button>`).join(' ');
+  return m.map(k0 => { const k = k0 === 'wo' && ED.method === 'dc' ? 'wodc' : k0; return `<button class="btn pri" data-act="rqDoc" data-d="${k}">${esc(DOCS[k].n)} — প্রিভিউ ও ছাপা</button>`; }).join(' ');
 }
 function drawEditor() {
-  const tabs = STG.map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
+  if (ED.method === 'dc' && TAB === 'award') TAB = 'wo';
+  const tabs = stages(ED).map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span><button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${docBtns()}<span class="sp" style="flex:1"></span>${ED._new ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
@@ -175,7 +177,7 @@ function bind() {
     if (el.id === 'rqCs') { csSearch(el.value); return; }
     sync();
   });
-  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!$('#rq_titleEn').value || Object.keys(CATD).some(k => CATD[k][1] === $('#rq_titleEn').value)) $('#rq_titleEn').value = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
+  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_method') { if (ED.method === 'dc' && String(ED.secPct) === '10') ED.secPct = 0; if (ED.method !== 'dc' && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!$('#rq_titleEn').value || Object.keys(CATD).some(k => CATD[k][1] === $('#rq_titleEn').value)) $('#rq_titleEn').value = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
 }
 function sync() {
   readForm(); if (!ED) return;
@@ -243,8 +245,8 @@ Object.assign(ACT, {
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     printDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));
-    const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' ? 'wo' : ''; if (what) learn(ED, what);
-    if (DOC === 'wo') { ED.woIssued = true; await saveCase(ED); }
+    const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' || DOC === 'wodc' ? 'wo' : ''; if (what) learn(ED, what);
+    if (DOC === 'wo' || DOC === 'wodc') { ED.woIssued = true; await saveCase(ED); }
     if (DOC === 'fad') { ED.fadDone = true; await saveCase(ED); }
   },
 });
