@@ -28,9 +28,18 @@ export function calcCase(c, st) {
   const bill = N(c.billAmt) || woAmt, pre = c.pre === 'yes' ? true : c.pre === 'no' ? false : bill > Number(st.preAudit);
   return {items, est, bids, low, win, w, woAmt, cap, apQ, apW, bl, bill, pre, d: (k) => toDate(c[k]) || new Date()};
 }
+// রাজস্ব বাজেট শাখাভেদে আলাদা (মনে রাখা হয়); মূলধনী বাজেট গ্লোবাল — শাখাভেদ নেই
+const BRK = 'pt_brbud';
+export const brBudGet = name => { try { const m = JSON.parse(localStorage.getItem(BRK) || '{}'); return m[String(name || '').trim()] || null; } catch (e) { return null; } };
+export const brBudSet = (name, o) => { try { const n = String(name || '').trim(); if (!n) return; const m = JSON.parse(localStorage.getItem(BRK) || '{}'); m[n] = o; localStorage.setItem(BRK, JSON.stringify(m)); } catch (e) { /* স্থানীয় জমা না হলে ছাপা আটকাবে না */ } };
+export const isBrRev = (c, cap) => !cap && c.placeKind === 'branch';
+const scope = (c, k) => (k.cap ? 'প্রধান কার্যালয় ও শাখার' : c.placeKind === 'branch' ? place(c) + ' এর' : 'প্রধান কার্যালয়ের');
 const budget = (c, st, amount, cap, asOfKey) => {
-  const sfx = cap ? 'C' : '', alloc = hundredths(st['alloc' + sfx]), spent = hundredths(st['spent' + sfx]), rem = alloc - spent, thisH = lakhH(amount);
-  return {head: cap ? st.headC : st.head, alloc, spent, rem, thisH, left: rem - thisH, asOf: st['asOf' + sfx]};
+  const sfx = cap ? 'C' : '', thisH = lakhH(amount);
+  let a = st['alloc' + sfx], sp = st['spent' + sfx], asOf = st['asOf' + sfx];
+  if (isBrRev(c, cap)) { const sv = brBudGet(c.placeBn) || {}; a = c.bAlloc || sv.alloc || 0; sp = c.bSpent || sv.spent || 0; asOf = c.bAsOf || sv.asOf || asOf; }
+  const alloc = hundredths(a), spent = hundredths(sp), rem = alloc - spent;
+  return {head: cap ? st.headC : st.head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
 };
 const budgetTbl = (b, c) => {
   const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট<br>(লক্ষ টাকায়)', `${bnSlash(b.asOf)} পর্যন্ত খরচের পরিমাণ<br>(লক্ষ টাকায়)`, 'অবশিষ্ট পরিমাণ<br>(লক্ষ টাকায়)', 'নথিতে উল্লেখিত টাকার পরিমাণ<br>(লক্ষ টাকায়)', 'বাকি টাকার পরিমাণ<br>(লক্ষ টাকায়)'];
@@ -115,7 +124,7 @@ export function awardNoteHtml(c, st) {
   <table class="ds-t ds-cmp"><thead>${head}</thead><tbody>${body}${tot}</tbody></table>
   <p>উক্ত কোটেশনসমূহ যাচাই করে দেখা যায় যে, মেসার্স ${V} এর কোটেশনের মোট মূল্য ${bnTk(w.tot)} টাকা, যা ${lowest ? 'সর্বনিম্ন ও সাড়াদানকারী (Responsive)' : rank + ' (সর্বনিম্ন নয়)'} এবং ${cmp}।</p>
   ${c.winWhy && !lowest ? `<p>${esc(c.winWhy)}</p>` : ''}
-  <p>উক্ত ব্যয়টি ${yr} সালের ${esc(b.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(b.head)} খাতে ${k.cap ? 'প্রধান কার্যালয় ও শাখার' : 'প্রধান কার্যালয়ের'} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
+  <p>উক্ত ব্যয়টি ${yr} সালের ${esc(b.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(b.head)} খাতে ${scope(c, k)} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
   ${budgetTbl(b, c)}
   <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
   <p class="ds-atob"><b>অতএব, নিম্নোক্ত বিষয়গুলো ${ap.lv === 'dgm' ? esc(st.incTitle) + ', সাধারণ সেবা বিভাগ' : 'ব্যাংকের ব্যবস্থাপনা কর্তৃপক্ষের'} সদয় অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
@@ -222,7 +231,7 @@ export function billNoteHtml(c, st) {
   <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} বাবদ মোট ${bnTk(bill)} টাকা খরচের বিল প্রদানের অনুমোদন প্রসঙ্গে।</p>
   <p>ব্যাংক ব্যবস্থাপনার অনুমোদনক্রমে বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} করার জন্য মেসার্স ${V} এর অনুকূলে ${bnTk(wo)} টাকার কার্যাদেশ${c.woNo ? ` (কার্যাদেশ সূত্র নং-${bnDig(esc(c.woNo))}${c.woDate ? ', তারিখঃ ' + bnSlash(c.woDate) : ''})` : ''} প্রদান করা হয়। এক্ষেত্রে, পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ এ উল্লেখিত ${methodName(c)} অনুসরণ করা হয়। মেসার্স ${V} আলোচ্য কাজ সম্পন্ন করার পর মোট ${bnTk(bill)} টাকার বিল জমা দেয়। (বিলের কপি সংযুক্ত)।${wcc}</p>
   ${less}
-  <p>উল্লেখ্য যে, ${esc(b.head)} খাতে ${k.cap ? 'প্রধান কার্যালয় ও শাখার' : 'প্রধান কার্যালয়ের'} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
+  <p>উল্লেখ্য যে, ${esc(b.head)} খাতে ${scope(c, k)} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
   ${budgetTbl(b, c)}
   <p>প্রসঙ্গত উল্লেখ্য যে, ${apPara(wb, st, k.cap, 'কাজের').replace(/^প্রসঙ্গত উল্লেখ্য যে, /, '')}${bl.lv !== wb.lv || true ? ` কিন্তু উক্ত কাজের বিলের অনুমোদন “অর্পিত আর্থিক ক্ষমতা-২০২১” এর ${esc(st.billClause)} অনুসারে ${blT} মহোদয়ের ক্ষমতার মধ্যে রয়েছে।` : ''}</p>
   ${sp > 0 ? `<p>এখানে উল্লেখ্য যে, কার্যাদেশ এর শর্তানুযায়ী ${bnDig(sp)}% সিকিউরিটি মানি কাজ শেষ হবার পর ${bnDig(sm)} মাস পর্যন্ত ব্যাংকের নিকট জমা থাকবে।</p>` : ''}

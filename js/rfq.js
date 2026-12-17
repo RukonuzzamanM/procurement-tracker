@@ -6,7 +6,7 @@ import {fold} from './vpick.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
 import {loadSet, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
-import {calcCase, DOCS, lvTitle} from './rfqdocs.js';
+import {calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0} from './catalog2.js';
 
 const LK = 'pt_rfq';
@@ -92,7 +92,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre'];
+const KEYS = ['cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -114,6 +114,8 @@ function hintEst(c) {
   else m = `মোট ${bnTk(e)} — ${bnTk(st.rfqMax)} এর বেশি: আরএফকিউ চলবে না (খোলা দরপত্র/e-GP)।`;
   return `${esc(m)}<br>কাজের অনুমোদন: <b>${esc(k.apQ.title)}</b>${k.apQ.over ? ' <span class="note">এমডির সীমার বেশি!</span>' : ''}`;
 }
+const brFlds = (c, k) => { if (!isBrRev(c, k.cap)) return ''; const sv = brBudGet(c.placeBn) || {}; return `<div class="hint" style="margin-top:8px"><b>${esc(c.placeBn || 'শাখা')}</b>-এর রাজস্ব বাজেট (নোটের বাজেট-ছকে বসবে; শাখার নামে মনে রাখা হয়)</div><div class="row" style="gap:8px;flex-wrap:wrap">${fld('bAlloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', c.bAlloc || sv.alloc || '', {w: 170})}${fld('bSpent', 'খরচ (লক্ষ টাকা)', c.bSpent || sv.spent || '', {w: 150})}${fld('bAsOf', 'খরচ কোন তারিখ পর্যন্ত', c.bAsOf || sv.asOf || '', {type: 'date', w: 170})}</div>`; };
+const rememberBr = c => { if (c && isBrRev(c, c.cap !== false) && (c.bAlloc || c.bSpent)) brBudSet(c.placeBn, {alloc: c.bAlloc || '', spent: c.bSpent || '', asOf: c.bAsOf || ''}); };
 function tabHtml(c) {
   const st = loadSet(), k = calcCase(c, st);
   if (TAB === 'req') {
@@ -136,13 +138,13 @@ function tabHtml(c) {
       <table class="tbl sm" style="margin-top:6px"><thead><tr><th>আইটেম</th><th class="num">প্রাক্কলন</th><th>একক দর</th><th>ব্র্যান্ড/মডেল</th></tr></thead><tbody>${its.map((it, i) => `<tr><td>${esc(it.n)} <span class="mut3">× ${esc(String(it.q))}</span></td><td class="num">${esc(money(it.r))}</td><td><input class="inp" data-r="${i}" inputmode="decimal" value="${esc((b.rates || [])[i] == null ? '' : (b.rates || [])[i])}" style="width:100px"></td><td><input class="inp" data-b="${i}" value="${esc((b.brand || [])[i] || '')}" placeholder="ঐচ্ছিক"></td></tr>`).join('')}</tbody></table></div>`).join('')}</div>
     ${dc ? '' : '<button class="btn sm" data-act="rqBidAdd">+ দরদাতা যোগ</button>'}<div id="rqSum" style="margin-top:8px"></div>`;
   }
-  if (TAB === 'award') return `${fld('awardDate', 'নোটের তারিখ', c.awardDate, {type: 'date'})}<div id="rqWin"></div>${fld('winWhy', 'সর্বনিম্ন নয় এমন কোম্পানি বাছলে কারণ (নোটে বসবে)', c.winWhy, {ta: 2})}<div class="hint" id="rqHint"></div>`;
+  if (TAB === 'award') return `${fld('awardDate', 'নোটের তারিখ', c.awardDate, {type: 'date'})}<div id="rqWin"></div>${fld('winWhy', 'সর্বনিম্ন নয় এমন কোম্পানি বাছলে কারণ (নোটে বসবে)', c.winWhy, {ta: 2})}${brFlds(c, k)}<div class="hint" id="rqHint"></div>`;
   if (TAB === 'wo') return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('woNo', 'স্মারক নং (Ref.)', c.woNo, {w: 260})}${fld('woDate', 'কার্যাদেশের তারিখ', c.woDate, {type: 'date'})}${fld('delivDays', 'সরবরাহের সময় (দিন)', c.delivDays, {w: 120})}${fld('warr', 'ওয়ারেন্টি (মাস; None লেখা যাবে)', c.warr == null ? '12' : c.warr, {w: 170})}${fld('secPct', 'সিকিউরিটি মানি (%)', c.secPct, {w: 120})}${fld('secMonths', 'সিকিউরিটি রাখার মেয়াদ (মাস)', c.secMonths, {w: 140})}</div>
     <div class="hint">${c.method === 'dc' ? 'সরাসরি ক্রয়ের কার্যাদেশ ডিপিএমের মতো বাংলায়, ব্যাংকের হেডিং সহ; সিকিউরিটি মানি ০ রাখলে শর্তে আসবে না।' : 'কার্যাদেশ ইংরেজিতে, ব্যাংকের হেডিং/প্যাড ছাড়া (আপনি নিজের প্যাডে ছাপবেন); মূল কপির পর Duplicate Copy নিজে আসবে।'} ওয়ারেন্টি প্রতিটি আইটেমের ঘর থেকে (ধাপ ১)। বিজয়ী: <b>${k.w ? esc(k.w.v) : '—'}</b> · ${k.w ? bnTk(k.w.tot) : ''}</div>`;
   if (TAB === 'bill') { const bl = k.bl; return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('billAmt', 'বিলের মোট টাকা (ফাঁকা = কার্যাদেশের সমান: ' + (k.woAmt ? bnTk(k.woAmt) : '—') + ')', c.billAmt, {w: 240})}${fld('billNoteDate', 'নোটের তারিখ', c.billNoteDate, {type: 'date'})}${sel('pre', 'প্রাক-নিরীক্ষা', c.pre, [['auto', 'স্বয়ংক্রিয় (সীমা দেখে)'], ['yes', 'হ্যাঁ'], ['no', 'না']])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('wccNo', 'Work Completion Certificate সূত্র নং', c.wccNo, {w: 260})}${fld('wccDate', 'WCC এর তারিখ', c.wccDate, {type: 'date'})}</div>
     ${k.bill && k.woAmt && k.bill < k.woAmt ? fld('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন (নোটে একটি অনুচ্ছেদ আসবে)', c.billWhy, {ta: 2}) : ''}
-    ${k.bill && k.woAmt && k.bill > k.woAmt ? '<div class="note">বিল কার্যাদেশের চেয়ে বেশি — মিলিয়ে দেখুন।</div>' : ''}<div class="hint">কাজের অনুমোদনকারী: <b>${esc(k.apW.title)}</b> · বিলের অনুমোদনকারী: <b>${esc(bl.title)}</b>. নোটে স্বাক্ষর ডিজিএম পর্যন্তই; উপরের অনুমোদনকারীর নাম নোটের ভিতরে লেখা থাকে। ${k.pre ? '<b>প্রাক-নিরীক্ষা সেলে যাবে।</b>' : ''}</div>`; }
+    ${k.bill && k.woAmt && k.bill > k.woAmt ? '<div class="note">বিল কার্যাদেশের চেয়ে বেশি — মিলিয়ে দেখুন।</div>' : ''}${brFlds(c, k)}<div class="hint">কাজের অনুমোদনকারী: <b>${esc(k.apW.title)}</b> · বিলের অনুমোদনকারী: <b>${esc(bl.title)}</b>. নোটে স্বাক্ষর ডিজিএম পর্যন্তই; উপরের অনুমোদনকারীর নাম নোটের ভিতরে লেখা থাকে। ${k.pre ? '<b>প্রাক-নিরীক্ষা সেলে যাবে।</b>' : ''}</div>`; }
   if (TAB === 'fad') return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('fadRef', 'FAD পত্রের স্মারক নং', c.fadRef, {w: 260})}${fld('fadDate', 'তারিখ', c.fadDate, {type: 'date'})}${fld('apprNo', 'অনুমোদন নং (থাকলে)', c.apprNo, {w: 160})}</div>`;
   return '';
 }
@@ -240,9 +242,9 @@ Object.assign(ACT, {
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
-  rqSaveClose: async () => { readForm(); delete ED._new; const ok = await saveCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
+  rqSaveClose: async () => { readForm(); rememberBr(ED); delete ED._new; const ok = await saveCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।', t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); rememberBr(ED); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
