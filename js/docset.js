@@ -6,12 +6,15 @@ import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate
 import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
 const KEY = 'pt_docset', MKEY = 'pt_margins2', FKEY = 'pt_fsize', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
 import {fold, attachVendorPick} from './vpick.js';
+import {CATS0} from './catalog2.js';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
 
 export const DEF = {
   noteOrg: 'বেসিক ব্যাংক পিএলসি', noteDept: 'সাধারণ সেবা বিভাগ, প্রধান কার্যালয়, ঢাকা',
   officer: {name: 'আশিকুর রহমান হিরা', desig: 'অফিসার (সিভিল)', id: '২১৬০'},
+  offSol: {name: 'সোলায়মান', desig: 'অফিসার', id: ''}, offMat: {name: 'মতিন', desig: 'অফিসার', id: ''},
+  catOff: {ac: 'offSol', cctv: 'offSol', pabx: 'offSol', copier: 'officer', works: 'officer', decor: 'officer', car: 'offMat', other: 'officer'},
   spo: {name: 'মোঃ রুকনুজ্জামান', desig: 'সিনিয়র প্রিন্সিপাল অফিসার', id: '১৯৬০'},
   agm: {name: 'মোঃ ইখওয়ানুল ইসলাম', desig: 'সহকারী মহাব্যবস্থাপক', id: '১৪৮৪'},
   dgm: {name: 'মোহাম্মদ দিদারুল আলম', desig: 'উপ-মহাব্যবস্থাপক', id: '১৪০৪', en: 'Mohammad Didarul Alam'},
@@ -24,7 +27,11 @@ export const DEF = {
   head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '', headC: 'উপকরণ ও যন্ত্রপাতি (মূলধনী)', allocC: '', spentC: '', asOfC: '',
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
-export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
+export const loadSet = () => { const x = Object.assign({}, DEF, jget(KEY, {})); x.catOff = Object.assign({}, DEF.catOff, x.catOff || {}); ['offSol', 'offMat'].forEach(k => { x[k] = Object.assign({}, DEF[k], x[k] || {}); }); return x; };
+// ক্যাটাগরি/কেস অনুযায়ী নোট-প্রস্তুতকারী অফিসার (কেসে হাতে বাছা থাকলে সেটাই)
+export const OFF_KEYS = ['officer', 'offSol', 'offMat'];
+export const officerFor = (c, st) => { const k = (c && c.offK && OFF_KEYS.indexOf(c.offK) >= 0) ? c.offK : ((st.catOff || {})[c && c.cat] || 'officer'); return st[k] && st[k].name ? st[k] : st.officer; };
+export const stFor = (c, st) => Object.assign({}, st, {officer: officerFor(c, st)});
 export const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}, rq: {t: 25, r: 25, b: 25, l: 25}};
 const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, rq: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
 export const fsStep = (k, d) => { const f = loadFs(); f[k] = Math.min(16, Math.max(7, Math.round((f[k] + d) * 2) / 2)); jset(FKEY, f); return f[k]; };
@@ -296,7 +303,7 @@ const fieldHtml = f => {
   return `<div class="fld"><label class="lbl" for="ds_${f[0]}">${esc(f[1])}</label>${ctl}</div>`;
 };
 export function openDocs(ctx, which) {
-  ST = loadSet(); ORIG = Object.assign({}, ctx); CX = Object.assign({}, ctx); SHOW = SHOWS[which] || SHOWS.nw; ACTROW = null;
+  ST = stFor({cat: 'copier'}, loadSet()); ORIG = Object.assign({}, ctx); CX = Object.assign({}, ctx); SHOW = SHOWS[which] || SHOWS.nw; ACTROW = null;
   const dr = CX.key ? loadDraft(CX.key) : null; SAVED = !!dr; if (dr) Object.assign(CX, dr);
   const d = toDate(CX.noteDate) || new Date(); CX.noteDate = isoDate(d);
   // বাজেটের তিন ঘরের উৎস সেটিংস: এখানে বদলালে সেটিংসও নিজে থেকে বদলে যায় (পরের সব নথিতে একই মান আসে)
@@ -367,7 +374,7 @@ function saveLearn() {
 }
 
 const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — রাজস্ব ব্যয় (টাকা)'], ['limitC', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — মূলধনী ক্রয়/মেশিন (টাকা)'], ['gmLimit', 'মহাব্যবস্থাপক (জিএম) এর সীমা — পর্যন্ত (টাকা)'], ['mdLimit', 'ব্যবস্থাপনা পরিচালক (এমডি) এর সীমা — পর্যন্ত (টাকা)'], ['rfqMax', 'আরএফকিউ (কোটেশন) পদ্ধতির সীমা — পর্যন্ত (টাকা)'], ['billClause', 'বিলের অনুমোদনের ধারা (প্রাক-নিরীক্ষা নোটে বসে)'], ['dmdLimit', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি) এর সীমা — পর্যন্ত; এর উপরে এমডি (টাকা)'], ['dpmMax', 'মেশিন ক্রয়ে DPM-এর সর্বোচ্চ সীমা; এর উপরে আরএফকিউ (টাকা)'], ['warranty', 'মেশিনের ওয়ারেন্টি (মাস, ডিফল্ট)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত — রাজস্ব (মেরামত)'], ['headC', 'বাজেট খাত — মূলধনী (মেশিন ক্রয়)'], ['allocC', 'মূলধনী: বরাদ্দকৃত বাজেট (লক্ষ টাকা)'], ['spentC', 'মূলধনী: খরচ (লক্ষ টাকা)'], ['asOfC', 'মূলধনী: খরচের তারিখ পর্যন্ত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
-const SIGF = [['gm', 'মহাব্যবস্থাপক (জিএম) — জিএম/ডিএমডি/এমডি-অনুমোদিত নোটে'], ['dmd', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)'], ['md', 'ব্যবস্থাপনা পরিচালক (এমডি)'], ['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
+const SIGF = [['gm', 'মহাব্যবস্থাপক (জিএম) — জিএম/ডিএমডি/এমডি-অনুমোদিত নোটে'], ['dmd', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)'], ['md', 'ব্যবস্থাপনা পরিচালক (এমডি)'], ['officer', 'নোট প্রস্তুতকারী — ডিফল্ট (ফটোকপি/Works/Decoration)'], ['offSol', 'নোট প্রস্তুতকারী — CCTV/AC/PABX'], ['offMat', 'নোট প্রস্তুতকারী — গাড়ি'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
 const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
   dsChoose: el => { const c = PEND; closeModal(); if (c) openDocs(c, el.dataset.w); },
@@ -393,8 +400,10 @@ Object.assign(ACT, {
   dsSet: () => {
     const st = loadSet();
     const sig = SIGF.map(([k, l]) => `<div class="ds-srow"><b>${esc(l)}</b><div class="row"><input class="inp" data-s="${k}.name" value="${esc(st[k].name)}" placeholder="নাম"><input class="inp" data-s="${k}.desig" value="${esc(st[k].desig)}" placeholder="পদবি"><input class="inp" data-s="${k}.id" value="${esc(st[k].id)}" placeholder="আইডি" style="max-width:90px">${k === 'dgm' ? `<input class="inp" data-s="dgm.en" value="${esc(st.dgm.en || '')}" placeholder="English name (FAD পত্র)">` : ''}</div></div>`).join('');
+    const OP = [['officer', st.officer.name], ['offSol', st.offSol.name], ['offMat', st.offMat.name]];
+    const cmap = `<div class="ds-srow"><b>ক্যাটাগরি → নোট প্রস্তুতকারী (নতুন নোটে নিজে থেকে বসে; কেসে হাতে বদলানো যায়)</b><div class="row" style="flex-wrap:wrap;gap:6px">${CATS0.map(([ck, cl]) => `<label class="sm" style="min-width:190px">${esc(cl)} <select class="inp" data-s="catOff.${ck}">${OP.map(([ok, on]) => `<option value="${ok}"${st.catOff[ck] === ok ? ' selected' : ''}>${esc(on)}</option>`).join('')}</select></label>`).join('')}</div></div>`;
     const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" ${k === 'asOf' || k === 'asOfC' ? 'type="date"' : ''} value="${esc(st[k])}"></div>`).join('');
-    openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে। বাজেটের তিনটি ঘর নথির ফর্মে বদলালেও এখানে নিজে থেকে বদলে যায়।</div><div class="ds-lad"><b>অনুমোদনের ক্ষমতা (বর্তমান সীমা অনুযায়ী)</b><table><tr><th>নিট টাকা (মূলধনী)</th><th>কাজের অনুমোদন</th><th>বিলের অনুমোদন</th></tr>${ladderRows(st, true).map(r => `<tr><td>${esc(r.range)}</td><td>${esc(r.work)}</td><td>${esc(r.bill)}</td></tr>`).join('')}</table><div class="mut3 sm">বিলের অনুমোদনকারী কাজের অনুমোদনকারীর এক ধাপ নিচে। সীমা বদলাতে নিচের টাকার ঘরগুলো বদলান। নোটে স্বাক্ষর কাজের অনুমোদনকারী পর্যন্ত যায় (আরএফকিউ নোটে); ডিপিএম ও প্রাক-নিরীক্ষা নোটে বিভাগীয় প্রধান পর্যন্ত।</div></div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
+    openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে। বাজেটের তিনটি ঘর নথির ফর্মে বদলালেও এখানে নিজে থেকে বদলে যায়।</div><div class="ds-lad"><b>অনুমোদনের ক্ষমতা (বর্তমান সীমা অনুযায়ী)</b><table><tr><th>নিট টাকা (মূলধনী)</th><th>কাজের অনুমোদন</th><th>বিলের অনুমোদন</th></tr>${ladderRows(st, true).map(r => `<tr><td>${esc(r.range)}</td><td>${esc(r.work)}</td><td>${esc(r.bill)}</td></tr>`).join('')}</table><div class="mut3 sm">বিলের অনুমোদনকারী কাজের অনুমোদনকারীর এক ধাপ নিচে। সীমা বদলাতে নিচের টাকার ঘরগুলো বদলান। নোটে স্বাক্ষর কাজের অনুমোদনকারী পর্যন্ত যায় (আরএফকিউ নোটে); ডিপিএম ও প্রাক-নিরীক্ষা নোটে বিভাগীয় প্রধান পর্যন্ত।</div></div>${sig}${cmap}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
   },
   dsSetBack: () => { const c = CX, w = LAST_SHOW(); closeModal(); if (c) openDocs(c, w); },
   dsSetSave: () => {

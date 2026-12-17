@@ -6,7 +6,7 @@ import {fold, attachVendorPick} from './vpick.js';
 import {loadVendors} from './data.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
-import {loadSet, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
+import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0} from './catalog2.js';
 
@@ -20,7 +20,7 @@ const today = () => isoDate(new Date());
 const CATD = {
   ac: ['এসি সরবরাহ ও স্থাপন', 'Supply and Installation of Air-Conditioner'],
   cctv: ['সিসিটিভি (ডিভিআর ভিত্তিক) ক্যামেরা, ডিভিআর, এইচডিডি, ইউপিএস ও আনুষঙ্গিক সরঞ্জাম সরবরাহ ও স্থাপন', 'Supply and Installation of CCTV Camera, DVR, HDD, UPS and other accessories for DVR based CCTV System'],
-  copier: ['ফটোকপি মেশিন ক্রয়', 'Purchase of Photocopier Machine'], car: ['গাড়ি সংক্রান্ত ক্রয়/সেবা', 'Procurement for Vehicle'], other: ['', ''],
+  copier: ['ফটোকপি মেশিন ক্রয়', 'Purchase of Photocopier Machine'], pabx: ['পিএবিএক্স / টেলিফোন সরঞ্জাম সরবরাহ ও স্থাপন', 'Supply and Installation of PABX'], works: ['মেরামত ও সংরক্ষণ কাজ', 'Repair and Maintenance Works'], decor: ['ডেকোরেশন / অভ্যন্তরীণ সজ্জা কাজ', 'Interior Decoration Works'], car: ['গাড়ি সংক্রান্ত ক্রয়/সেবা', 'Procurement for Vehicle'], other: ['', ''],
 };
 const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. কোটেশন নোট'], ['bids', '৩. দরদাতা ও তুলনা'], ['award', '৪. অনুমোদন নোট'], ['wo', '৫. কার্যাদেশ'], ['bill', '৬. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৭. FAD']];
 
@@ -58,7 +58,7 @@ const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).s
 function blank(cat) {
   const st = loadSet(), d = CATD[cat] || ['', ''];
   return {id: newId(), cat: cat || 'ac', method: 'rfq', cap: true, placeKind: 'branch', placeBn: '', placeEn: '', titleBn: d[0], titleEn: d[1], reqRef: '', reqDate: '', reason: '',
-    items: [], comm: [st.agm.name, st.spo.name, st.officer.name], estDate: today(), quoteDate: today(), egpId: '', bids: [{v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}],
+    items: [], comm: [st.agm.name, st.spo.name, ''], offK: '', estDate: today(), quoteDate: today(), egpId: '', bids: [{v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}],
     win: '', winWhy: '', awardDate: today(), woNo: st.ref || '', woDate: today(), delivDays: 7, warr: '12', secPct: 10, secMonths: 12, billAmt: '', billNoteDate: today(), wccNo: '', wccDate: '', billWhy: '', fadRef: st.ref || '', fadDate: today(), apprNo: '', pre: 'auto', t: 0};
 }
 const unitOf = it => it.u || 'unit';
@@ -93,7 +93,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -126,7 +126,8 @@ function tabHtml(c) {
     ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
     ${fld('reason', 'প্রেক্ষাপট — "… এর মাধ্যমে" এর পর থেকে লিখুন। যেমন: জানান যে, ২টি এসির কমপ্রেসর নষ্ট এবং মেরামতযোগ্য নয়। …', c.reason, {ta: 4})}
-    <div class="row" style="gap:8px;flex-wrap:wrap">${[0, 1, 2].map(i => fld('cm' + i, ['কমিটি — আহবায়ক', 'কমিটি — সদস্য', 'কমিটি — সদস্য সচিব'][i], (c.comm || [])[i], {w: 190})).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${sel('offK', 'নোট প্রস্তুতকারী অফিসার', c.offK || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী): ' + officerFor({cat: c.cat}, st).name], ['officer', st.officer.name], ['offSol', st.offSol.name], ['offMat', st.offMat.name]])}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${[0, 1, 2].map(i => fld('cm' + i, ['কমিটি — আহবায়ক', 'কমিটি — সদস্য', 'কমিটি — সদস্য সচিব (ফাঁকা = নোট প্রস্তুতকারী)'][i], (c.comm || [])[i], {w: 190})).join('')}</div>
     <div class="fld"><label class="lbl">ক্যাটালগ থেকে আইটেম যোগ (নাম লিখে খুঁজুন)</label><input class="inp" id="rqCs" placeholder="যেমন: 5 ton, DVR, camera" autocomplete="off"><div id="rqCsr"></div></div>
     <div class="fld"><label class="lbl">আইটেম ও প্রাক্কলিত দর</label><div id="rqItems">${its.map(itemRow).join('')}</div><div style="margin-top:6px"><button class="btn sm" data-act="rqItAdd">+ নতুন আইটেম (হাতে)</button></div></div>
     <div class="hint" id="rqHint">${hintEst(c)}</div>`;
@@ -240,7 +241,7 @@ const mgHtml = (m, k) => { const x = m[k], inp = (f, l) => `<label class="ds-mi"
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
   const en = key === 'wo', m = loadMargins(), pk = d.k;
-  const html = d.f(ED, st);
+  const html = d.f(ED, stFor(ED, st));
   openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
     ${mgHtml(m, pk)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
     <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);

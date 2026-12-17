@@ -71,7 +71,7 @@ const specLines = it => it.sp.concat(it.w && !it.sp.some(l => /warrant/i.test(l)
 
 // ---- ১. বিনির্দেশ ও প্রাক্কলন কমিটি রিপোর্ট (A4) ----
 export function estHtml(c, st) {
-  const k = calcCase(c, st), d = k.d('estDate'), cm = (c.comm && c.comm.length === 3 ? c.comm : [st.agm.name, st.spo.name, st.officer.name]);
+  const k = calcCase(c, st), d = k.d('estDate'), cm = [(c.comm && c.comm[0]) || st.agm.name, (c.comm && c.comm[1]) || st.spo.name, (c.comm && c.comm[2]) || st.officer.name];
   const rows = k.items.map(it => ({n: it.n, u: it.u, q: it.q, r: it.r, lines: specLines(it)}));
   const mt = methodName(c);
   const tr = [['অপারেশন ম্যানেজার/২য় জ্যেষ্ঠ কর্মকর্তা, সাধারণ সেবা বিভাগ', cm[0], 'আহবায়ক'], ['সংশ্লিষ্ট পণ্য, কার্য, ভৌত সেবা ও সেবা ক্রয়, বিক্রয় কার্য তত্ত্বাবধানে (সিভিল/অটোমোবাইল ইঞ্জিনিয়ার) দায়িত্বপ্রাপ্ত কর্মকর্তা।', cm[1], 'সদস্য'], ['সংশ্লিষ্ট পণ্য, কার্য, ভৌত সেবা ও সেবা ক্রয়, বিক্রয়ে দায়িত্বপ্রাপ্ত কর্মকর্তা, সাধারণ সেবা বিভাগ', cm[2], 'সদস্য সচিব']];

@@ -9,7 +9,7 @@ import {num} from './bn.js';
 import {refresh} from './nav.js';
 
 const LK = 'pt_cat2', MAXH = 14;
-export const CATS0 = [['ac', 'এসি'], ['cctv', 'সিসিটিভি / DVR'], ['copier', 'ফটোকপিয়ার'], ['car', 'গাড়ি'], ['other', 'অন্যান্য']];
+export const CATS0 = [['ac', 'এসি'], ['cctv', 'সিসিটিভি / DVR'], ['copier', 'ফটোকপিয়ার'], ['pabx', 'PABX / টেলিফোন'], ['works', 'ওয়ার্কস (পূর্ত/মেরামত)'], ['decor', 'ডেকোরেশন / সজ্জা'], ['car', 'গাড়ি'], ['other', 'অন্যান্য']];
 export const SRC = {est: 'প্রাক্কলন', quote: 'কোটেশন', wo: 'কার্যাদেশ', bill: 'বিল'};
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -23,7 +23,7 @@ let EDIT = null;
 const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
 export const itemId = (cat, name) => 'i' + hash(cat + '|' + fold(name)) + hash(fold(name) + cat).slice(0, 4);
 const pendGet = () => jget(LK, {items: {}, cats: null});
-const catsOf = () => (DB && DB.cats && DB.cats.length ? DB.cats : CATS0);
+const catsOf = () => { const b = DB && DB.cats && DB.cats.length ? DB.cats.slice() : []; CATS0.forEach(c => { if (!b.some(x => x[0] === c[0])) b.push(c); }); return b; };
 export const catName = k => { const c = catsOf().filter(x => x[0] === k)[0]; return c ? c[1] : k; };
 
 // ---- লোড / সেভ ----
