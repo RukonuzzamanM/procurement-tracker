@@ -6,6 +6,7 @@ import {fold, attachVendorPick} from './vpick.js';
 import {loadVendors} from './data.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
+import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0} from './catalog2.js';
@@ -189,9 +190,18 @@ async function autoVendors(c) {
   const n = await (await import('./vendors.js')).ensureVendors(list);
   if (n) toast(`${bnDig(n)}টি নতুন বিক্রেতা তালিকায় যোগ হয়েছে`);
 }
+function attachComm() {
+  loadOfficers().then(() => {
+    [0, 1, 2].forEach(i => {
+      const inp = $('#rq_cm' + i); if (!inp || inp.dataset.vp) return; inp.dataset.vp = '1';
+      attachVendorPick(inp, null, pickList, () => { inp.dispatchEvent(new Event('change', {bubbles: true})); });
+      inp.addEventListener('change', () => { const o = findOff(inp.value); if (o && o.name && inp.value !== o.name) { inp.value = o.name; readForm(); sync(); } });
+    });
+  });
+}
 function bind() {
   const b = $('#rqBody'); if (!b) return;
-  attachBids();
+  attachBids(); attachComm();
   b.addEventListener('input', ev => {
     const el = ev.target;
     if (el.id === 'rqCs') { csSearch(el.value); return; }

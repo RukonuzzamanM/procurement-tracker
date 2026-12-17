@@ -3,6 +3,7 @@
 import {esc} from './state.js';
 import {bnDig, num, grp, bnTk, enTk, bnTkWords, bnDate, bnSlash, enDate, toDate, hundredths, lakhH, bnFix, bnWords} from './bn.js';
 import {approver, billApprover} from './docset.js';
+import {findOff} from './officers.js';
 
 export const TL = {dgm: null, gm: 'মহাব্যবস্থাপক', dmd: 'উপ-ব্যবস্থাপনা পরিচালক', md: 'ব্যবস্থাপনা পরিচালক ও সিইও'};
 export const lvTitle = (lv, st) => (lv === 'dgm' ? st.incTitle : TL[lv]);
@@ -71,7 +72,9 @@ const specLines = it => it.sp.concat(it.w && !it.sp.some(l => /warrant/i.test(l)
 
 // ---- ১. বিনির্দেশ ও প্রাক্কলন কমিটি রিপোর্ট (A4) ----
 export function estHtml(c, st) {
-  const k = calcCase(c, st), d = k.d('estDate'), cm = [(c.comm && c.comm[0]) || st.agm.name, (c.comm && c.comm[1]) || st.spo.name, (c.comm && c.comm[2]) || st.officer.name];
+  const k = calcCase(c, st), d = k.d('estDate'), cm0 = [(c.comm && c.comm[0]) || st.agm.name, (c.comm && c.comm[1]) || st.spo.name, (c.comm && c.comm[2]) || st.officer.name];
+  const R = (txt, def) => { const o = findOff(txt); return o ? {n: o.name || o.nameEn, desig: o.desig || def.desig, id: o.sid || ''} : {n: txt, desig: def.desig, id: txt === def.name ? def.id : ''}; };
+  const MM = [R(cm0[0], st.agm), R(cm0[1], st.spo), R(cm0[2], st.officer)], cm = MM.map(x => x.n);
   const rows = k.items.map(it => ({n: it.n, u: it.u, q: it.q, r: it.r, lines: specLines(it)}));
   const mt = methodName(c);
   const tr = [['অপারেশন ম্যানেজার/২য় জ্যেষ্ঠ কর্মকর্তা, সাধারণ সেবা বিভাগ', cm[0], 'আহবায়ক'], ['সংশ্লিষ্ট পণ্য, কার্য, ভৌত সেবা ও সেবা ক্রয়, বিক্রয় কার্য তত্ত্বাবধানে (সিভিল/অটোমোবাইল ইঞ্জিনিয়ার) দায়িত্বপ্রাপ্ত কর্মকর্তা।', cm[1], 'সদস্য'], ['সংশ্লিষ্ট পণ্য, কার্য, ভৌত সেবা ও সেবা ক্রয়, বিক্রয়ে দায়িত্বপ্রাপ্ত কর্মকর্তা, সাধারণ সেবা বিভাগ', cm[2], 'সদস্য সচিব']];
@@ -83,7 +86,7 @@ export function estHtml(c, st) {
   <p>উপরোক্ত কমিটি ${bnSlash(d)} ইং তারিখে ${place(c)} ${title(c)} ক্রয়ের বিষয়ে একটি সভায় মিলিত হয়। উক্ত সভায় বিনির্দেশ ও প্রাক্কলন কমিটি বাজার মূল্য যাচাই করে নিম্নলিখিত ছকে প্রাক্কলিত ব্যয় নির্ধারণ করে, যা সর্ব সাকুল্যে ${bnTk(k.est)} টাকা। বিস্তারিত প্রাক্কলিত ব্যয় নিম্নে দেয়া হলঃ</p>
   <p><b>সারণি-২: বিনির্দেশ ও প্রাক্কলন ব্যয়</b></p>${enTbl(rows, k.est)}
   <p>অতএব ${place(c)} ${title(c)} ক্রয়ের জন্য প্রাক্কলিত ব্যয় হিসাবে সর্ব সাকুল্যে ${bnTk(k.est)} টাকা প্রাক্কলন মূল্য হিসাবে সুপারিশ পূর্বক অত্র প্রতিবেদনটি ব্যবস্থাপনার সদয় অবগতি ও প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য পেশ করা হল।</p>
-  <div class="ds-sgs" style="grid-template-columns:1fr 1fr 1fr">${[[cm[2], 'সদস্য সচিব', st.officer], [cm[1], 'সদস্য', st.spo], [cm[0], 'আহবায়ক', st.agm]].map(r => `<div class="ds-sg"><div class="ds-sn">${esc(r[0])}</div><div>${esc(r[2].desig)}, ${r[1]}</div>${r[2].id ? '<div>আইডি-' + esc(r[2].id) + '</div>' : ''}</div>`).join('')}</div>`;
+  <div class="ds-sgs" style="grid-template-columns:1fr 1fr 1fr">${[[cm[2], 'সদস্য সচিব', MM[2]], [cm[1], 'সদস্য', MM[1]], [cm[0], 'আহবায়ক', MM[0]]].map(r => `<div class="ds-sg"><div class="ds-sn">${esc(r[0])}</div><div>${esc(r[2].desig)}, ${r[1]}</div>${r[2].id ? '<div>আইডি-' + esc(r[2].id) + '</div>' : ''}</div>`).join('')}</div>`;
 }
 
 // ---- ২. কোটেশন আহ্বানের অনুমোদন নোট (লিগ্যাল) ----

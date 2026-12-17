@@ -2,6 +2,7 @@
 import {S, ACT, $, esc, t, dig, pick, money, isAdmin, openModal, closeModal, stChip, methodChip} from './state.js';
 import {loadPurchases, loadVendors, loadUsers} from './data.js';
 import {purData, showDD} from './dash.js';
+import {loadOfficers, offList} from './officers.js';
 
 const bn = v => String(v == null ? '' : v).replace(/[০-৯]/g, c => c.charCodeAt(0) - 0x09E6);
 const norm = v => bn(v).toLowerCase().replace(/,/g, '');
@@ -9,16 +10,17 @@ let IDX = null, SEL = 0, FLAT = [];
 
 async function build() {
   const adm = isAdmin();
-  const [ps, vs, us] = await Promise.all([loadPurchases(), loadVendors(), adm ? loadUsers() : []]);
+  const [ps, vs, us] = await Promise.all([loadPurchases(), loadVendors(), adm ? loadUsers() : []]); await loadOfficers();
   const uname = uid => { const u = (S.users || []).find(x => x.uid === uid); return u ? (u.name || u.email) : ''; };
   const itemName = c => { const x = (S.settings.itemCodes || []).find(i => i.c === c); return x ? `${x.bn} ${x.en}` : ''; };
   IDX = {
     purchases: (ps || []).map(p => ({p, h: norm([p.code, p.title, p.dept, p.notes, p.item, itemName(p.item), p.itemName, p.vendorName, adm ? uname(p.ownerUid) : '', t('st.' + p.status), t('type.' + p.type), p.method, p.estimate, p.awardAmount,
       ...(p.bills || []).flatMap(b => [b.no, b.ref, b.a]), ...(p.quotes || []).map(q => `${q.n} ${q.c || ''}`)].join(' '))})),
     vendors: (vs || []).filter(v => adm || v.status === 'approved').map(v => ({v, h: norm([v.code, v.name, v.nameBn, v.area, v.address, v.contact, adm ? v.phone : '', adm ? v.email : ''].join(' '))})),
+    officers: offList().map(o => ({o, h: norm([o.sid, o.name, o.nameEn, o.desig, o.mobile].join(' '))})),
     items: (S.settings.itemCodes || []).map(i => ({i, h: norm([i.c, i.bn, i.en].join(' '))})),
     users: (us || []).map(u => ({u, h: norm([u.name, u.email, u.role].join(' '))})),
-    pages: [['dash', 'nav.dash'], ['purchases', 'nav.purchases'], ['reports', 'nav.reports'], ['vendors', 'nav.vendors'], ...(adm ? [['audit', 'nav.audit'], ['users', 'nav.users'], ['settings', 'nav.settings']] : []), ['about', 'nav.about']]
+    pages: [['dash', 'nav.dash'], ['purchases', 'nav.purchases'], ['reports', 'nav.reports'], ['vendors', 'nav.vendors'], ['officers', 'nav.off'], ...(adm ? [['audit', 'nav.audit'], ['users', 'nav.users'], ['settings', 'nav.settings']] : []), ['about', 'nav.about']]
       .map(([id, k]) => ({id, k, h: norm(t(k) + ' ' + id)})),
   };
 }
@@ -36,6 +38,7 @@ function run(q) {
     ['srch.pages', hit(IDX.pages).slice(0, 4).map(x => ({a: 'srchPage', id: x.id, html: `<span class="tt">${esc(t(x.k))}</span>`}))],
     ['srch.purchases', hit(IDX.purchases), x => ({a: 'pOpen', id: x.p.id, html: `<b class="mono">${hi(x.p.code, toks)}</b> ${methodChip(x.p.method)}<span class="tt">${hi(x.p.title, toks)}${x.p.vendorName ? ` <span class="sub">· ${hi(x.p.vendorName, toks)}</span>` : ''}</span><span class="sub mono">${esc(money(x.p.estimate))}</span>${stChip(x.p.status)}`})],
     ['srch.vendors', hit(IDX.vendors), x => ({a: 'vOpen', id: x.v.id, html: `<b class="mono">${hi(x.v.code || '', toks)}</b><span class="tt">${hi(pick(x.v.nameBn, x.v.name), toks)} <span class="sub">${hi(x.v.area || '', toks)}</span></span>${x.v.status === 'pending' ? stChip('pending') : ''}`})],
+    ['srch.officers', hit(IDX.officers), x => ({a: 'offOpen', id: x.o.id, html: `<b class="mono">${hi(x.o.sid || '', toks)}</b><span class="tt">${hi(x.o.name || x.o.nameEn, toks)} <span class="sub">${hi(x.o.desig || '', toks)}</span></span>${x.o.active === false ? '<span class="chip">অন্যত্র</span>' : ''}`})],
     ['srch.items', hit(IDX.items), x => ({a: 'srchItem', id: x.i.c, html: `<b class="mono">${hi(x.i.c, toks)}</b><span class="tt">${hi(pick(x.i.bn, x.i.en), toks)}</span>`})],
     ['srch.users', hit(IDX.users), x => ({a: 'srchUser', id: x.u.uid, html: `<span class="tt">${hi(x.u.name || '', toks)} <span class="sub">${hi(x.u.email || '', toks)}</span></span>${stChip(x.u.active ? 'active' : 'inactive')}`})],
   ];
