@@ -25,7 +25,7 @@ export const DEF = {
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
 export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
-const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}, rq: {t: 25, r: 25, b: 25, l: 25}};
+export const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}, rq: {t: 25, r: 25, b: 25, l: 25}};
 const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, rq: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
 export const fsStep = (k, d) => { const f = loadFs(); f[k] = Math.min(16, Math.max(7, Math.round((f[k] + d) * 2) / 2)); jset(FKEY, f); return f[k]; };
 export const loadFs = () => Object.assign({note: 10, wo: 10, fad: 10, rq: 11}, jget(FKEY, {}));

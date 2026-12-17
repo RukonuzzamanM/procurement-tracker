@@ -5,7 +5,7 @@ import {F, dref, stamp} from './fb.js';
 import {fold} from './vpick.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
-import {loadSet, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, approver, billApprover} from './docset.js';
+import {loadSet, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {calcCase, DOCS, lvTitle} from './rfqdocs.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0} from './catalog2.js';
 
@@ -218,16 +218,16 @@ async function learn(c, what) {
 }
 
 // ---- প্রিভিউ ও ছাপা ----
-const mgHtml = m => { const x = m.rq, inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>A4 পাতার মার্জিন (মিমি)</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">স্ট্যান্ডার্ড ২৫</button></div>`; };
+const mgHtml = (m, k) => { const x = m[k], inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>${k === 'note' ? 'লিগ্যাল পাতার মার্জিন (মিমি)' : 'A4 পাতার মার্জিন (মিমি)'}</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">${k === 'note' ? 'স্ট্যান্ডার্ড' : 'স্ট্যান্ডার্ড ২৫'}</button></div>`; };
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
-  const en = key === 'wo' || key === 'fad', m = loadMargins();
+  const en = key === 'wo' || key === 'fad', m = loadMargins(), pk = d.k;
   const html = d.f(ED, st);
-  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">A4</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs().rq}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
-    ${mgHtml(m)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
-    <div class="ds-scale"><div class="ds-sheet ds-s-rq" id="rqSheet" style="${pageStyle(m, 'rq')}"><div class="ds-body ${en ? 'ds-b-wo enw' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs().rq}pt">${html}</div></div></div>`, true);
+  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
+    ${mgHtml(m, pk)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
+    <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
-  $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin('rq', i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, 'rq'); }));
+  $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin(pk, i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, pk); }));
 }
 Object.assign(ACT, {
   rqFilter: el => { FL.cat = el.dataset.c; refresh(); },
@@ -244,7 +244,7 @@ Object.assign(ACT, {
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।', t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
   rqDoc: async el => { readForm(); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
-  rqMgReset: () => { ['t', 'b', 'l', 'r'].forEach(f => saveMargin('rq', f, 25)); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m.rq[i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, 'rq'); },
+  rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;

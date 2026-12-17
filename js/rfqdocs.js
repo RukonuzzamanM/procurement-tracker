@@ -246,7 +246,7 @@ export function fadRfqHtml(c, st) {
   <p class="ds-en">${esc(dg.en || dg.name)}<br>Deputy General Manager<br>Common Services Division<br>Head Office, Dhaka</p>`;
 }
 export const DOCS = {
-  est: {n: 'প্রাক্কলন রিপোর্ট', k: 'rq', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'rq', f: quoteNoteHtml},
-  award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'rq', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
-  bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'rq', f: billNoteHtml}, fad: {n: 'FAD পত্র', k: 'rq', f: fadRfqHtml},
+  est: {n: 'প্রাক্কলন রিপোর্ট', k: 'rq', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'note', f: quoteNoteHtml},
+  award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'note', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
+  bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD পত্র', k: 'rq', f: fadRfqHtml},
 };
