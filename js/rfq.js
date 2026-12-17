@@ -2,7 +2,8 @@
 // → কার্যাদেশ → বিল/প্রাক-নিরীক্ষা নোট → FAD। ডেটা Firestore settings/rfq ডকুমেন্টে; লেখা না গেলে এই ব্রাউজারে জমা থাকে।
 import {S, ACT, $, $$, esc, t, toast, dig, money, openModal, closeModal, ask} from './state.js';
 import {F, dref, stamp} from './fb.js';
-import {fold} from './vpick.js';
+import {fold, attachVendorPick} from './vpick.js';
+import {loadVendors} from './data.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
 import {loadSet, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
@@ -173,8 +174,23 @@ function drawEditor() {
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
   bind(); sync();
 }
+// দরদাতার নামে বিক্রেতা তালিকার সাজেশন; নতুন নাম সেভের সময় তালিকায় নিজে যোগ হয়
+function attachBids() {
+  $$('#rqBids .rq-bid').forEach(card => {
+    const inp = card.querySelector('[data-f=v]'); if (!inp || inp.dataset.vp) return; inp.dataset.vp = '1';
+    const hint = document.createElement('div'); hint.className = 'hint rq-vh'; inp.parentNode.insertAdjacentElement('afterend', hint);
+    attachVendorPick(inp, hint, () => S.vendors || [], v => { const a = card.querySelector('[data-f=addr]'); if (a && !a.value.trim() && v.address) a.value = v.address; inp.dispatchEvent(new Event('change', {bubbles: true})); });
+  });
+}
+async function autoVendors(c) {
+  const list = (c.bids || []).filter(b => b.v).map(b => ({name: b.v, addr: b.addr}));
+  if (!list.length) return;
+  const n = await (await import('./vendors.js')).ensureVendors(list);
+  if (n) toast(`${bnDig(n)}টি নতুন বিক্রেতা তালিকায় যোগ হয়েছে`);
+}
 function bind() {
   const b = $('#rqBody'); if (!b) return;
+  attachBids();
   b.addEventListener('input', ev => {
     const el = ev.target;
     if (el.id === 'rqCs') { csSearch(el.value); return; }
@@ -234,17 +250,17 @@ function openDoc(key) {
 Object.assign(ACT, {
   rqFilter: el => { FL.cat = el.dataset.c; refresh(); },
   rqRetry: async () => { await loadCases(true); await flush(); refresh(); },
-  rqNew: async () => { await loadCat(); ED = blank(FL.cat || 'ac'); ED._new = true; TAB = 'req'; drawEditor(); },
-  rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); ED = JSON.parse(JSON.stringify(c)); TAB = 'req'; drawEditor(); },
+  rqNew: async () => { await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = blank(FL.cat || 'ac'); ED._new = true; TAB = 'req'; drawEditor(); },
+  rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },
   rqItAdd: () => { readForm(); ED.items.push({n: '', q: 1, u: 'unit', r: '', w: '', sp: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
-  rqSaveClose: async () => { readForm(); rememberBr(ED); delete ED._new; const ok = await saveCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
+  rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।', t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); rememberBr(ED); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },

@@ -28,13 +28,13 @@ export function vSearch(list, q, max) {
 const label = v => String(pick(v.nameBn, v.name));
 
 // input-এ সংযুক্ত করা। onPick(v) বা onType(text) পায়। প্রদত্ত পাত্রে (wrap) তালিকা বসে।
-export function attachVendorPick(input, hint, getList) {
+export function attachVendorPick(input, hint, getList, onPick) {
   const wrap = input.parentNode; wrap.style.position = 'relative';
   const box = document.createElement('div'); box.className = 'vpl'; box.hidden = true; box.setAttribute('role', 'listbox'); wrap.appendChild(box);
   let items = [], hi = -1;
   input.setAttribute('autocomplete', 'off'); input.setAttribute('role', 'combobox');
   const close = () => { box.hidden = true; hi = -1; };
-  const choose = v => { input.value = label(v); input.dataset.vid = v.id; close(); setHint(); };
+  const choose = v => { input.value = label(v); input.dataset.vid = v.id; close(); setHint(); if (onPick) onPick(v); };
   function setHint() {
     if (!hint) return;
     const txt = input.value.trim();

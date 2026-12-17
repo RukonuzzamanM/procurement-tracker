@@ -3,6 +3,7 @@ import {S, ACT, $, $$, esc, t, toast, dig, money, pick, openModal, closeModal, o
 import {F, cref, dref, stamp, audit} from './fb.js';
 import {loadVendors, loadVcats} from './data.js';
 import {refresh} from './nav.js';
+import {fold} from './vpick.js';
 
 const FL = {q: '', cat: '', status: '', woman: false};
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '');
@@ -76,12 +77,25 @@ export async function addVendorFull(f) {
   audit('vendorAdd', name + (adm ? '' : ' (pending)'), d.code);
   const v = {id: ref.id, ...d}; if (S.vendors) S.vendors.push(v); return v;
 }
-export async function quickVendor(name) {
+export async function quickVendor(name, address) {
   const adm = isAdmin(), bn = /[\u0980-\u09FF]/.test(name);
-  const d = vData({name, nameBn: bn ? name : ''}, adm ? {code: nextCode(), status: 'approved'} : {code: '', status: 'pending'});
+  const d = vData({name, nameBn: bn ? name : '', address: String(address || '').trim().slice(0, 300)}, adm ? {code: nextCode(), status: 'approved'} : {code: '', status: 'pending'});
   const ref = await F.D.addDoc(cref('vendors'), d);
   audit('vendorAdd', name + (adm ? '' : ' (pending)'), d.code);
   const v = {id: ref.id, ...d}; if (S.vendors) S.vendors.push(v); return v;
+}
+// টাইপ করা নতুন নামগুলো বিক্রেতা তালিকায় নিজে যোগ (আগে থেকে থাকলে বাদ); কতগুলো যোগ হলো তা ফেরত দেয়
+export async function ensureVendors(list) {
+  let n = 0;
+  try {
+    const have = await loadVendors(), seen = {};
+    for (const x of list || []) {
+      const nm = String(x.name || '').replace(/^\s*(m\/s\.?|মেসার্স)\s*/i, '').trim(); if (!nm) continue;
+      const k = fold(nm); if (!k || seen[k] || have.some(v => fold(v.name) === k || fold(v.nameBn) === k)) continue;
+      seen[k] = 1; await quickVendor(nm.slice(0, 150), x.addr); n++;
+    }
+  } catch (e) { /* তালিকায় যোগ না হলেও কাজ থামবে না */ }
+  return n;
 }
 
 function detail(v) {

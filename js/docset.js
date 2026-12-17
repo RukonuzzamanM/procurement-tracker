@@ -5,7 +5,7 @@ import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate
 
 import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
 const KEY = 'pt_docset', MKEY = 'pt_margins2', FKEY = 'pt_fsize', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
-import {fold} from './vpick.js';
+import {fold, attachVendorPick} from './vpick.js';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
 
@@ -337,6 +337,12 @@ export function openDocs(ctx, which) {
   $('.modal').classList.add('docmodal', 'dsmodal');
   $('#ds_kind').value = CX.kind || 'parts'; $('#ds_pre').value = CX.pre || 'auto'; const w = $('#ds_wcc'); if (w) w.checked = CX.wcc != null ? !!CX.wcc : true;
   bindForm(); render(); updHist();
+  const vi = $('#ds_vendor');
+  if (vi) {
+    const hint = document.createElement('div'); hint.className = 'hint'; vi.insertAdjacentElement('afterend', hint);
+    import('./data.js').then(m => m.loadVendors()).catch(() => {});
+    attachVendorPick(vi, hint, () => S.vendors || [], v => { const a = $('#ds_vendorAddr'); if (a) { if (!a.value.trim() && v.address) a.value = v.address; a.dispatchEvent(new Event('input', {bubbles: true})); } });
+  }
 }
 // ছাপার নথি বাছাই — চারটি আলাদা বোতাম
 let PEND = null;
@@ -349,7 +355,7 @@ export function chooser(ctx) {
 }
 function doPrint(keys) {
   if (!keys.length) return toast('কমপক্ষে একটি নথি বাছাই করুন', true);
-  if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); jset(LKEY, CX.fadLang || 'en'); }
+  if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); jset(LKEY, CX.fadLang || 'en'); if (CX.vendor) import('./vendors.js').then(m => m.ensureVendors([{name: CX.vendor, addr: CX.vendorAddr}])).then(n => { if (n) toast(`${bnDig(n)}টি নতুন বিক্রেতা তালিকায় যোগ হয়েছে`); }).catch(() => {}); }
   printDocs(keys.map(k => { const e = $('#dsv_' + k); return {k, cls: e.className, html: e.innerHTML}; }));
 }
 // সাধারণ ছাপা: list = [{k:'note'|'wo'|'fad', cls, html}] — অন্য মডিউলও (আরএফকিউ) এটি ব্যবহার করে
