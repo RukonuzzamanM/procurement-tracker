@@ -124,34 +124,67 @@ export function awardNoteHtml(c, st) {
   ${sigRow(chain(st, ap.lv), 'অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য।')}`;
 }
 
-// ---- ৪. কার্যাদেশ (ইংরেজি, A4; PAD নয় — হেডিং ছাড়া) — মূল ও Duplicate ----
+// ---- ৪. ক্রয়াদেশ / কার্যাদেশ (ইংরেজি, e-PG1 (SRFQ) ফরম — পাতা ৮-১০: Purchase Order + Terms and Conditions) ----
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+const below100 = n => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''));
+const below1000 = n => (n >= 100 ? ONES[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + below100(n % 100) : '') : below100(n));
+export function enWords(v) {
+  let n = Math.floor(Math.abs(Number(v) || 0) + 1e-9), p = Math.round((Math.abs(Number(v) || 0) - n) * 100);
+  if (p >= 100) { n += 1; p = 0; }
+  const parts = [], cr = Math.floor(n / 1e7); n %= 1e7; const lk = Math.floor(n / 1e5); n %= 1e5; const th = Math.floor(n / 1e3); n %= 1e3;
+  if (cr) parts.push(below1000(cr) + ' Crore'); if (lk) parts.push(below100(lk) + ' Lakh'); if (th) parts.push(below100(th) + ' Thousand'); if (n) parts.push(below1000(n));
+  return (parts.join(' ') || 'Zero') + (p ? ' and ' + below100(p) + ' Paisa' : '') + ' only';
+}
+const warrOf = c => { const t = String(c.warr == null ? '12' : c.warr).trim(); if (!t || /^(none|n\/?a|nil|no|0)$/i.test(t)) return null; return /^\d+(\.\d+)?$/.test(t) ? t + (Number(t) === 1 ? ' month' : ' months') : t; };
+const PE_EN = ['BASIC Bank PLC', 'Common Services Division', 'Head Office, Dhaka'];
 export function woHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>Enter bidder rates first.</p>';
-  const rows = k.items.map((it, i) => {
-    const lines = []; if (w.brand[i]) lines.push(w.brand[i]);
-    if (it.w) lines.push('Warranty: ' + yearsTxt(it.w));
-    return {n: it.n, u: it.u, q: it.q, r: w.rates[i], lines};
-  });
   const dg = st.dgm, d = k.d('woDate'), te = esc(c.titleEn || ''), pe = esc(c.placeEn || '');
-  const wd = Math.max(1, Number(c.delivDays) || 15), sp = Number(c.secPct) || 10, sm = Number(c.secMonths) || 12;
-  const offer = w.date ? ` dated ${enDate(w.date)}` : '';
-  const one = dup => `<div class="ds-wo-pg">
-  <div class="ds-wo-top"><span>Ref.: ${esc(c.woNo || '')}<br>Date: ${enDate(d)}</span>${dup ? '<b>Duplicate Copy</b>' : ''}</div>
-  <p>M/S. ${esc(w.v)}${w.addr ? '<br>' + esc(w.addr).replace(/\n/g, '<br>') : ''}</p>
-  <p><b>Subject :  Issuance of work order of Tk. ${enTk(w.tot)} for ${te}${pe ? ' at ' + pe : ''} of the Bank.</b></p>
-  <p>Dear Sir,</p>
-  <p>This has reference to your offer${offer} submitted to us for ${te}${pe ? ' at ' + pe : ''} of the Bank.</p>
-  <p>In this regard, we are pleased to place work order for ${te}${pe ? ' at ' + pe : ''} of the Bank as per following specifications, quantities, prices and terms and conditions.</p>
-  ${enTbl(rows, w.tot)}
-  <p><b>Terms and conditions :</b></p>
-  <p class="ds-li">1. You are hereby advised to supply and Install the above mentioned items within ${wd} days from the date of issuing the work order.</p>
-  <p class="ds-li">2. Government duty, VAT, Tax etc. (if any) will be deduced from your bill.</p>
-  <p class="ds-li">3. You have to provide work completion certificate from ${c.placeKind === 'ho' ? 'the concerned Division' : 'Branch'} for payment of the bill.</p>
-  <p class="ds-li">4. ${sp}% of the total bill will be retained with the Bank for ${sm} months from the date of delivery as security money.</p>
-  ${dup ? '' : '<p>If the above terms and conditions are accepted to you, please return us the duplicate copy of this letter duly signed by you as a token of your acceptance.</p>'}
-  <p>Thanking you<br>Yours truly,</p><div style="height:46px"></div>
-  <p>${esc(dg.en || dg.name)}<br>Deputy General Manager<br>Common Services Division</p></div>`;
-  return one(false) + '<div class="ds-pbk"></div>' + one(true);
+  const wd = Math.max(1, Number(c.delivDays) || 7), dd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + wd), wr = warrOf(c);
+  const what = te + (pe ? ' at ' + pe : '');
+  const rows = k.items.map((it, i) => `<tr><td class="c">${i + 1}</td><td>${esc(it.n)}${w.brand[i] ? '<div class="ds-sp">' + esc(w.brand[i]) + '</div>' : ''}</td><td class="c">${esc(it.u)}</td><td class="c">${it.q}</td></tr>`).join('');
+  const sigTbl = `<table class="po-b po-sg"><tr><td><b>For the Purchaser:</b><br><br><br>Signature of the Procuring Entity with name and Designation<br>${esc(dg.en || dg.name)}<br>Deputy General Manager &amp; Divisional In-charge<br>Common Services Division</td><td><b>For the Supplier:</b><br><br><br>Signature of the Supplier with name Designation<br>M/S. ${esc(w.v)}</td></tr><tr><td>Date</td><td>Date</td></tr></table>`;
+  const page1 = `<div class="po-pg">
+  <div class="po-c">${PE_EN.map(esc).join('<br>')}</div>
+  <div class="po-ti">PURCHASE ORDER FOR THE SUPPLY OF GOODS</div>
+  <div class="po-c"><u>${what}</u></div>
+  <div class="po-row"><b>Purchase Order No. ${esc(c.woNo || '')}</b><b>Date: ${enDate(d)}</b></div>
+  <table class="po-b"><tr><td style="width:50%">RFQ No: ${esc(c.egpId || '')}</td><td>Date: ${c.quoteDate ? enDate(c.quoteDate) : ''}</td></tr>
+  <tr><td style="height:24mm"><b>To:</b><br>M/S. ${esc(w.v)}${w.addr ? '<br>' + esc(w.addr).replace(/\n/g, '<br>') : ''}</td><td></td></tr>
+  <tr><td><b>Delivery Date:</b> ${enDate(dd)}</td><td><b>Order Value: TK.</b> ${enTk(w.tot)}</td></tr>
+  <tr><td colspan="2" class="c"><b>Delivery: As per Terms and Conditions</b></td></tr></table>
+  <p>The Purchaser has accepted your Quotation${w.date ? ' dated ' + enDate(w.date) : ''} for the supply of Goods as listed below and requests that you supply the Goods within the delivery date stated above, in the quantities and units in conformity with the Technical Specifications under the Terms and Conditions as annexed.</p>
+  <table class="po-b"><tr><td colspan="4" class="c po-oi">ORDER ITEMS</td></tr><tr class="c"><td style="width:10mm">Sl.</td><td>Description of item</td><td style="width:20mm">Unit</td><td style="width:20mm">Qty</td></tr>${rows}
+  <tr><td colspan="4" style="height:26mm">For the Purchaser:<br><br><br>Signature of the Procuring Entity with name and Designation<br>${esc(dg.en || dg.name)}<br>Deputy General Manager &amp; Divisional In-charge, Common Services Division</td></tr>
+  <tr><td colspan="4">Date</td></tr></table>
+  </div>`;
+  const T = [
+    'Terms and Conditions contained herein shall be binding upon both the Procuring Entity and the Supplier for the purpose of administration and management of this Contract.',
+    'Implementation and interpretation of these Terms and Conditions shall, in general, be under the purview of the Public Procurement Act, 2006 and the Public Procurement Rules, 2025.',
+    `The Supplier shall have to complete the delivery in all respects within <b>${wd}</b> days of issuing the Purchase Order in conformity with the Terms and Conditions.`,
+    'The Supplier shall be entitled to an extension of the Delivery Schedule if the Procuring Entity delays in receiving the Goods or if Force Majeure situation occurs or for any other reasons acceptable to the Procuring Entity on justifiable grounds duly recorded.',
+    'All delivery under the Contract shall at all times be open to examination, inspection, measurements, testing, commissioning, and supervision of the Procuring Entity or the Technical Examination and Acceptance Committee (TEAC) formed by the PE.',
+    'The Procuring Entity shall check and verify the delivery made by the Supplier in conformity with the Technical Specifications and notify the Supplier of any Defects found.',
+    'If the Goods are found to be defective or otherwise not in accordance with the specifications, the Procuring Entity may reject the supplies by giving due notice to the Supplier, with reasons.',
+    'The Supplier shall be entirely responsible for payment of all taxes, duties, fees, and such other levies under the Applicable Law.',
+    'Notwithstanding any other practice, the payment shall be based on the actual delivery of goods on the basis of the quantity of each item of Goods in accordance with the Priced Schedule and Specifications. 100% of the Contract price of the Goods shall be paid after submission and acceptance of the Delivery Chalan.',
+    'The Supplier’s rates or prices shall be inclusive of profit and overhead and, all kinds of taxes, duties, fees, levies, and other charges to be paid under the Applicable Law.',
+    `The total Contract Price is BDT <b>${enTk(w.tot)}</b> <b>(${enWords(w.tot)})</b>.`,
+    wr ? `The minimum Warranty Period of the Supplies shall be <b>${esc(wr)}</b> starting from the date of completion of delivery in the form of submission by the Supplier and acceptance by the Procuring Entity, of the Delivery Chalan.` : 'The minimum Warranty Period of the Supplies shall be <b>None</b>.',
+    wr ? 'The Procuring Entity shall retain or in other words deduct from the final payment due to the Supplier at the rate of five (5) percent of the invoice amount as Retention Money under the Contract. This Retention Money shall be kept in PE’s end for meeting any claims during the Warranty Period.' : '',
+    'The Supplier shall remain liable to fulfil the obligations pursuant to Rule 55 (8) of the Public Procurement Rules, 2025.',
+    'The Supplier shall keep the Procurement Entity harmless and indemnify from any claim, loss of property or life to himself/herself, his/her workmen or staff, any staff of the Procurement Entity or any third party while delivering the Goods.',
+    'Any claim arising out of delivery of Goods shall be settled by the Supplier at his/her own cost and responsibility.',
+    wr ? 'Damage to the Goods during the Warranty Period shall be remedied by the Supplier at the Supplier’s own cost, if the damage arises from the supply and installation by the Supplier.' : '',
+    'No modification to Scope of Supply and no Variations to the quantities ordered shall be permissible under any circumstances.',
+    'The Procuring Entity contracting shall amend the Contract incorporating required approved changes subsequently introduced to the original Terms and Conditions in line with Rules, where necessary.',
+    'The Procuring Entity may, by written Notice sent to the Supplier, terminate the Contract in whole or in part at any time, if the Supplier:<div class="po-ab">a. fails to deliver Goods as per Delivery Schedule and Specifications.<br>b. in the judgement of the Procuring Entity, has engaged in any corrupt, fraudulent, collusive or coercive practices in competing for or in delivery of Goods.<br>c. fails to perform any other obligation(s) under the Contract.</div>',
+    'The Procuring Entity and the Supplier shall use their best efforts to settle amicably all possible disputes arising out of or in connection with this Contract or its interpretation.',
+    'The Supplier shall be subject to, and aware of provision on corruption, fraudulence, collusion, coercion and obstruction in Section 64 of the Public Procurement Act, 2006 and Rule 149 of the Public Procurement Rules, 2025.'
+  ].filter(Boolean);
+  const page2 = `<div class="po-pg"><div class="po-ti" style="text-decoration:underline">Terms and Conditions<br>for<br>Supply of Goods and Payment</div>${T.map((t, i) => `<div class="po-li"><span>${i + 1}.</span><div>${t}</div></div>`).join('')}${sigTbl}</div>`;
+  return page1 + '<div class="ds-pbk"></div>' + page2;
 }
 
 // ---- ৪ক. সরাসরি ক্রয়ের কার্যাদেশ (বাংলা; ডিপিএম কার্যাদেশের ধাঁচে, ব্যাংকের হেডিং সহ) ----
@@ -214,6 +247,6 @@ export function fadRfqHtml(c, st) {
 }
 export const DOCS = {
   est: {n: 'প্রাক্কলন রিপোর্ট', k: 'rq', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'rq', f: quoteNoteHtml},
-  award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'rq', f: awardNoteHtml}, wo: {n: 'কার্যাদেশ (English)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
+  award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'rq', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
   bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'rq', f: billNoteHtml}, fad: {n: 'FAD পত্র', k: 'rq', f: fadRfqHtml},
 };
