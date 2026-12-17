@@ -4,7 +4,7 @@ import {S, ACT, $, $$, esc, t, toast, openModal, closeModal, ask} from './state.
 import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate, toDate, isoDate, hundredths, fromHundredths, bnFix, lakhH, gen} from './bn.js';
 
 import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
-const KEY = 'pt_docset', MKEY = 'pt_margins2', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
+const KEY = 'pt_docset', MKEY = 'pt_margins2', FKEY = 'pt_fsize', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
 import {fold} from './vpick.js';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
@@ -24,6 +24,7 @@ export const DEF = {
 export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
 const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}};
 const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
+export const loadFs = () => Object.assign({note: 10, wo: 10, fad: 10}, jget(FKEY, {}));
 export const loadMargins = () => { const m = jget(MKEY, {}), o = {}; Object.keys(MDEF).forEach(k => { o[k] = Object.assign({}, MDEF[k], m[k] || {}); }); return o; };
 
 // ---- বিভাগের বাংলা নাম (আনুমানিক; ব্যবহারকারী বদলালে মনে রাখা হয়) ----
@@ -214,7 +215,7 @@ function render() {
   if (k.left < 0) warn.push('বাজেটে অবশিষ্ট টাকা নেই');
   $('#ds_warn').innerHTML = warn.length ? `<div class="note">${warn.map(esc).join(' · ')}</div>` : '';
   $('#ds_tpl').innerHTML = `অনুমোদনকারী: <b>${esc(k.ap.title)}</b> · ` + (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
-  const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.className = 'ds-body ds-b-' + key + (key === 'fad' && c.fadLang === 'bn' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
+  const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.style.fontSize = (loadFs()[key] || 10) + 'pt'; e.className = 'ds-body ds-b-' + key + (key === 'fad' && c.fadLang === 'bn' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
   if (SHOW.indexOf('note') >= 0) mk('note', noteHtml(c, st)); if (SHOW.indexOf('wo') >= 0) mk('wo', woHtml(c, st)); if (SHOW.indexOf('fad') >= 0) mk('fad', fadHtml(c, st));
 }
 // ---- সাজেশন ও শেষ ৫ দর ----
@@ -311,6 +312,7 @@ export function openDocs(ctx, which) {
         <div class="ds-ih"><span>বিবরণ</span><span>সংখ্যা</span><span>একক দর</span><span>মোট</span><span></span></div><div id="ds_items">${items.map(rowHtml).join('')}</div>
         <div style="margin-top:6px"><button class="btn sm" type="button" data-act="dsAddRow">+ সারি যোগ</button></div><div id="ds_hist" class="ds-hist"></div></div>
       <div id="ds_warn"></div><div class="hint" id="ds_tpl"></div>
+      <div class="ds-margins"><b>লেখার সাইজ (pt)</b> — শেষ সেটিং মনে থাকে ${SHOW.map(k => `<div class="ds-mrow"><span>${esc(DOCN[k])}</span><button class="btn sm" type="button" data-act="dsFs" data-k="${k}" data-d="-0.5">A−</button><b id="dsfs_${k}">${loadFs()[k]}</b><button class="btn sm" type="button" data-act="dsFs" data-k="${k}" data-d="0.5">A+</button></div>`).join('')}</div>
       <div class="ds-margins"><b>ছাপার মার্জিন (মিমি)</b> — পরিবর্তন সঙ্গে সঙ্গে সংরক্ষিত হয়${SHOW.map(k => marginRow(k, DOCN[k], m)).join('')}</div></div>
     <div class="ds-prev">${SHOW.map(k => `<div class="ds-ph"><b>${esc(DOCN[k])}</b><span class="mut3 sm"> — লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়; ফর্মের ঘর বদলালে প্রিভিউ নতুন করে তৈরি হয়।</span></div>
       <div class="ds-scale"><div class="ds-sheet ds-s-${k}" id="dss_${k}"><div class="ds-body ds-b-${k}" id="dsv_${k}" contenteditable="true" spellcheck="false"></div></div></div>`).join('')}</div>`, true);
@@ -330,7 +332,7 @@ export function chooser(ctx) {
 function doPrint(keys) {
   const m = loadMargins(); if (!keys.length) return toast('কমপক্ষে একটি নথি বাছাই করুন', true);
   if (CX) { rememberBudget(CX.alloc || '', CX.spent || ''); saveLearn(); jset(LKEY, CX.fadLang || 'en'); }
-  const pgs = keys.map(k => { const e = $('#dsv_' + k); return `<section class="ds-pg ds-pg-${k}"><div class="${e.className}">${e.innerHTML}</div></section>`; }).join('');
+  const pgs = keys.map(k => { const e = $('#dsv_' + k); return `<section class="ds-pg ds-pg-${k}"><div class="${e.className}" style="font-size:${loadFs()[k] || 10}pt">${e.innerHTML}</div></section>`; }).join('');
   let host = $('#dsPrint'); if (!host) { host = document.createElement('div'); host.id = 'dsPrint'; document.body.appendChild(host); }
   host.innerHTML = pgs;
   let sty = $('#dsPageStyle'); if (!sty) { sty = document.createElement('style'); sty.id = 'dsPageStyle'; document.head.appendChild(sty); }
@@ -367,6 +369,7 @@ Object.assign(ACT, {
   dsLearn: () => { const n = saveLearn(); toast(n ? `${bnDig(n)}টি নতুন নাম ক্যাটালগে জমা হয়েছে` : 'দর ক্যাটালগে জমা হয়েছে'); updHist(); },
   dsAddRow: () => { $('#ds_items').insertAdjacentHTML('beforeend', rowHtml({desc: '', qty: 1, rate: ''})); const r = $('#ds_items').lastElementChild; ACTROW = r; r.querySelector('[data-f=n]').focus(); },
   dsDelRow: el => { const r = el.closest('.ds-ir'); if ($$('#ds_items .ds-ir').length > 1) { if (ACTROW === r) ACTROW = null; r.remove(); } else r.querySelectorAll('input').forEach(i => { i.value = i.dataset.f === 'q' ? '1' : ''; }); closeSug(); render(); updHist(); saveDraft(); },
+  dsFs: el => { const k = el.dataset.k, f = loadFs(); f[k] = Math.min(16, Math.max(7, Math.round((f[k] + Number(el.dataset.d)) * 2) / 2)); jset(FKEY, f); const b = document.getElementById('dsfs_' + k); if (b) b.textContent = f[k]; const e = $('#dsv_' + k); if (e) e.style.fontSize = f[k] + 'pt'; },
   dsMg: el => { const k = el.dataset.k, mm = loadMargins(); mm[k].l = Math.max(0, mm[k].l + Number(el.dataset.d)); jset(MKEY, mm); const i = document.querySelector(`[data-dsm="${k}.l"]`); if (i) i.value = mm[k].l; render(); },
   dsSet: () => {
     const st = loadSet();
