@@ -248,6 +248,32 @@ export function billNoteHtml(c, st) {
   ${sigRow(sg, k.pre ? '' : 'অনুগ্রহপূর্বক অনুমোদনের জন্য।', k.pre ? '<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>' : '')}`;
 }
 
+// ---- নগদ ক্রয় (ডিপিএম): ফটোকপি টেমপ্লেটের মতো একটিই নোট (বিলসহ); প্রাক-নিরীক্ষার সীমার বেশি হলে প্রাক-নিরীক্ষা ফুটার ----
+export function cashNoteHtml(c, st) {
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>সরবরাহকারী ও দর আগে দিন।</p>';
+  const d = k.d('billNoteDate'), V = esc(w.v), msv = 'M/s. ' + V, bill = k.bill, gross = w.tot, disc = gross > bill ? gross - bill : 0;
+  const ap = approver(bill, st, k.cap), b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear()), amtW = bnTkWords(bill), inc = esc(st.incTitle), apT = esc(ap.title);
+  const wcc = c.wccNo || c.wccDate ? ` কাজটি/সরবরাহ সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${place(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে (কপি সংযুক্ত)।` : '';
+  const rows = k.items.map((it, i) => `<tr><td class="c">${bnDig(String(i + 1).padStart(2, '0'))}</td><td>${esc(it.n)}</td><td class="c">${bnDig(String(it.q).padStart(2, '0'))} ${esc(it.u || '')}</td><td class="r">${bnTk(w.rates[i])}</td><td class="r">${bnTk(it.q * w.rates[i])}</td></tr>`).join('');
+  const tbl = `<table class="ds-t"><thead><tr><th>ক্রমিক নং</th><th>বিবরণ</th><th>সংখ্যা</th><th>একক দর (টাকা)</th><th>মোট দর (টাকা)</th></tr></thead><tbody>${rows}
+    ${disc > 0 ? `<tr><td colspan="4" class="r">মোট মূল্য টাকা=</td><td class="r">${bnTk(gross)}</td></tr><tr><td colspan="4" class="r">বাদ: ছাড় টাকা=</td><td class="r">${bnTk(disc)}</td></tr>` : ''}
+    <tr><td colspan="4" class="r"><b>${disc > 0 ? 'ছাড়ের পর প্রদেয় নিট' : 'সর্বমোট ভ্যাটসহ'} মূল্য টাকা=</b></td><td class="r"><b>${bnTk(bill)}</b></td></tr></tbody></table>`;
+  const sg = [st.officer, st.spo, st.agm, st.dgm].filter(s => s && s.name);
+  const sgs = sg;
+  return `${hdr(st, 'অফিস নথি', d)}
+  <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} বাবদ মোট ${bnTk(bill)} টাকা খরচের অনুমোদন প্রসঙ্গে।</p>
+  <p>${intro(c)}${/[।.]$/.test(intro(c)) ? '' : '।'} এমতাবস্থায়, উক্ত ক্রয়ের কার্যক্রম পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ${esc(st.ppr)} এ উল্লেখিত ‘সরাসরি ক্রয় পদ্ধতি (ডিপিএম)’ অনুসরণ করে ${msv} এর মাধ্যমে সম্পন্ন করা হয়। ${msv} উক্ত ক্রয় বাবদ মোট ${amtW} টাকার বিল দাখিল করেছে।${wcc} বিস্তারিত তথ্য নিম্নের সারণিতে উল্লেখ করা হলোঃ</p>
+  ${tbl}
+  ${disc > 0 ? `<p>উল্লেখ্য, বিলের মোট ${bnTk(gross)} টাকা থেকে ${bnTk(disc)} টাকা ছাড় প্রদান করায় ${msv} কে প্রদেয় নিট টাকার পরিমাণ ${amtW} টাকা।${c.billWhy ? ' ' + esc(c.billWhy) : ''}</p>` : ''}
+  <p>উক্ত ব্যয়টি ${yr} সালের ${esc(b.head)} খাতের অনুমোদিত বাজেট থেকে পরিশোধ করা হবে। উল্লেখ্য যে, ${esc(b.head)} খাতে ${scope(c, k)} জন্য ${yr} সালের বাজেটের পরিমাণ ও খরচের বিবরণঃ</p>
+  ${budgetTbl(b, c)}
+  <p>${apPara(ap, st, k.cap, 'ব্যয়ের')}</p>
+  <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ${ap.lv === 'dgm' ? inc + ', সাধারণ সেবা বিভাগ' : apT} মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
+  <p class="ds-li">১. আলোচ্য ক্রয় বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
+  <p class="ds-li">২. উক্ত ক্রয়ের মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক ${place(c)} সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
+  ${sigRow(sgs, k.pre ? '' : 'অনুগ্রহপূর্বক অনুমোদনের জন্য।', k.pre ? '<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>' : '')}`;
+}
+
 // ---- ৬. FAD ফরওয়ার্ডিং পত্র (ইংরেজি, A4) ----
 export function fadRfqHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>দরদাতার দর আগে দিন।</p>';
@@ -287,5 +313,5 @@ export function noaHtml(c, st) {
 export const DOCS = {
   est: {n: 'প্রাক্কলন রিপোর্ট', k: 'rq', f: estHtml}, quote: {n: 'কোটেশন আহ্বানের নোট', k: 'note', f: quoteNoteHtml},
   award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'note', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
-  noa: {n: 'নোটিফিকেশন অব অ্যাওয়ার্ড (NOA)', k: 'rq', f: noaHtml}, bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD ফরওয়ার্ডিং পত্র (বাংলা)', k: 'rq', f: fadRfqHtml},
+  cashnote: {n: 'অফিস নোট (বিলসহ)', k: 'note', f: cashNoteHtml}, noa: {n: 'নোটিফিকেশন অব অ্যাওয়ার্ড (NOA)', k: 'rq', f: noaHtml}, bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD ফরওয়ার্ডিং পত্র (বাংলা)', k: 'rq', f: fadRfqHtml},
 };

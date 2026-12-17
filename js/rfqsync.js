@@ -6,7 +6,7 @@ import {F, dref} from './fb.js';
 import {loadPurchases, loadVendors} from './data.js';
 import {STAGES, limitCheck} from './defaults.js';
 import {loadSet} from './docset.js';
-import {calcCase, isDirect} from './rfqdocs.js';
+import {calcCase, isDirect, isTender} from './rfqdocs.js';
 import {askName} from './extras.js';
 import {addItemCode, CODE_RE} from './items.js';
 import {catName} from './catalog2.js';
@@ -33,6 +33,8 @@ export function targetDone(c, st) {
   const k = calcCase(c, st);
   const ok = (c.method === 'ltm' || c.method === 'otm')
     ? [true, !!c.quoteDone, !!(c.quoteDone && has(c.egpId)), has(c.tenderPub), has(c.tenderOpen), k.bids.some(b => b.tot > 0), !!(c.awardDone && k.w), !!c.woIssued, has(c.wccNo), !!(c.billDone || c.fadDone), !!c.fadDone]
+    : c.method === 'cash'
+    ? [true, true, !!c.noteDone, !!c.noteDone, !!c.noteDone, !!c.fadDone]
     : isDc(c)
     ? [true, true, !!c.woIssued, has(c.wccNo), !!(c.billDone || c.fadDone), !!c.fadDone]
     : [true, !!c.quoteDone, k.bids.some(b => b.tot > 0), !!(c.awardDone && k.w), !!c.woIssued, has(c.wccNo), !!(c.billDone || c.fadDone), !!c.fadDone];
@@ -74,7 +76,7 @@ async function wanted(c, k, target) {
   const bi = dc ? 5 : 7;
   if (target >= bi && k.bill > 0) {
     const paid = !!c.fadDone, d = /^\d{4}-\d\d-\d\d$/.test(c.billNoteDate || '') ? c.billNoteDate : '', pd = paid && /^\d{4}-\d\d-\d\d$/.test(c.fadDate || '') ? c.fadDate : '';
-    if (d) out.patch.bills = [{no: 'আরএফকিউ বিল', d, a: r2(k.bill), pd, pa: pd ? r2(k.bill) : 0, ref: pd ? String(c.fadRef || '').slice(0, 60) : ''}];
+    if (d) out.patch.bills = [{no: c.method === 'cash' ? 'ডিপিএম বিল' : isTender(c) ? (c.method === 'ltm' ? 'এলটিএম বিল' : 'ওটিএম বিল') : 'আরএফকিউ বিল', d, a: r2(k.bill), pd, pa: pd ? r2(k.bill) : 0, ref: pd ? String(c.fadRef || '').slice(0, 60) : ''}];
   }
   return out;
 }

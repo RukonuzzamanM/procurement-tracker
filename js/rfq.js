@@ -27,7 +27,8 @@ const CATD = {
 const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. কোটেশন নোট'], ['bids', '৩. দরদাতা ও তুলনা'], ['award', '৪. অনুমোদন নোট'], ['wo', '৫. কার্যাদেশ'], ['bill', '৬. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৭. FAD']];
 
 const STGT = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. অনুমোদন নোট'], ['tender', '৩. e-GP দরপত্র'], ['bids', '৪. দরদাতা (সাড়াদানকারী)'], ['award', '৫. অ্যাওয়ার্ড নোট'], ['wo', '৬. NOA'], ['bill', '৭. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৮. FAD']];
-const stages = c => (isTender(c) ? STGT : STG0.filter(s => !(isDirect(c) && s[0] === 'award')).map(s => (isDirect(c) && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s)));
+const STGC = [['req', '১. আইটেম'], ['bids', '২. সরবরাহকারী ও বিল'], ['bill', '৩. বিল ও অফিস নোট'], ['fad', '৪. FAD']];
+const stages = c => (c.method === 'cash' ? STGC : isTender(c) ? STGT : STG0.filter(s => !(isDirect(c) && s[0] === 'award')).map(s => (isDirect(c) && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s)));
 // ---- লোড / সেভ ----
 export async function loadCases(force) {
   if (CASES && !force) return CASES;
@@ -148,7 +149,7 @@ function tabHtml(c) {
   if (TAB === 'wo') return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('woNo', 'স্মারক নং (Ref.)', c.woNo, {w: 260})}${fld('woDate', 'কার্যাদেশের তারিখ', c.woDate, {type: 'date'})}${fld('delivDays', 'সরবরাহের সময় (দিন)', c.delivDays, {w: 120})}${fld('warr', 'ওয়ারেন্টি (মাস; None লেখা যাবে)', c.warr == null ? '12' : c.warr, {w: 170})}${fld('secPct', 'সিকিউরিটি মানি (%)', c.secPct, {w: 120})}${fld('secMonths', 'সিকিউরিটি রাখার মেয়াদ (মাস)', c.secMonths, {w: 140})}</div>
     ${isTender(c) ? `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('psPct', 'পারফরম্যান্স সিকিউরিটি (%)', c.psPct == null || c.psPct === '' ? '5' : c.psPct, {w: 150})}${fld('psDays', 'সিকিউরিটি জমার সময় (কার্যদিবস)', c.psDays == null || c.psDays === '' ? '14' : c.psDays, {w: 170})}${fld('signDays', 'চুক্তি স্বাক্ষরের সময় (দিন)', c.signDays == null || c.signDays === '' ? '21' : c.signDays, {w: 150})}${fld('ittPs', 'ITT ধারা (সিকিউরিটি)', c.ittPs || '65', {w: 110})}${fld('ittSign', 'ITT ধারা (চুক্তি)', c.ittSign || '67', {w: 110})}${fld('noaForm', 'ফরম নং', c.noaForm || (c.cat === 'works' || c.cat === 'decor' ? 'e-PW3A-9' : 'e-PG3A-9'), {w: 130})}</div><div class="note">সিকিউরিটির % ও দিন দরপত্র দলিলের TDS অনুযায়ী ঠিক করুন; ডিফল্ট (৫%, ১৪ ও ২১ দিন) অনির্ধারিত। কাজের (Works) NOA-র ভাষা এখনও পণ্যের ফরম থেকে মানানো খসড়া।</div>` : ''}
     <div class="hint">${isDirect(c) ? 'সরাসরি ক্রয়ের কার্যাদেশ ডিপিএমের মতো বাংলায়, ব্যাংকের হেডিং সহ; সিকিউরিটি মানি ০ রাখলে শর্তে আসবে না।' : 'কার্যাদেশ ইংরেজিতে, ব্যাংকের হেডিং/প্যাড ছাড়া (আপনি নিজের প্যাডে ছাপবেন); মূল কপির পর Duplicate Copy নিজে আসবে।'} ওয়ারেন্টি প্রতিটি আইটেমের ঘর থেকে (ধাপ ১)। বিজয়ী: <b>${k.w ? esc(k.w.v) : '—'}</b> · ${k.w ? bnTk(k.w.tot) : ''}</div>`;
-  if (TAB === 'bill') { const bl = k.bl; return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('billAmt', 'বিলের মোট টাকা (ফাঁকা = কার্যাদেশের সমান: ' + (k.woAmt ? bnTk(k.woAmt) : '—') + ')', c.billAmt, {w: 240})}${fld('billNoteDate', 'নোটের তারিখ', c.billNoteDate, {type: 'date'})}${sel('pre', 'প্রাক-নিরীক্ষা', c.pre, [['auto', 'স্বয়ংক্রিয় (সীমা দেখে)'], ['yes', 'হ্যাঁ'], ['no', 'না']])}</div>
+  if (TAB === 'bill') { const bl = k.bl; return `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('billAmt', (c.method === 'cash' ? 'বিলের নিট টাকা, ছাড়ের পর (ফাঁকা = দরের যোগফল: ' : 'বিলের মোট টাকা (ফাঁকা = কার্যাদেশের সমান: ') + (k.woAmt ? bnTk(k.woAmt) : '—') + ')', c.billAmt, {w: 240})}${fld('billNoteDate', 'নোটের তারিখ', c.billNoteDate, {type: 'date'})}${sel('pre', 'প্রাক-নিরীক্ষা', c.pre, [['auto', 'স্বয়ংক্রিয় (সীমা দেখে)'], ['yes', 'হ্যাঁ'], ['no', 'না']])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('wccNo', 'Work Completion Certificate সূত্র নং', c.wccNo, {w: 260})}${fld('wccDate', 'WCC এর তারিখ', c.wccDate, {type: 'date'})}</div>
     ${k.bill && k.woAmt && k.bill < k.woAmt ? fld('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন (নোটে একটি অনুচ্ছেদ আসবে)', c.billWhy, {ta: 2}) : ''}
     ${k.bill && k.woAmt && k.bill > k.woAmt ? '<div class="note">বিল কার্যাদেশের চেয়ে বেশি — মিলিয়ে দেখুন।</div>' : ''}${brFlds(c, k)}<div class="hint">কাজের অনুমোদনকারী: <b>${esc(k.apW.title)}</b> · বিলের অনুমোদনকারী: <b>${esc(bl.title)}</b>. নোটে স্বাক্ষর ডিজিএম পর্যন্তই; উপরের অনুমোদনকারীর নাম নোটের ভিতরে লেখা থাকে। ${k.pre ? '<b>প্রাক-নিরীক্ষা সেলে যাবে।</b>' : ''}</div>`; }
@@ -167,12 +168,14 @@ function awardPane(c) {
   const h = $('#rqHint'); if (h) h.innerHTML = k.w ? `বিজয়ী: <b>${esc(k.w.v)}</b> ${bnTk(k.w.tot)}${k.w.tot > k.est ? ' · <span class="note">প্রাক্কলনের চেয়ে বেশি</span>' : ''} · অনুমোদনকারী: <b>${esc(k.apW.title)}</b>` : 'আগে ধাপ ৩-এ দর দিন।';
 }
 function docBtns() {
+  if (ED.method === 'cash') return [['cashnote', 'অফিস নোট (বিলসহ)'], ['fad', 'FAD পত্র']].map(x => `<button class="btn" data-act="rqDoc" data-d="${x[0]}">${esc(x[1])}</button>`).join(' ');
   const dc = isDirect(ED), L = (ED.method === 'cash' ? [] : [['est', 'প্রাক্কলন রিপোর্ট']]).concat([['quote', isTender(ED) ? 'অনুমোদন নোট' : 'কোটেশন/অনুমোদন নোট']]).concat(dc ? [] : [['award', isTender(ED) ? 'অ্যাওয়ার্ড নোট' : 'মূল্যায়নের পর অনুমোদন নোট']]).concat([[dc ? 'wodc' : isTender(ED) ? 'noa' : 'wo', isTender(ED) ? 'NOA' : 'কার্যাদেশ'], ['bill', 'বিল ও প্রাক-নিরীক্ষা নোট'], ['fad', 'FAD পত্র']]);
   return L.map(x => `<button class="btn${x[0] === 'wodc' ? '' : ''}" data-act="rqDoc" data-d="${x[0]}">${esc(x[1])}</button>`).join(' ');
 }
 function drawEditor() {
   if (isDirect(ED) && TAB === 'award') TAB = 'wo';
   if (!isTender(ED) && TAB === 'tender') TAB = 'quote';
+  if (ED.method === 'cash' && (TAB === 'quote' || TAB === 'award' || TAB === 'wo' || TAB === 'tender')) TAB = 'bill';
   const tabs = stages(ED).map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${barHtml(ED)} <button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
@@ -345,6 +348,7 @@ Object.assign(ACT, {
     if (DOC === 'wo' || DOC === 'wodc' || DOC === 'noa') { ED.woIssued = true; ch = true; }
     if (DOC === 'fad') { ED.fadDone = true; ch = true; }
     if (DOC === 'quote') { ED.quoteDone = true; ch = true; }
+    if (DOC === 'cashnote') { ED.noteDone = true; ED.billDone = true; if (!/^\d{4}-\d\d-\d\d$/.test(ED.billNoteDate || '')) ED.billNoteDate = new Date().toISOString().slice(0, 10); ch = true; }
     if (DOC === 'award') { ED.awardDone = true; ch = true; }
     if (DOC === 'bill') { ED.billDone = true; ch = true; }
     if (ch) { await saveCase(ED); if (ED.pcode) { const sy = await syncCase(ED); if (sy.state === 'warn') toast(sy.msg, true); else if (sy.changed) toast(sy.msg); } }
