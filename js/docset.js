@@ -4,7 +4,7 @@ import {S, ACT, $, $$, esc, t, toast, openModal, closeModal, ask} from './state.
 import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate, toDate, isoDate, hundredths, fromHundredths, bnFix, lakhH, gen} from './bn.js';
 
 import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
-const KEY = 'pt_docset', MKEY = 'pt_margins', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
+const KEY = 'pt_docset', MKEY = 'pt_margins2', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
 import {fold} from './vpick.js';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
@@ -22,7 +22,7 @@ export const DEF = {
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
 export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
-const MDEF = {note: {t: 10, r: 22, b: 8, l: 30}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}};
+const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}};
 const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
 export const loadMargins = () => { const m = jget(MKEY, {}), o = {}; Object.keys(MDEF).forEach(k => { o[k] = Object.assign({}, MDEF[k], m[k] || {}); }); return o; };
 
@@ -104,7 +104,7 @@ export function noteHtml(c, st) {
   <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ব্যাংকের ${ap.lv === 'dgm' ? inc + ', সাধারণ সেবা বিভাগ' : apT} মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
   <p class="ds-li">১. আলোচ্য ${wk} বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
   <p class="ds-li">২. উক্ত ${wkO} মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক প্রধান কার্যালয়ের সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
-  <div class="ds-sgs">${sigs.map(x => sigBlock(st[x])).join('')}${k.pre ? '' : foot.replace('<div class="ds-foot">', `<div class="ds-foot" style="grid-column:${((sigs.length - 1) % 2) + 1}">`)}</div>${k.pre ? foot : ''}`;
+  <div class="ds-sgs">${sigs.map((x, i) => k.pre || i < sigs.length - 1 ? sigBlock(st[x]) : sigBlock(st[x]).replace('<div class="ds-sn">', `<div class="ds-ap">অনুগ্রহপূর্বক অনুমোদনের জন্য।</div><div class="ds-sn">`)).join('')}</div>${k.pre ? foot : ''}`;
 }
 
 export function woHtml(c, st) {
@@ -334,7 +334,7 @@ function doPrint(keys) {
   let host = $('#dsPrint'); if (!host) { host = document.createElement('div'); host.id = 'dsPrint'; document.body.appendChild(host); }
   host.innerHTML = pgs;
   let sty = $('#dsPageStyle'); if (!sty) { sty = document.createElement('style'); sty.id = 'dsPageStyle'; document.head.appendChild(sty); }
-  sty.textContent = Object.keys(PAPER).map(k => `@page ds_${k}{size:${PAPER[k].size};margin:${m[k].t}mm ${m[k].r}mm ${m[k].b}mm ${m[k].l}mm}.ds-pg-${k}{page:ds_${k}}`).join('\n');
+  sty.textContent = Object.keys(PAPER).map(k => `@page ds_${k}{size:${PAPER[k].size};margin:0 ${m[k].r}mm 0 ${m[k].l}mm}.ds-pg-${k}{page:ds_${k};padding:${m[k].t}mm 0 ${m[k].b}mm 0}`).join('\n');
   document.body.classList.add('print-ds');
   const done = () => { document.body.classList.remove('print-ds'); host.innerHTML = ''; };
   window.addEventListener('afterprint', done, {once: true});
