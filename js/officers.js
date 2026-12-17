@@ -103,7 +103,7 @@ Object.assign(ACT, {
     a.href = URL.createObjectURL(blob); a.download = 'csd-officers-backup.json'; document.body.appendChild(a); a.click(); a.remove();
   },
   offImp: () => {
-    openModal(`<h3>কর্মকর্তা আমদানি</h3><div class="hint">দুই উপায়ে: (ক) এক্সেল থেকে কপি করে নিচের ঘরে পেস্ট — কলাম ক্রমে: <b>আইডি, নাম, পদবি, মোবাইল</b> (ট্যাব বা কমা দিয়ে আলাদা)। (খ) অ্যালাউন্স বিল ম্যানেজারের ব্যাকআপ JSON ফাইল বা এই তালিকার ব্যাকআপ ফাইল। একই আইডি আগে থাকলে তথ্য হালনাগাদ হবে।</div>
+    openModal(`<h3>কর্মকর্তা আমদানি</h3><div class="hint">দুই উপায়ে: (ক) এক্সেল থেকে কপি করে নিচের ঘরে পেস্ট — কলাম ক্রমে: <b>আইডি, নাম, পদবি, মোবাইল</b> — অথবা <b>আইডি, বাংলা নাম, English name, পদবি, মোবাইল[, অবস্থা]</b> (ট্যাব বা কমা দিয়ে আলাদা)। (খ) অ্যালাউন্স বিল ম্যানেজারের ব্যাকআপ JSON ফাইল বা এই তালিকার ব্যাকআপ ফাইল। একই আইডি আগে থাকলে তথ্য হালনাগাদ হবে।</div>
       <div class="fld"><label class="lbl">ফাইল (.json / .csv / .txt)</label><input type="file" id="oFile" accept=".json,.csv,.txt"></div>
       <div class="fld"><label class="lbl">অথবা এখানে পেস্ট করুন</label><textarea class="inp" id="oPaste" rows="7" placeholder="2160&#9;আশিকুর রহমান হিরা&#9;অফিসার (সিভিল)&#9;01xxxxxxxxx"></textarea></div>
       <div class="fld"><label class="lbl">বিভাগ ফিল্টার (শুধু ব্যাকআপ JSON-এর জন্য; যেমন: সাধারণ সেবা বা Common Services; ফাঁকা = সবাই)</label><input class="inp" id="oDiv"></div>
@@ -154,6 +154,9 @@ function parse(txt, divFilter) {
     const a = c.map(x => x.trim().replace(/^"|"$/g, ''));
     if (!/\d/.test(bnd(a[0])) && /id|আইডি/i.test(a[0])) return;
     const hasId = /^[\d০-৯]+$/.test(a[0]);
+    if (hasId && a.length >= 5 && /[ঀ-৿]/.test(a[1]) && !/[ঀ-৿]/.test(a[2])) {   // আইডি, বাংলা নাম, English name, পদবি, মোবাইল[, অবস্থা]
+      out.push({sid: bnd(a[0]), name: a[1], nameEn: a[2], desig: a[3] || '', mobile: a[4] || '', active: !/অন্যত্র|অবসর|left|inactive/i.test(a[5] || '')}); return;
+    }
     const nm = hasId ? a[1] : a[0], rest = hasId ? a.slice(2) : a.slice(1);
     if (!nm) return;
     const bnm = /[ঀ-৿]/.test(nm);
@@ -162,3 +165,4 @@ function parse(txt, divFilter) {
   return out;
 }
 export const _setOff = m => { OFF = m; }; // পরীক্ষার জন্য
+export const _parse = parse;
