@@ -142,7 +142,7 @@ export function woHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>Enter bidder rates first.</p>';
   const dg = st.dgm, d = k.d('woDate'), te = esc(c.titleEn || ''), pe = esc(c.placeEn || '');
   const wd = Math.max(1, Number(c.delivDays) || 7), dd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + wd), wr = warrOf(c);
-  const what = k.items.map(it => esc(it.n)).join(', ');
+  const what = 'Supply of ' + k.items.map(it => esc(it.n)).join(', ') + (pe ? ' at ' + pe : '');
   const rows = k.items.map((it, i) => `<tr><td class="c">${i + 1}</td><td>${esc(it.n)}${w.brand[i] ? '<div class="ds-sp">' + esc(w.brand[i]) + '</div>' : ''}</td><td class="c">${esc(it.u)}</td><td class="c">${it.q}</td></tr>`).join('');
   const sigTbl = `<table class="po-b po-sg"><tr><td><b>For the Purchaser:</b><br><br><br>Signature of the Procuring Entity with name and Designation<br>${esc(dg.en || dg.name)}<br>Deputy General Manager &amp; Divisional In-charge<br>Common Services Division</td><td><b>For the Supplier:</b><br><br><br>Signature of the Supplier with name Designation<br>M/S. ${esc(w.v)}</td></tr><tr><td>Date</td><td>Date</td></tr></table>`;
   const page1 = `<div class="po-pg">
