@@ -5,7 +5,7 @@ import {F, dref, stamp} from './fb.js';
 import {fold} from './vpick.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
-import {loadSet, printDocs, fsStep, loadFs, approver, billApprover} from './docset.js';
+import {loadSet, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, approver, billApprover} from './docset.js';
 import {calcCase, DOCS, lvTitle} from './rfqdocs.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0} from './catalog2.js';
 
@@ -158,15 +158,16 @@ function awardPane(c) {
   const h = $('#rqHint'); if (h) h.innerHTML = k.w ? `বিজয়ী: <b>${esc(k.w.v)}</b> ${bnTk(k.w.tot)}${k.w.tot > k.est ? ' · <span class="note">প্রাক্কলনের চেয়ে বেশি</span>' : ''} · অনুমোদনকারী: <b>${esc(k.apW.title)}</b>` : 'আগে ধাপ ৩-এ দর দিন।';
 }
 function docBtns() {
-  const m = {req: ['est'], quote: ['quote'], bids: [], award: ['award'], wo: ['wo'], bill: ['bill'], fad: ['fad']}[TAB] || [];
-  return m.map(k0 => { const k = k0 === 'wo' && ED.method === 'dc' ? 'wodc' : k0; return `<button class="btn pri" data-act="rqDoc" data-d="${k}">${esc(DOCS[k].n)} — প্রিভিউ ও ছাপা</button>`; }).join(' ');
+  const dc = ED.method === 'dc', L = [['est', 'প্রাক্কলন রিপোর্ট'], ['quote', 'কোটেশন/অনুমোদন নোট']].concat(dc ? [] : [['award', 'মূল্যায়নের পর অনুমোদন নোট']]).concat([[dc ? 'wodc' : 'wo', 'কার্যাদেশ'], ['bill', 'বিল ও প্রাক-নিরীক্ষা নোট'], ['fad', 'FAD পত্র']]);
+  return L.map(x => `<button class="btn${x[0] === 'wodc' ? '' : ''}" data-act="rqDoc" data-d="${x[0]}">${esc(x[1])}</button>`).join(' ');
 }
 function drawEditor() {
   if (ED.method === 'dc' && TAB === 'award') TAB = 'wo';
   const tabs = stages(ED).map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span><button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
-    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${docBtns()}<span class="sp" style="flex:1"></span>${ED._new ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
+    <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ED._new ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
   bind(); sync();
 }
@@ -217,14 +218,16 @@ async function learn(c, what) {
 }
 
 // ---- প্রিভিউ ও ছাপা ----
+const mgHtml = m => { const x = m.rq, inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>A4 পাতার মার্জিন (মিমি)</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">স্ট্যান্ডার্ড ২৫</button></div>`; };
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
-  const en = key === 'wo' || key === 'fad';
+  const en = key === 'wo' || key === 'fad', m = loadMargins();
   const html = d.f(ED, st);
-  openModal(`<div class="docbar"><b>${esc(d.n)}</b><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[d.k] || 10}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
-    <div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়। মার্জিন ছাপার ঘরে "নথির সেটিংস" থেকে (ফটোকপিয়ার নথির মতোই) মিলবে।</div>
-    <div class="ds-scale"><div class="ds-sheet ds-s-${d.k}"><div class="ds-body ds-b-${d.k}${en ? ' enw' : ''}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[d.k] || 10}pt">${html}</div></div></div>`, true);
+  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">A4</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs().rq}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
+    ${mgHtml(m)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
+    <div class="ds-scale"><div class="ds-sheet ds-s-rq" id="rqSheet" style="${pageStyle(m, 'rq')}"><div class="ds-body ${en ? 'ds-b-wo enw' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs().rq}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
+  $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin('rq', i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, 'rq'); }));
 }
 Object.assign(ACT, {
   rqFilter: el => { FL.cat = el.dataset.c; refresh(); },
@@ -241,6 +244,7 @@ Object.assign(ACT, {
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।', t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
   rqDoc: async el => { readForm(); delete ED._new; await saveCase(ED); openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
+  rqMgReset: () => { ['t', 'b', 'l', 'r'].forEach(f => saveMargin('rq', f, 25)); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m.rq[i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, 'rq'); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;

@@ -25,10 +25,11 @@ export const DEF = {
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
 export const loadSet = () => Object.assign({}, DEF, jget(KEY, {}));
-const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}};
-const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
+const MDEF = {note: {t: 10, r: 10, b: 8, l: 32}, wo: {t: 20, r: 20, b: 15, l: 30}, fad: {t: 25, r: 16, b: 20, l: 25}, rq: {t: 25, r: 25, b: 25, l: 25}};
+const PAPER = {note: {name: 'legal', size: '215.9mm 355.6mm', w: 215.9, h: 355.6}, wo: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, fad: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}, rq: {name: 'A4', size: '210mm 297mm', w: 210, h: 297}};
 export const fsStep = (k, d) => { const f = loadFs(); f[k] = Math.min(16, Math.max(7, Math.round((f[k] + d) * 2) / 2)); jset(FKEY, f); return f[k]; };
-export const loadFs = () => Object.assign({note: 10, wo: 10, fad: 10}, jget(FKEY, {}));
+export const loadFs = () => Object.assign({note: 10, wo: 10, fad: 10, rq: 11}, jget(FKEY, {}));
+export const saveMargin = (k, f, v) => { const mm = loadMargins(); mm[k][f] = Math.max(0, Math.min(80, Number(v) || 0)); jset(MKEY, mm); return mm; };
 export const loadMargins = () => { const m = jget(MKEY, {}), o = {}; Object.keys(MDEF).forEach(k => { o[k] = Object.assign({}, MDEF[k], m[k] || {}); }); return o; };
 
 // ---- বিভাগের বাংলা নাম (আনুমানিক; ব্যবহারকারী বদলালে মনে রাখা হয়) ----
@@ -219,7 +220,7 @@ function readCtx() {
   c.items = readItems(); c.kind = $('#ds_kind').value; c.pre = $('#ds_pre').value; const w = $('#ds_wcc'); if (w) c.wcc = w.checked;
   return c;
 }
-function pageStyle(m, key) { const x = m[key], p = PAPER[key]; return `padding:${x.t}mm ${x.r}mm ${x.b}mm ${x.l}mm;width:${p.w}mm;min-height:${p.h}mm`; }
+export function pageStyle(m, key) { const x = m[key], p = PAPER[key]; return `padding:${x.t}mm ${x.r}mm ${x.b}mm ${x.l}mm;width:${p.w}mm;min-height:${p.h}mm`; }
 function render() {
   const c = readCtx(), st = ST, m = loadMargins(), k = calc(c, st); CX = c;
   $$('#ds_items .ds-ir').forEach(r => { const q = num(r.querySelector('[data-f=q]').value) || 1, x = num(r.querySelector('[data-f=r]').value) || 0; r.querySelector('.ds-lt').textContent = x ? bnTk(q * x) : ''; });
@@ -354,11 +355,13 @@ function doPrint(keys) {
 // সাধারণ ছাপা: list = [{k:'note'|'wo'|'fad', cls, html}] — অন্য মডিউলও (আরএফকিউ) এটি ব্যবহার করে
 export function printDocs(list) {
   const m = loadMargins();
-  const pgs = list.map(e => `<section class="ds-pg ds-pg-${e.k}"><div class="${e.cls || 'ds-body ds-b-' + e.k}" style="font-size:${loadFs()[e.k] || 10}pt">${e.html}</div></section>`).join('');
+  const spc = mm => `<div style="height:${mm}mm"></div>`;
+  const wrap = e => e.k === 'rq' ? `<table class="ds-rpt"><thead><tr><td>${spc(m.rq.t)}</td></tr></thead><tfoot><tr><td>${spc(m.rq.b)}</td></tr></tfoot><tbody><tr><td><div class="${e.cls || 'ds-body'}" style="font-size:${loadFs()[e.k] || 10}pt">${e.html}</div></td></tr></tbody></table>` : `<div class="${e.cls || 'ds-body ds-b-' + e.k}" style="font-size:${loadFs()[e.k] || 10}pt">${e.html}</div>`;
+  const pgs = list.map(e => `<section class="ds-pg ds-pg-${e.k}">${wrap(e)}</section>`).join('');
   let host = $('#dsPrint'); if (!host) { host = document.createElement('div'); host.id = 'dsPrint'; document.body.appendChild(host); }
   host.innerHTML = pgs;
   let sty = $('#dsPageStyle'); if (!sty) { sty = document.createElement('style'); sty.id = 'dsPageStyle'; document.head.appendChild(sty); }
-  sty.textContent = Object.keys(PAPER).map(k => `@page ds_${k}{size:${PAPER[k].size};margin:0 ${m[k].r}mm 0 ${m[k].l}mm}.ds-pg-${k}{page:ds_${k};padding:${m[k].t}mm 0 ${m[k].b}mm 0}`).join('\n');
+  sty.textContent = Object.keys(PAPER).map(k => `@page ds_${k}{size:${PAPER[k].size};margin:0 ${m[k].r}mm 0 ${m[k].l}mm}.ds-pg-${k}{page:ds_${k};padding:${k === 'rq' ? 0 : m[k].t}mm 0 ${k === 'rq' ? 0 : m[k].b}mm 0}`).join('\n');
   document.body.classList.add('print-ds');
   const done = () => { document.body.classList.remove('print-ds'); host.innerHTML = ''; };
   window.addEventListener('afterprint', done, {once: true});
