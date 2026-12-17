@@ -1,0 +1,242 @@
+// আইটেম ক্যাটালগ (সব ক্যাটাগরি: এসি, সিসিটিভি/DVR, ফটোকপিয়ার, গাড়ি, অন্যান্য)
+// আইটেমের নাম, স্পেসিফিকেশন, একক, সংযুক্ত আইটেম, ওয়ারেন্টি ও দামের ইতিহাস (প্রাক্কলন / কোটেশন / কার্যাদেশ / বিল)।
+// ডেটা থাকে Firestore-এর settings/catalog ডকুমেন্টে। লেখা না গেলে (অনুমতি/নেটওয়ার্ক) কেবল অসংরক্ষিত আইটেমগুলো
+// এই ব্রাউজারে জমা থাকে এবং পরে আবার চেষ্টা করা হয়; পুরো ক্যাটালগের কপি ডিস্কে রাখা হয় না।
+import {S, ACT, $, $$, esc, t, toast, dig, money, openModal, closeModal, ask} from './state.js';
+import {F, dref, stamp} from './fb.js';
+import {fold} from './vpick.js';
+import {num} from './bn.js';
+import {refresh} from './nav.js';
+
+const LK = 'pt_cat2', MAXH = 14;
+export const CATS0 = [['ac', 'এসি'], ['cctv', 'সিসিটিভি / DVR'], ['copier', 'ফটোকপিয়ার'], ['car', 'গাড়ি'], ['other', 'অন্যান্য']];
+export const SRC = {est: 'প্রাক্কলন', quote: 'কোটেশন', wo: 'কার্যাদেশ', bill: 'বিল'};
+const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+
+let DB = null;                       // {items:{id:item}, cats:[[key,label]...]}
+export const SYNC = {state: 'idle', err: ''};
+const FL = {cat: '', q: ''};
+let EDIT = null;
+
+// ---- আইডি ও সহায়ক ----
+const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+export const itemId = (cat, name) => 'i' + hash(cat + '|' + fold(name)) + hash(fold(name) + cat).slice(0, 4);
+const pendGet = () => jget(LK, {items: {}, cats: null});
+const catsOf = () => (DB && DB.cats && DB.cats.length ? DB.cats : CATS0);
+export const catName = k => { const c = catsOf().filter(x => x[0] === k)[0]; return c ? c[1] : k; };
+
+// ---- লোড / সেভ ----
+export async function loadCat(force) {
+  if (DB && !force) return DB;
+  let remote = {};
+  try {
+    const sn = await F.D.getDoc(dref('settings', 'catalog'));
+    remote = sn.exists() ? sn.data() : {};
+    SYNC.state = 'ok'; SYNC.err = '';
+  } catch (e) { SYNC.state = 'offline'; SYNC.err = e.code || e.message || ''; }
+  DB = {items: Object.assign({}, remote.items || {}), cats: Array.isArray(remote.cats) && remote.cats.length ? remote.cats : null};
+  const loc = pendGet(), ids = Object.keys(loc.items || {});
+  ids.forEach(id => { DB.items[id] = loc.items[id]; });
+  if (loc.cats && !DB.cats) DB.cats = loc.cats;
+  if (ids.length && SYNC.state === 'ok') await flush();
+  return DB;
+}
+async function writeRemote(items, cats) {
+  const patch = {items, ...stamp(S.me.uid)};
+  if (cats) patch.cats = cats;
+  await F.D.setDoc(dref('settings', 'catalog'), patch, {merge: true});
+}
+// নতুন/বদলানো আইটেম সংরক্ষণ; ব্যর্থ হলে ব্রাউজারে জমা
+export async function saveItems(list, cats) {
+  const items = {}; list.forEach(it => { it.t = Date.now(); DB.items[it.id] = it; items[it.id] = it; });
+  if (cats) DB.cats = cats;
+  try {
+    await writeRemote(items, cats || null);
+    const loc = pendGet(); list.forEach(it => { delete loc.items[it.id]; }); if (cats) loc.cats = null; jset(LK, loc);
+    SYNC.state = 'ok'; SYNC.err = ''; return true;
+  } catch (e) {
+    const loc = pendGet(); list.forEach(it => { loc.items[it.id] = it; }); if (cats) loc.cats = cats; jset(LK, loc);
+    SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false;
+  }
+}
+export async function flush() {
+  const loc = pendGet(), ids = Object.keys(loc.items || {});
+  if (!ids.length && !loc.cats) { SYNC.state = 'ok'; return true; }
+  try { await writeRemote(loc.items, loc.cats || null); jset(LK, {items: {}, cats: null}); SYNC.state = 'ok'; SYNC.err = ''; return true; }
+  catch (e) { SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
+}
+export const pendingCount = () => Object.keys(pendGet().items || {}).length;
+async function delItem(id) {
+  delete DB.items[id];
+  const loc = pendGet(); delete loc.items[id]; jset(LK, loc);
+  try { await F.D.updateDoc(dref('settings', 'catalog'), {['items.' + id]: F.D.deleteField()}); return true; } catch (e) { SYNC.err = e.code || ''; return false; }
+}
+
+// ---- আইটেম ও ইতিহাস ----
+export const blank = (c, n) => ({id: itemId(c, n), c, n: String(n).trim(), u: '', sp: [], sub: [], w: 0, h: [], t: 0});
+export function allItems(cat) { return DB ? Object.keys(DB.items).map(k => DB.items[k]).filter(x => !cat || x.c === cat) : []; }
+const dkey = h => [h.d, fold(h.v), h.r, h.q, h.s, fold(h.ref || '')].join('|');
+export function histOf(it, n) {
+  const seen = {}, L = (it.h || []).filter(h => { const k = dkey(h); if (seen[k]) return false; seen[k] = 1; return true; });
+  L.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+  return n ? L.slice(0, n) : L;
+}
+export function stats(it) {
+  const L = (it.h || []).filter(h => Number(h.r) > 0); if (!L.length) return null;
+  const R = L.map(h => Number(h.r)), sum = R.reduce((a, b) => a + b, 0), last = histOf(it, 1)[0];
+  return {min: Math.min.apply(null, R), max: Math.max.apply(null, R), avg: Math.round(sum / R.length), last: last ? Number(last.r) : 0, n: L.length};
+}
+export function suggestItems(cat, q, max) {
+  const T = fold(q).split(' ').filter(Boolean), out = [];
+  allItems(cat).forEach(it => {
+    const hay = fold(it.n + ' ' + (it.sp || []).join(' '));
+    if (T.length && !T.every(x => hay.indexOf(x) >= 0)) return;
+    const st = stats(it); out.push({it, st, sc: (st ? st.n : 0) + (T.length && fold(it.n).indexOf(T[0]) === 0 ? 50 : 0)});
+  });
+  out.sort((a, b) => b.sc - a.sc);
+  return out.slice(0, max || 8);
+}
+// দর ইতিহাসে এক সারি যোগ (নতুন আইটেম হলে আইটেমও তৈরি); সংরক্ষণ আলাদাভাবে saveItems দিয়ে
+export function addHist(cat, name, e, extra) {
+  const id = itemId(cat, name), it = DB.items[id] || blank(cat, name);
+  if (extra) Object.keys(extra).forEach(k => { if (extra[k] && (!it[k] || (Array.isArray(it[k]) && !it[k].length))) it[k] = extra[k]; });
+  if (e && Number(e.r) > 0) { it.h = (it.h || []).concat([{d: e.d || '', v: e.v || '', r: Number(e.r), q: Number(e.q) || 1, s: e.s || 'quote', ref: e.ref || ''}]); it.h = histOf(it, MAXH); }
+  return it;
+}
+function mergeInto(base, add) {
+  const it = base || add;
+  if (base) {
+    ['u', 'w'].forEach(k => { if (!it[k] && add[k]) it[k] = add[k]; });
+    ['sp', 'sub'].forEach(k => { if ((!it[k] || !it[k].length) && add[k] && add[k].length) it[k] = add[k]; });
+    it.h = histOf({h: (it.h || []).concat(add.h || [])}, MAXH);
+  }
+  return it;
+}
+// ইম্পোর্ট: {app:'pt-catalog', items:[{c,n,u,sp,sub,w,h}]}
+export async function importCat(obj) {
+  if (!obj || obj.app !== 'pt-catalog' || !Array.isArray(obj.items)) throw new Error('এটি ক্যাটালগ ফাইল নয়');
+  await loadCat();
+  const ch = [], cats = catsOf().slice();
+  (obj.cats || []).forEach(c => { if (!cats.filter(x => x[0] === c[0]).length) cats.push([String(c[0]), String(c[1])]); });
+  obj.items.forEach(x => {
+    if (!x || !x.n || !x.c) return;
+    const add = Object.assign(blank(x.c, x.n), {u: x.u || '', sp: x.sp || [], sub: x.sub || [], w: Number(x.w) || 0, h: (x.h || []).map(h => ({d: h.d || '', v: h.v || '', r: Number(h.r) || 0, q: Number(h.q) || 1, s: h.s || 'quote', ref: h.ref || ''}))});
+    ch.push(mergeInto(DB.items[add.id] || null, add));
+  });
+  const ok = await saveItems(ch, cats.length !== catsOf().length ? cats : null);
+  return {n: ch.length, ok};
+}
+
+// ---- পাতা ----
+const statusHtml = () => {
+  const p = pendingCount();
+  if (SYNC.state === 'ok' && !p) return `<span class="chip dot st-ok">Firebase-এ সংরক্ষিত</span>`;
+  return `<span class="chip dot st-bad">Firebase-এ লেখা যায়নি${p ? ' — ' + dig(p) + 'টি আইটেম এই ব্রাউজারে জমা আছে' : ''}${SYNC.err ? ' (' + esc(SYNC.err) + ')' : ''}</span> <button class="btn sm" data-act="catRetry">আবার চেষ্টা</button>`;
+};
+function rowsHtml() {
+  const q = fold(FL.q), L = allItems(FL.cat).filter(it => !q || q.split(' ').every(x => fold(it.n + ' ' + (it.sp || []).join(' ')).indexOf(x) >= 0));
+  L.sort((a, b) => (a.c === b.c ? fold(a.n).localeCompare(fold(b.n)) : a.c.localeCompare(b.c)));
+  if (!L.length) return `<tr><td colspan="6" class="mut3" style="text-align:center;padding:18px">কোনো আইটেম নেই। "+ নতুন আইটেম" দিন বা শুরুর ক্যাটালগ ফাইল ইম্পোর্ট করুন।</td></tr>`;
+  return L.map(it => {
+    const st = stats(it), last = histOf(it, 1)[0];
+    return `<tr class="click" data-act="catOpen" data-id="${esc(it.id)}"><td>${esc(it.n)}${it.sub && it.sub.length ? `<div class="mut3 sm">সংযুক্ত: ${esc(it.sub.map(s => s.n).join('; '))}</div>` : ''}</td><td>${esc(catName(it.c))}</td><td>${esc(it.u || '')}</td>
+      <td class="num">${st ? esc(money(st.last)) : '—'}</td><td class="num sm">${st ? esc(money(st.min)) + ' – ' + esc(money(st.max)) + ' (' + dig(st.n) + ')' : '—'}</td><td class="sm">${last ? esc(last.v || SRC[last.s] || '') : ''}</td></tr>`;
+  }).join('');
+}
+export async function render() {
+  await loadCat();
+  const cs = catsOf(), cnt = {}; allItems().forEach(it => { cnt[it.c] = (cnt[it.c] || 0) + 1; });
+  const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm${FL.cat === c[0] ? ' pri' : ''}" data-act="catFilter" data-c="${esc(c[0])}">${esc(c[1])}${c[0] ? ' (' + dig(cnt[c[0]] || 0) + ')' : ' (' + dig(allItems().length) + ')'}</button>`).join(' ');
+  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips} <button class="btn sm" data-act="catCatAdd">+ ক্যাটাগরি</button></div><div id="catSync">${statusHtml()}</div></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="catQ" placeholder="আইটেম খুঁজুন (নাম, ব্র্যান্ড, মডেল)" value="${esc(FL.q)}" style="flex:1;min-width:200px">
+      <button class="btn pri" data-act="catNew">+ নতুন আইটেম</button><button class="btn" data-act="catImport">ইম্পোর্ট</button><button class="btn" data-act="catExport">এক্সপোর্ট</button><input type="file" id="catFile" accept=".json,application/json" hidden></div>
+    <div style="overflow:auto"><table class="tbl"><thead><tr><th>আইটেম</th><th>ক্যাটাগরি</th><th>একক</th><th class="num">শেষ দর</th><th class="num">সর্বনিম্ন – সর্বোচ্চ (বার)</th><th>শেষ সরবরাহকারী</th></tr></thead><tbody id="catRows">${rowsHtml()}</tbody></table></div>
+    <div class="hint" style="margin-top:8px">আইটেমে ক্লিক করলে স্পেসিফিকেশন, সংযুক্ত আইটেম, ওয়ারেন্টি ও দামের ইতিহাস দেখা ও বদলানো যায়। নতুন ক্রয়ের নথি ছাপলে নতুন আইটেম ও দর এখানে নিজে জমা হবে।</div></div>`;
+}
+export function after() {
+  const q = $('#catQ'); let tm = 0;
+  if (q) q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { FL.q = q.value; $('#catRows').innerHTML = rowsHtml(); }, 120); });
+  const f = $('#catFile');
+  if (f) f.addEventListener('change', () => {
+    const file = f.files && f.files[0]; if (!file) return;
+    const r = new FileReader();
+    r.onload = async () => {
+      try { const o = JSON.parse(String(r.result)), res = await importCat(o); toast(`${dig(res.n)}টি আইটেম ইম্পোর্ট হয়েছে` + (res.ok ? '' : ' (Firebase-এ লেখা যায়নি, ব্রাউজারে জমা আছে)'), !res.ok); refresh(); }
+      catch (e) { toast(e.message || 'ফাইলটি পড়া যায়নি', true); }
+      f.value = '';
+    };
+    r.readAsText(file);
+  });
+}
+
+// ---- আইটেম সম্পাদনা মডাল ----
+const lines = s => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+const subTxt = a => (a || []).map(s => [s.n, s.u || '', s.q || ''].join(' | ')).join('\n');
+const subParse = s => lines(s).map(l => { const p = l.split('|').map(x => x.trim()); return {n: p[0], u: p[1] || '', q: Number(p[2]) || 0}; }).filter(x => x.n);
+function readForm() {
+  if (!EDIT || !$('#ci_n')) return;
+  EDIT.n = $('#ci_n').value.trim(); EDIT.c = $('#ci_c').value; EDIT.u = $('#ci_u').value.trim(); EDIT.w = Math.max(0, num($('#ci_w').value) || 0);
+  EDIT.sp = lines($('#ci_sp').value); EDIT.sub = subParse($('#ci_sub').value);
+}
+function editHtml() {
+  const e = EDIT, H = histOf(e), st = stats(e);
+  const hrows = H.map((h, i) => `<tr><td>${esc(dig(h.d || ''))}</td><td>${esc(SRC[h.s] || h.s)}</td><td>${esc(h.v || '')}</td><td class="num">${esc(money(h.r))}</td><td class="num">${esc(dig(h.q || 1))}</td><td class="sm">${esc(h.ref || '')}</td><td><button class="btn sm" data-act="catHDel" data-i="${i}" aria-label="মুছুন">×</button></td></tr>`).join('');
+  return `<h3>${e._new ? 'নতুন আইটেম' : 'আইটেম'}</h3>
+  <div class="fld"><label class="lbl">নাম (ইংরেজিতে বা যেভাবে নথিতে ছাপাতে চান)</label><input class="inp" id="ci_n" value="${esc(e.n)}"></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:150px"><label class="lbl">ক্যাটাগরি</label><select class="inp" id="ci_c">${catsOf().map(c => `<option value="${esc(c[0])}"${c[0] === e.c ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+    <div class="fld" style="width:110px"><label class="lbl">একক</label><input class="inp" id="ci_u" value="${esc(e.u)}" placeholder="unit / pcs / feet"></div>
+    <div class="fld" style="width:140px"><label class="lbl">ওয়ারেন্টি (মাস)</label><input class="inp" id="ci_w" inputmode="numeric" value="${e.w ? esc(String(e.w)) : ''}"></div></div>
+  <div class="fld"><label class="lbl">স্পেসিফিকেশন লাইন (প্রতি লাইনে একটি; নথিতে আইটেমের নিচে ছাপা হবে)</label><textarea class="inp" id="ci_sp" rows="4">${esc((e.sp || []).join('\n'))}</textarea></div>
+  <div class="fld"><label class="lbl">সংযুক্ত আইটেম (প্রতি লাইনে: নাম | একক | সংখ্যা) — এই আইটেমের সঙ্গে নিজে থেকে আসবে</label><textarea class="inp" id="ci_sub" rows="3" placeholder="Iron frame supply and Installation | unit | 1">${esc(subTxt(e.sub))}</textarea></div>
+  <div style="margin-top:10px"><b>দামের ইতিহাস</b>${st ? ` <span class="mut3 sm">সর্বনিম্ন ${esc(money(st.min))} · গড় ${esc(money(st.avg))} · সর্বোচ্চ ${esc(money(st.max))}</span>` : ''}</div>
+  <div style="overflow:auto"><table class="tbl sm"><thead><tr><th>তারিখ</th><th>উৎস</th><th>কোম্পানি</th><th class="num">দর</th><th class="num">সংখ্যা</th><th>উপলক্ষ</th><th></th></tr></thead><tbody>${hrows || '<tr><td colspan="7" class="mut3">এখনও কোনো দর নেই</td></tr>'}</tbody></table></div>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><input class="inp" id="ch_d" type="date" style="width:140px"><select class="inp" id="ch_s" style="width:110px">${Object.keys(SRC).map(k => `<option value="${k}">${SRC[k]}</option>`).join('')}</select>
+    <input class="inp" id="ch_v" placeholder="কোম্পানি" style="flex:1;min-width:120px"><input class="inp" id="ch_r" inputmode="numeric" placeholder="দর" style="width:90px"><input class="inp" id="ch_q" inputmode="numeric" placeholder="সংখ্যা" style="width:70px"><input class="inp" id="ch_ref" placeholder="উপলক্ষ (শাখা/বিভাগ)" style="flex:1;min-width:120px"><button class="btn sm" data-act="catHAdd">+ দর যোগ</button></div>
+  <div class="foot">${e._new ? '' : '<button class="btn" data-act="catDel" style="margin-right:auto;color:var(--danger,#b00)">আইটেম মুছুন</button>'}<button class="btn" data-act="modalClose">বন্ধ</button><button class="btn pri" data-act="catSave">সংরক্ষণ</button></div>`;
+}
+function openEdit(it, isNew) { EDIT = JSON.parse(JSON.stringify(it)); EDIT._new = !!isNew; EDIT._oid = it.id; openModal(editHtml(), true); }
+const redraw = () => { const m = $('#modalBack .modal'); if (m) { m.innerHTML = editHtml(); } };
+
+Object.assign(ACT, {
+  catFilter: el => { FL.cat = el.dataset.c; refresh(); },
+  catNew: () => { openEdit(Object.assign(blank(FL.cat || 'other', ''), {id: ''}), true); },
+  catOpen: el => { const it = DB.items[el.dataset.id]; if (it) openEdit(it, false); },
+  catHAdd: () => {
+    readForm();
+    const r = num($('#ch_r').value);
+    if (!(r > 0)) return toast('দর দিন', true);
+    EDIT.h = (EDIT.h || []).concat([{d: $('#ch_d').value, v: $('#ch_v').value.trim(), r, q: Math.max(1, num($('#ch_q').value) || 1), s: $('#ch_s').value, ref: $('#ch_ref').value.trim()}]);
+    redraw();
+  },
+  catHDel: el => { readForm(); const H = histOf(EDIT), x = H[Number(el.dataset.i)]; if (x) { const k = dkey(x); EDIT.h = EDIT.h.filter(h => dkey(h) !== k); } redraw(); },
+  catSave: async () => {
+    readForm();
+    if (!EDIT.n) return toast('আইটেমের নাম দিন', true);
+    const oid = EDIT._oid, nid = itemId(EDIT.c, EDIT.n), it = Object.assign({}, EDIT, {id: nid}); delete it._new; delete it._oid;
+    it.h = histOf(it, MAXH);
+    const clash = DB.items[nid] && nid !== oid;
+    if (clash) return toast('এই নামে এই ক্যাটাগরিতে আইটেম আগেই আছে', true);
+    const ok = await saveItems([it]);
+    if (oid && oid !== nid) await delItem(oid);
+    closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); refresh();
+  },
+  catDel: async () => { if (!await ask('আইটেমটি ক্যাটালগ থেকে মুছবেন? দামের ইতিহাসও যাবে।', t('btn.delete'), true)) return; const ok = await delItem(EDIT._oid); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'মুছতে পারেনি (Firebase)', !ok); refresh(); },
+  catRetry: async () => { await loadCat(true); await flush(); refresh(); },
+  catImport: () => { const f = $('#catFile'); if (f) f.click(); },
+  catExport: async () => {
+    await loadCat();
+    const o = {app: 'pt-catalog', v: 1, at: new Date().toISOString(), cats: catsOf(), items: allItems().map(it => ({c: it.c, n: it.n, u: it.u, sp: it.sp, sub: it.sub, w: it.w, h: histOf(it)}))};
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], {type: 'application/json'})); a.download = 'item-catalog-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  catCatAdd: () => {
+    openModal(`<h3>নতুন ক্যাটাগরি</h3><div class="fld"><label class="lbl">নাম (যেমন: কম্পিউটার, আসবাব)</label><input class="inp" id="cc_n"></div><div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn pri" data-act="catCatSave">যোগ করুন</button></div>`);
+  },
+  catCatSave: async () => {
+    const n = $('#cc_n').value.trim(); if (!n) return toast('নাম দিন', true);
+    const cs = catsOf().slice(), key = 'c' + hash(fold(n));
+    if (cs.filter(c => fold(c[1]) === fold(n)).length) return toast('এই ক্যাটাগরি আছে', true);
+    cs.push([key, n]); await saveItems([], cs); closeModal(); refresh();
+  },
+});

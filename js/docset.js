@@ -15,8 +15,11 @@ export const DEF = {
   spo: {name: 'মোঃ রুকনুজ্জামান', desig: 'সিনিয়র প্রিন্সিপাল অফিসার', id: '১৯৬০'},
   agm: {name: 'মোঃ ইখওয়ানুল ইসলাম', desig: 'সহকারী মহাব্যবস্থাপক', id: '১৪৮৪'},
   dgm: {name: 'মোহাম্মদ দিদারুল আলম', desig: 'উপ-মহাব্যবস্থাপক', id: '১৪০৪', en: 'Mohammad Didarul Alam'},
+  gm: {name: 'মোঃ ইছমাইল', desig: 'মহাব্যবস্থাপক', id: '১২০১'},
+  dmd: {name: 'আবু মোঃ মোফাজ্জেল', desig: 'উপ-ব্যবস্থাপনা পরিচালক', id: ''},
+  md: {name: 'মোঃ কামরুজ্জামান খান', desig: 'ব্যবস্থাপনা পরিচালক ও সিইও', id: ''},
   incTitle: 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান)',
-  limit: 20000, limitC: 25000, gmLimit: 100000, dmdLimit: 200000, dpmMax: 75000, warranty: 12, preAudit: 10000, ppr: '২০২৫',
+  limit: 20000, limitC: 25000, gmLimit: 100000, dmdLimit: 200000, mdLimit: 2500000, dpmMax: 75000, warranty: 12, preAudit: 10000, ppr: '২০২৫',
   authority: '“অর্পিত আর্থিক ক্ষমতা-২০২১” (সংযুক্তি–১, পৃষ্ঠা-১, রাজস্ব ব্যয়, ক্রমিক নং-২)',
   head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '', headC: 'উপকরণ ও যন্ত্রপাতি (মূলধনী)', allocC: '', spentC: '', asOfC: '',
   ref: '53.09.0000.815.02.001.', delivery: 7,
@@ -49,11 +52,24 @@ const sigBlock = (s, e) => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}
 
 // অনুমোদনকারী: টাকার (নিট) পরিমাণ অনুযায়ী — স্বাক্ষর বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) পর্যন্তই; নোট উপরের কর্তৃপক্ষের কাছে পেশ হয়
 export function approver(amount, st, capital) {
-  const dgm = Number(capital ? st.limitC : st.limit), gm = Number(st.gmLimit), dmd = Number(st.dmdLimit);
+  const dgm = Number(capital ? st.limitC : st.limit), gm = Number(st.gmLimit), dmd = Number(st.dmdLimit), md = Number(st.mdLimit) || 0;
   if (amount <= dgm) return {lv: 'dgm', title: st.incTitle, from: 0, upto: dgm};
   if (amount <= gm) return {lv: 'gm', title: 'মহাব্যবস্থাপক (জিএম)', from: dgm + 1, upto: gm};
   if (amount <= dmd) return {lv: 'dmd', title: 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)', from: gm + 1, upto: dmd};
-  return {lv: 'md', title: 'ব্যবস্থাপনা পরিচালক (এমডি)', from: dmd + 1, upto: 0};
+  return {lv: 'md', title: 'ব্যবস্থাপনা পরিচালক (এমডি)', from: dmd + 1, upto: md, over: md > 0 && amount > md};
+}
+// বিলের অনুমোদনকারী: কাজ যে স্তর অনুমোদন করেছে তার এক ধাপ নিচে (এমডি→ডিএমডি, ডিএমডি→জিএম, জিএম→বিভাগীয় প্রধান)
+export const BILL_LV = {md: 'dmd', dmd: 'gm', gm: 'dgm', dgm: 'dgm'};
+export function billApprover(ap, st) {
+  const lv = BILL_LV[ap.lv] || 'dgm', T = {dgm: st.incTitle, gm: 'মহাব্যবস্থাপক (জিএম)', dmd: 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)', md: 'ব্যবস্থাপনা পরিচালক (এমডি)'};
+  return {lv, title: T[lv]};
+}
+// ক্ষমতার সারণি (সেটিংস ও প্রিভিউ): কত টাকা পর্যন্ত কে কাজ অনুমোদন করেন ও কে বিল
+export function ladderRows(st, capital) {
+  const L = [], f = n => bnDig(grp(n)), dgm = Number(capital ? st.limitC : st.limit), gm = Number(st.gmLimit), dmd = Number(st.dmdLimit), md = Number(st.mdLimit) || 0;
+  const rows = [['dgm', 0, dgm], ['gm', dgm + 1, gm], ['dmd', gm + 1, dmd], ['md', dmd + 1, md]];
+  rows.forEach(r => { const ap = {lv: r[0]}, w = approver(r[2] || r[1], st, capital), bl = billApprover(ap, st); L.push({lv: r[0], range: r[0] === 'md' && !r[2] ? `${f(r[1])}/- থেকে` : `${f(r[1])}/- থেকে ${f(r[2])}/-`, work: w.title, bill: bl.title}); });
+  return L;
 }
 export function calc(c, st) {
   const items = (c.items || []).map(r => ({desc: r.desc, qty: num(r.qty) || 1, rate: num(r.rate)}));
@@ -214,7 +230,7 @@ function render() {
   if (c.kind === 'machine' && k.amount > Number(st.dpmMax)) warn.push(`নিট টাকা ${bnTk(st.dpmMax)} এর বেশি — মেশিন ক্রয় আরএফকিউ পদ্ধতিতে হবে (আরএফকিউ নোটের নির্দিষ্ট টেমপ্লেট পরে আসবে; এটি খসড়া)`);
   if (k.left < 0) warn.push('বাজেটে অবশিষ্ট টাকা নেই');
   $('#ds_warn').innerHTML = warn.length ? `<div class="note">${warn.map(esc).join(' · ')}</div>` : '';
-  $('#ds_tpl').innerHTML = `অনুমোদনকারী: <b>${esc(k.ap.title)}</b> · ` + (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
+  $('#ds_tpl').innerHTML = `কাজের অনুমোদন: <b>${esc(k.ap.title)}</b> · বিলের অনুমোদন: <b>${esc(billApprover(k.ap, st).title)}</b> · ` + (k.disc > 0 ? `মোট ${esc(bnTk(k.gross))} − ছাড় ${esc(bnTk(k.disc))} = <b>নিট ${esc(bnTk(k.amount))}</b> · ` : '') + (k.pre ? `নিট টাকা ${bnTk(st.preAudit)} এর বেশি → <b>প্রাক-নিরীক্ষা টেমপ্লেট</b>` : `নিট টাকা ${bnTk(st.preAudit)} বা কম → <b>সাধারণ অনুমোদন টেমপ্লেট</b>`);
   const mk = (key, html) => { const e = $('#dsv_' + key); if (e) { e.innerHTML = html; e.style.fontSize = (loadFs()[key] || 10) + 'pt'; e.className = 'ds-body ds-b-' + key + (key === 'fad' && c.fadLang === 'bn' ? ' bn' : ''); } const s = $('#dss_' + key); if (s) s.setAttribute('style', pageStyle(m, key)); };
   if (SHOW.indexOf('note') >= 0) mk('note', noteHtml(c, st)); if (SHOW.indexOf('wo') >= 0) mk('wo', woHtml(c, st)); if (SHOW.indexOf('fad') >= 0) mk('fad', fadHtml(c, st));
 }
@@ -347,8 +363,8 @@ function saveLearn() {
   return learn(c.kind === 'toner' ? 'toner' : 'part', k.items.map(r => ({desc: r.desc, qty: r.qty, rate: r.rate})), c.vendor, c.division, isoDate(k.d));
 }
 
-const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — রাজস্ব ব্যয় (টাকা)'], ['limitC', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — মূলধনী ক্রয়/মেশিন (টাকা)'], ['gmLimit', 'মহাব্যবস্থাপক (জিএম) এর সীমা — পর্যন্ত (টাকা)'], ['dmdLimit', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি) এর সীমা — পর্যন্ত; এর উপরে এমডি (টাকা)'], ['dpmMax', 'মেশিন ক্রয়ে DPM-এর সর্বোচ্চ সীমা; এর উপরে আরএফকিউ (টাকা)'], ['warranty', 'মেশিনের ওয়ারেন্টি (মাস, ডিফল্ট)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত — রাজস্ব (মেরামত)'], ['headC', 'বাজেট খাত — মূলধনী (মেশিন ক্রয়)'], ['allocC', 'মূলধনী: বরাদ্দকৃত বাজেট (লক্ষ টাকা)'], ['spentC', 'মূলধনী: খরচ (লক্ষ টাকা)'], ['asOfC', 'মূলধনী: খরচের তারিখ পর্যন্ত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
-const SIGF = [['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
+const SETF = [['noteOrg', 'ব্যাংকের নাম (নোটের মাথায়)'], ['noteDept', 'বিভাগ (নোটের মাথায়)'], ['incTitle', 'বিভাগীয় প্রধানের পদবি (নোট ও কার্যাদেশে)'], ['limit', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — রাজস্ব ব্যয় (টাকা)'], ['limitC', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) এর সীমা — মূলধনী ক্রয়/মেশিন (টাকা)'], ['gmLimit', 'মহাব্যবস্থাপক (জিএম) এর সীমা — পর্যন্ত (টাকা)'], ['mdLimit', 'ব্যবস্থাপনা পরিচালক (এমডি) এর সীমা — পর্যন্ত (টাকা)'], ['dmdLimit', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি) এর সীমা — পর্যন্ত; এর উপরে এমডি (টাকা)'], ['dpmMax', 'মেশিন ক্রয়ে DPM-এর সর্বোচ্চ সীমা; এর উপরে আরএফকিউ (টাকা)'], ['warranty', 'মেশিনের ওয়ারেন্টি (মাস, ডিফল্ট)'], ['preAudit', 'প্রাক-নিরীক্ষা সীমা — নিট টাকা এর বেশি হলে (টাকা)'], ['ppr', 'বিধিমালার সাল'], ['authority', 'অর্পিত ক্ষমতার উদ্ধৃতি'], ['head', 'বাজেট খাত — রাজস্ব (মেরামত)'], ['headC', 'বাজেট খাত — মূলধনী (মেশিন ক্রয়)'], ['allocC', 'মূলধনী: বরাদ্দকৃত বাজেট (লক্ষ টাকা)'], ['spentC', 'মূলধনী: খরচ (লক্ষ টাকা)'], ['asOfC', 'মূলধনী: খরচের তারিখ পর্যন্ত'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['spent', 'খরচ (লক্ষ টাকা) — নোটে নিজে থেকে বসে'], ['asOf', 'খরচের তারিখ পর্যন্ত'], ['ref', 'FAD পত্রের স্মারক নং (শুরুর অংশ)'], ['delivery', 'কাজের সময় (কার্যদিবস, ডিফল্ট)']];
+const SIGF = [['gm', 'মহাব্যবস্থাপক (জিএম) — জিএম/ডিএমডি/এমডি-অনুমোদিত নোটে'], ['dmd', 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)'], ['md', 'ব্যবস্থাপনা পরিচালক (এমডি)'], ['officer', 'নোট প্রস্তুতকারী'], ['spo', 'যাচাইকারী (সিনিয়র প্রিন্সিপাল অফিসার)'], ['agm', 'সহকারী মহাব্যবস্থাপক'], ['dgm', 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান — কার্যাদেশ ও FAD পত্রে স্বাক্ষর করেন)']];
 const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
   dsChoose: el => { const c = PEND; closeModal(); if (c) openDocs(c, el.dataset.w); },
@@ -375,12 +391,12 @@ Object.assign(ACT, {
     const st = loadSet();
     const sig = SIGF.map(([k, l]) => `<div class="ds-srow"><b>${esc(l)}</b><div class="row"><input class="inp" data-s="${k}.name" value="${esc(st[k].name)}" placeholder="নাম"><input class="inp" data-s="${k}.desig" value="${esc(st[k].desig)}" placeholder="পদবি"><input class="inp" data-s="${k}.id" value="${esc(st[k].id)}" placeholder="আইডি" style="max-width:90px">${k === 'dgm' ? `<input class="inp" data-s="dgm.en" value="${esc(st.dgm.en || '')}" placeholder="English name (FAD পত্র)">` : ''}</div></div>`).join('');
     const oth = SETF.map(([k, l]) => `<div class="fld"><label class="lbl">${esc(l)}</label><input class="inp" data-s="${k}" ${k === 'asOf' || k === 'asOfC' ? 'type="date"' : ''} value="${esc(st[k])}"></div>`).join('');
-    openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে। বাজেটের তিনটি ঘর নথির ফর্মে বদলালেও এখানে নিজে থেকে বদলে যায়।</div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
+    openModal(`<h3>নথির সেটিংস</h3><div class="hint">এগুলো এই কম্পিউটারের ব্রাউজারে সংরক্ষিত হয়। নাম ফাঁকা রাখলে সেই স্বাক্ষর বাদ যাবে। বাজেটের তিনটি ঘর নথির ফর্মে বদলালেও এখানে নিজে থেকে বদলে যায়।</div><div class="ds-lad"><b>অনুমোদনের ক্ষমতা (বর্তমান সীমা অনুযায়ী)</b><table><tr><th>নিট টাকা (মূলধনী)</th><th>কাজের অনুমোদন</th><th>বিলের অনুমোদন</th></tr>${ladderRows(st, true).map(r => `<tr><td>${esc(r.range)}</td><td>${esc(r.work)}</td><td>${esc(r.bill)}</td></tr>`).join('')}</table><div class="mut3 sm">বিলের অনুমোদনকারী কাজের অনুমোদনকারীর এক ধাপ নিচে। সীমা বদলাতে নিচের টাকার ঘরগুলো বদলান। নোটে স্বাক্ষর কাজের অনুমোদনকারী পর্যন্ত যায় (আরএফকিউ নোটে); ডিপিএম ও প্রাক-নিরীক্ষা নোটে বিভাগীয় প্রধান পর্যন্ত।</div></div>${sig}${oth}<div class="foot"><button class="btn" data-act="dsSetBack">বাতিল</button><button class="btn pri" data-act="dsSetSave">সংরক্ষণ</button></div>`, true);
   },
   dsSetBack: () => { const c = CX, w = LAST_SHOW(); closeModal(); if (c) openDocs(c, w); },
   dsSetSave: () => {
     const st = loadSet(), w = LAST_SHOW();
-    $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (['limit', 'limitC', 'gmLimit', 'dmdLimit', 'dpmMax', 'warranty', 'preAudit', 'delivery'].indexOf(a[0]) >= 0) ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
+    $$('[data-s]').forEach(e => { const a = e.dataset.s.split('.'); if (a.length === 2) st[a[0]][a[1]] = e.value.trim(); else st[a[0]] = (['limit', 'limitC', 'gmLimit', 'dmdLimit', 'mdLimit', 'dpmMax', 'warranty', 'preAudit', 'delivery'].indexOf(a[0]) >= 0) ? (num(e.value) || DEF[a[0]]) : e.value.trim(); });
     jset(KEY, st); const c = CX; closeModal(); toast(t('saved')); if (c) openDocs(c, w);
   },
 });

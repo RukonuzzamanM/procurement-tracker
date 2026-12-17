@@ -346,3 +346,5 @@ body.print-doc .docpage{border:0;padding:0;font-size:12pt}
   body.print-ds .ds-pg{break-after:page;page-break-after:always}body.print-ds .ds-pg:last-child{break-after:auto;page-break-after:auto}
   body.print-ds .ds-body{zoom:1}
 }
+
+.ds-lad{margin:8px 0 12px;font-size:13px}.ds-lad table{width:100%;border-collapse:collapse;margin:6px 0}.ds-lad th,.ds-lad td{border:0.5px solid var(--border);padding:5px 8px;text-align:left}.ds-lad th{background:var(--bg-neutral,#eee);font-weight:500}
