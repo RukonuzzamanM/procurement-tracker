@@ -10,7 +10,7 @@ import {divBn} from './docset.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
-import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf} from './rfqdocs.js';
+import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
@@ -143,7 +143,8 @@ export const allCases = async () => { await loadCases(); return CASES; };
 
 // ---- নতুন কেস ----
 const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-function blank(cat) {
+function blank(cat) { const o = blank0(cat), u = sigDef(); if (u) o.sigs = u; return o; }
+function blank0(cat) {
   const st = loadSet(), d = CATD[cat] || ['', ''];
   return {id: newId(), cat: cat || 'ac', method: 'rfq', cap: true, placeKind: 'branch', placeBn: '', placeEn: '', titleBn: d[0], titleEn: d[1], reqRef: '', reqDate: '', reason: '',
     items: [], comm: [st.agm.name, st.spo.name, ''], offK: '', estDate: today(), quoteDate: today(), egpId: '', bids: [{v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}],
@@ -274,6 +275,7 @@ function copBlock(c) {
   </div>`;
 }
 function tabHtml(c) {
+  if (TAB === 'sig') return sigHtml(c);
   const st = loadSet(), k = calcCase(c, st);
   if (TAB === 'req') {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
@@ -333,6 +335,7 @@ function drawEditor() {
   const SG = stages(ED), nx = SG.filter(s => !stepDone(ED, s[0]))[0];
   const RO = !canEdit(ED);
   const tabs = (RO ? '' : `<button class="btn sm" data-act="rqFav" title="${ED.fav ? 'প্রিয় থেকে সরান' : 'প্রিয়তে রাখুন — বারবার হওয়া কাজ কপির তালিকার ওপরে থাকবে'}" style="${ED.fav ? 'color:#b45309;border-color:#f59e0b' : ''}">${ED.fav ? '★ প্রিয়' : '☆ প্রিয়'}</button> `) + SG.map((s, i) => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}${stepDone(ED, s[0]) ? ' done' : ''}" data-act="rqTab" data-t="${s[0]}" title="Alt+${i + 1}">${stepDone(ED, s[0]) ? '✓ ' : ''}${esc(s[1])}</button>`).join(' ')
+    + ` <button class="btn sm${TAB === 'sig' ? ' pri' : ''}" data-act="rqTab" data-t="sig" title="কে কে অফিস নোটে সই করবেন">✍ স্বাক্ষরকারী${(ED.sigs && ED.sigs.length) || (ED.apOv && Object.keys(ED.apOv).length) ? ' ●' : ''}</button>`
     + `<div class="mut sm" style="margin-top:6px">${nx ? 'পরের কাজ: <b>' + esc(nx[1].replace(/^[০-৯]+\.\s*/, '')) + '</b>' : '<b style="color:#15803d">সব ধাপ শেষ ✓</b>'} · <span class="mut3">Ctrl+S সংরক্ষণ · Alt+১–৯ ধাপ বদল</span></div>`;
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${RO ? '' : barHtml(ED)} <button class="btn" data-act="rqSaveClose">${RO ? 'বন্ধ' : 'সংরক্ষণ ও বন্ধ'}</button></div>
     ${RO ? `<div class="hint" style="margin:6px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08)">🔒 এই কেস <b>${esc(whoOf(ED))}</b>-এর — শুধু দেখা ও ছাপা যাবে। বদল দরকার হলে তাঁকে বা অ্যাডমিনকে বলুন।</div>` : ''}
@@ -342,6 +345,52 @@ function drawEditor() {
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
   bind(); sync();
   if (RO) { $$('#rqBody input, #rqBody select, #rqBody textarea, #rqBody button').forEach(e => { e.disabled = true; }); }
+}
+// ---- স্বাক্ষরকারী ----
+// ইউজারের নিজের ডিফল্ট ক্রম (এই ব্রাউজারে); নতুন কেসে বসে
+const SDK = () => 'pt_sigdef_' + ((S.me && S.me.uid) || '');
+function sigDef() { try { const a = JSON.parse(localStorage.getItem(SDK()) || 'null'); return Array.isArray(a) && a.length ? a : null; } catch (e) { return null; } }
+const LVT = st => ({dgm: st.incTitle || 'ডিজিএম', gm: 'মহাব্যবস্থাপক (জিএম)', dmd: 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)', md: 'ব্যবস্থাপনা পরিচালক (এমডি)'});
+const UPS = {dgm: [], gm: ['gm'], dmd: ['gm', 'dmd'], md: ['gm', 'dmd', 'md']}, UPN = {gm: 'জিএম', dmd: 'ডিএমডি', md: 'এমডি'};
+function sigOwn() { if (!ED.sigs || !ED.sigs.length) ED.sigs = baseSigs(ED, stFor(ED, loadSet())).map(x => ({name: x.name, desig: x.desig || '', id: x.id || ''})); }
+function sigHtml(c) {
+  const st = stFor(c, loadSet()), k = calcCase(c, st), L = baseSigs(c, st), own = !!(c.sigs && c.sigs.length), T = LVT(st);
+  const rows = L.map((x, i) => `<div class="row" style="gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--border,#ccc);border-radius:8px;margin-bottom:6px">
+    <b style="width:22px">${dig(i + 1)}</b><div style="flex:1;min-width:0"><b>${esc(x.name)}</b>${x.id ? ` <span class="mut3 sm">· আইডি ${esc(x.id)}</span>` : ''}<br><input class="inp rq-sigd" data-i="${i}" value="${esc(x.desig || '')}" placeholder="পদবি" style="height:30px;max-width:320px;margin-top:4px"></div>
+    <button class="btn sm" data-act="rqSig" data-o="up" data-i="${i}" title="আগে নিন"${i ? '' : ' disabled'}>↑</button><button class="btn sm" data-act="rqSig" data-o="dn" data-i="${i}" title="পরে নিন"${i < L.length - 1 ? '' : ' disabled'}>↓</button><button class="btn sm" data-act="rqSig" data-o="del" data-i="${i}" title="বাদ দিন">✕</button></div>`).join('');
+  const st0 = stages(c).map(s => s[0]), D = [];
+  if (c.method === 'cash') D.push(['bill', 'নগদ ক্রয়ের অফিস নোট (বিলসহ)', k.apC, k.rule.bill, 'bill']);
+  else { if (st0.indexOf('quote') >= 0) D.push(['quote', 'কোটেশন আহ্বানের নোট', k.apQ, k.rule.quote, 'chain']); if (st0.indexOf('award') >= 0) D.push(['award', 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k.apW, k.rule.award, 'chain']); D.push(['bill', 'বিল ও প্রাক-নিরীক্ষা নোট', k.bl, k.rule.bill, 'bill']); }
+  const ov = c.apOv || {};
+  const docs = D.map(d => {
+    const [key, nm, ap, rule, kind] = d, man = !!ov[key];
+    const flow = kind === 'chain' ? `মূল ${dig(L.length)} জন${UPS[ap.lv].map(l => ' → ' + UPN[l]).join('')} · শেষজনের নিচে “অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য”`
+      : k.pre ? `মূল ${dig(L.length)} জন · প্রাক-নিরীক্ষার সীমার ওপরে — অনুমোদনের লাইন নেই, নিচে প্রাক-নিরীক্ষা ফুটার` : `মূল ${dig(L.length)} জন · নোটে অনুমোদনকারী: <b>${esc(ap.title)}</b>`;
+    return `<div style="padding:8px 0;border-top:1px solid var(--border,#ddd)"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">${esc(nm)}</b><span class="chip ${man ? 'warn' : 'info'}">${man ? 'হাতে বদলানো' : 'স্বয়ংক্রিয়'}</span>
+      <select class="inp rq-apov" data-k="${key}" style="width:auto"><option value="">স্বয়ংক্রিয় (নিয়মে: ${esc(T[rule])})</option>${['dgm', 'gm', 'dmd', 'md'].map(l => `<option value="${l}"${ov[key] === l ? ' selected' : ''}>${esc(T[l])}</option>`).join('')}</select></div>
+      <div class="sm mut" style="margin-top:4px">${flow}</div>${man && ov[key] !== rule ? `<div class="sm" style="color:#b45309;margin-top:2px">⚠ নিয়ম অনুযায়ী ${esc(T[rule])} হওয়ার কথা — ছাপার সময়ও মনে করিয়ে দেবে</div>` : ''}</div>`;
+  }).join('');
+  return `<div class="card"><b>মূল স্বাক্ষরকারী</b> <span class="mut sm">— সব অফিস নোটে বাঁ থেকে ডানে এই ক্রমে</span>
+    <div class="hint" style="margin:6px 0">${own ? 'এই কেসের নিজস্ব তালিকা।' : 'এখন ডিফল্ট তালিকা দেখাচ্ছে — কিছু বদলালে শুধু এই কেসে জমা হবে।'} পদবি এখানে বদলালে শুধু এই কেসে বদলাবে (যেমন "এজিএম (চলতি দায়িত্ব)")।</div>
+    ${rows || '<div class="mut3">কেউ নেই — নিচে নাম যোগ করুন</div>'}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="inp" id="rqSigAdd" placeholder="+ নাম বা আইডি লিখুন — কর্মকর্তা তালিকা থেকে সাজেশন" style="flex:1;min-width:240px">
+    <button class="btn" data-act="rqSig" data-o="reset">ডিফল্টে ফেরান</button><button class="btn" data-act="rqSig" data-o="def" title="এই ক্রমটি আপনার নতুন কেসগুলোতে নিজে বসবে (এই ব্রাউজারে)">আমার ডিফল্ট রাখুন</button></div></div>
+    <div class="card" style="margin-top:12px"><b>এই কেসে নথিভিত্তিক রূপ</b> <span class="mut sm">— টাকার অঙ্ক অনুযায়ী ওপরের স্তর নিজে যোগ হয় (আগের নিয়ম)</span>${docs}</div>`;
+}
+function attachSig() {
+  const add = $('#rqSigAdd'); if (!add) return;
+  loadOfficers().then(() => {
+    if (add.dataset.vp) return; add.dataset.vp = '1';
+    attachVendorPick(add, null, pickList, () => { add.dispatchEvent(new Event('change', {bubbles: true})); });
+  });
+  add.addEventListener('change', () => {
+    const v = add.value.trim(); if (!v) return; const o = findOff(v);
+    sigOwn(); ED.sigs.push(o ? {name: o.name || o.nameEn, desig: o.desig || '', id: o.sid || ''} : {name: v, desig: '', id: ''});
+    if (!o) toast('কর্মকর্তা তালিকায় মেলেনি — নামটি যেমন লেখা তেমন বসল; পদবি লিখে দিন', true);
+    drawEditor();
+  });
+  $$('#rqBody .rq-sigd').forEach(inp => inp.addEventListener('change', () => { sigOwn(); const i = Number(inp.dataset.i); if (ED.sigs[i]) ED.sigs[i].desig = inp.value.trim(); }));
+  $$('#rqBody .rq-apov').forEach(sl => sl.addEventListener('change', () => { ED.apOv = Object.assign({}, ED.apOv); if (sl.value) ED.apOv[sl.dataset.k] = sl.value; else delete ED.apOv[sl.dataset.k]; if (!Object.keys(ED.apOv).length) delete ED.apOv; drawEditor(); }));
 }
 // অ্যাডমিন: কেসের মালিক বদল (ছুটি/বদলি)
 function ownerPick() {
@@ -374,7 +423,7 @@ function attachComm() {
 }
 function bind() {
   const b = $('#rqBody'); if (!b) return;
-  attachBids(); attachComm();
+  attachBids(); attachComm(); attachSig();
   loadCat().then(() => { $$('#rqItems .rq-it').forEach(drawRowHist); });
   b.addEventListener('input', ev => {
     const el = ev.target;
@@ -510,7 +559,7 @@ function copyTpl(x) {
   if (x.dept) { ED.placeBn = x.dept; ED.placeKind = placeKindOf(x.dept); }
   if (x.item) ED.pitem = x.item;
 }
-const COPYK = ['cat', 'method', 'cap', 'ckind', 'cdiv', 'cmach', 'bhead', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reason', 'offK', 'comm', 'model', 'pitem'];
+const COPYK = ['sigs', 'cat', 'method', 'cap', 'ckind', 'cdiv', 'cmach', 'bhead', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reason', 'offK', 'comm', 'model', 'pitem'];
 function copyFrom(src) {
   const o = JSON.parse(JSON.stringify(src));
   COPYK.forEach(k => { if (o[k] !== undefined) ED[k] = o[k]; });
@@ -694,6 +743,14 @@ Object.assign(ACT, {
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
+  rqSig: el => {
+    if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);
+    const o = el.dataset.o, i = Number(el.dataset.i);
+    if (o === 'reset') { delete ED.sigs; delete ED.apOv; toast('ডিফল্ট স্বাক্ষরকারী ও স্বয়ংক্রিয় অনুমোদনকারী'); }
+    else if (o === 'def') { sigOwn(); try { localStorage.setItem(SDK(), JSON.stringify(ED.sigs)); toast('আপনার ডিফল্ট রাখা হলো — নতুন কেসে এই ক্রম বসবে'); } catch (e) { toast('এই ব্রাউজারে রাখা গেল না', true); } return; }
+    else { sigOwn(); const L = ED.sigs; if (o === 'up' && i > 0) L.splice(i - 1, 0, L.splice(i, 1)[0]); else if (o === 'dn' && i < L.length - 1) L.splice(i + 1, 0, L.splice(i, 1)[0]); else if (o === 'del') L.splice(i, 1); }
+    drawEditor();
+  },
   rqOwnerSet: async () => {
     const sel = $('#rqOwner'); if (!sel) return; const uid = sel.value, u = US.filter(x => x.uid === uid)[0]; if (!u || uid === ownerUidOf(ED)) return;
     if (!await ask(`এই কেসের মালিক হবেন ${u.name || u.email}। তিনি ছাড়া (ও অ্যাডমিন) আর কেউ বদলাতে পারবেন না।`, 'মালিক বদলান')) { drawEditor(); return; }
@@ -704,7 +761,7 @@ Object.assign(ACT, {
   },
   rqSaveClose: async () => { if (!canEdit(ED)) { closeModal(); return; } readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); await autoMk(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
   rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
+  rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } { const k2 = calcCase(ED, loadSet()), ov = ED.apOv || {}, bad = Object.keys(ov).filter(x => k2.rule[x] && ov[x] !== k2.rule[x]); if (bad.length) toast('অনুমোদনকারী হাতে বদলানো — নিয়মের সাথে মেলে না (' + bad.map(x => ({quote: 'কোটেশন নোট', award: 'অনুমোদন নোট', bill: 'বিল নোট'})[x]).join(', ') + ')', true); } openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMkPur: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
