@@ -54,10 +54,10 @@ const sig = s => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}</div><div
 const sigRow = (list, last, foot) => `<div class="ds-sgs">${list.map((s, i) => (i === list.length - 1 && last ? sig(s).replace(/<\/div>$/, '<div class="ds-ap">' + last + '</div></div>') : sig(s))).join('')}</div>${foot || ''}`;
 // শাখার নাম: যেভাবেই লেখা থাকুক ("পাবনা শাখা" বা "পাবনা শাখার"), বাক্যে যেখানে যেমন দরকার তেমন বসবে।
 // place = সম্বন্ধ পদ ("…শাখার", যেমন "পাবনা শাখার সিসিটিভি ক্যামেরা"), nom = কর্তা/হতে ("…শাখা", যেমন "পাবনা শাখা তার পত্রে…", "পাবনা শাখা হতে")
-const PLC = /^(.*?(?:শাখা|বিভাগ|ডিভিশন|দপ্তর|কার্যালয়|অফিস))(?:র|ের|\s*এর)?$/;
+const PLC = /^(.*?(?:শাখা|বিভাগ|ডিভিশন|দপ্তর|কার্যালয়|অফিস|বুথ|ইউনিট|ইনস্টিটিউট))(?:র|ের|\s*এর)?$/;
 const brBase = c => { const n = String(c.placeBn || '').trim(), m = PLC.exec(n); return m ? m[1] : n; };
 const place = c => { const n = brBase(c); return esc(PLC.test(n) ? n + (/া$/.test(n) ? 'র' : 'ের') : String(c.placeBn || '')); };
-export const placeKindOf = n => (/শাখা(র)?\s*$/.test(String(n || '').trim()) ? 'branch' : 'ho');
+export const placeKindOf = n => (/(শাখা|বুথ)(র|ের)?\s*$/.test(String(n || '').trim()) ? 'branch' : 'ho');
 const nom = c => esc(brBase(c)), title = c => esc(c.titleBn || '');
 const intro = c => {
   const d = c.reqDate ? bnSlash(c.reqDate) : '';

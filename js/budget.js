@@ -5,7 +5,7 @@ import {S, ACT, $, $$, esc, toast, ask, openModal, closeModal} from './state.js'
 import {F, dref, stamp} from './fb.js';
 import {refresh} from './nav.js';
 import {askName} from './extras.js';
-import {loadPlaces, places} from './places.js';
+import {loadPlaces, places, findPlace, parentOf} from './places.js';
 
 let BUD = null, LOADERR = '', YR = String(new Date().getFullYear());
 const MON = ['জানু.', 'ফেব্রু.', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে.', 'অক্টো.', 'নভে.', 'ডিসে.'];
@@ -19,6 +19,7 @@ const has = v => v !== '' && v != null && !isNaN(Number(v));
 const KW = {ac: 'যন্ত্র', cctv: 'যন্ত্র', copier: 'যন্ত্র', pabx: 'যন্ত্র', car: 'যান', furniture: 'আসবাব', works: 'অলংকরণ', decor: 'অলংকরণ', other: 'মেরামত'};
 
 export async function loadBud(force) {
+  try { await loadPlaces(); } catch (e) { /* — */ }
   if (BUD && !force) return BUD;
   LOADERR = '';
   try {
@@ -56,7 +57,7 @@ export function headsFor(c, cap, y) {
   const o = yearOf(String(y || YR)); if (!o) return [];
   let map;
   if (cap) map = o.cap;
-  else if (c.placeKind === 'branch') { const b = findBranch(o, c.placeBn, c.placeEn); map = b ? o.br[b].h : null; }
+  else if (c.placeKind === 'branch') { let b = findBranch(o, c.placeBn, c.placeEn); if (!b) { const pl = findPlace(c.placeBn), pr = parentOf(pl); if (pr) b = findBranch(o, pr.bn, pr.en); } map = b ? o.br[b].h : null; }   // উপশাখা/এটিএম/বুথ → নিয়ন্ত্রক শাখার বাজেট
   else map = o.ho;
   return map ? Object.keys(map).map(i => Object.assign({id: i}, map[i])) : [];
 }

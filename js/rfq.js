@@ -121,7 +121,7 @@ export async function saveCase(c) {
   }
   delete c._nm; c.t = Date.now();
   // স্থানের নাম মূল রূপে রাখা ("…বিভাগের" → "…বিভাগ"); তালিকায় থাকলে তালিকার বানান ও ইংরেজি নাম
-  if (c.placeBn) { const pl = findPlace(c.placeBn); c.placeBn = pl ? pl.bn : String(c.placeBn).trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|ডিভিশন)(র|ের|\s*এর)$/, '$1'); if (pl && !c.placeEn) c.placeEn = pl.en; } CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
+  if (c.placeBn) { const pl = findPlace(c.placeBn); c.placeBn = pl ? pl.bn : String(c.placeBn).trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|ডিভিশন)(র|ের|\s*এর)$/, '$1'); if (pl && !c.placeEn) c.placeEn = pl.en; if (pl) c.placeKind = (pl.t === 'div' || pl.t === 'ho' || pl.t === 'bld') ? 'ho' : 'branch'; } CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
   try { await write({[c.id]: c}); const loc = jget(LK, {}); delete loc[c.id]; jset(LK, loc); SYNC.state = 'ok'; SYNC.err = ''; return true; }
   catch (e) { const loc = jget(LK, {}); loc[c.id] = clean(c); jset(LK, loc); SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
 }
