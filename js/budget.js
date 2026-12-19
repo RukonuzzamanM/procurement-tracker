@@ -63,12 +63,21 @@ export function budLookup(c, cap, dateISO) {
   const list = headsFor(c, cap, y); if (!list.length) return null;
   let h = c.bhead && list.filter(x => x.id === c.bhead)[0];
   if (!h) { const kw = KW[c.cat] || ''; h = (kw && list.filter(x => String(x.n).indexOf(kw) >= 0)[0]) || list[0]; }
-  const sp = spentOf(h, y), warn = [];
+  const warn = [];
+  const dd = /^\d{4}-\d\d/.test(dateISO || '') ? dateISO : isoToday();
+  const M = Number(dd.slice(5, 7)), pe = prevEnd(y, M);
+  let spent = 0, asOf = pe;
+  if (M > 1) {
+    // নোটের মাসের আগের মাসের শেষ পর্যন্ত মোট খরচ (যেমন ডিসেম্বরের নোটে ৩০ নভেম্বর পর্যন্ত); জানুয়ারির নোটে ০
+    let k = M - 1; while (k >= 1 && !(h.m && has(h.m[k]))) k--;
+    if (k >= 1) { spent = Number(h.m[k]); asOf = y + '-' + String(k).padStart(2, '0') + '-' + String(new Date(Number(y), k, 0).getDate()).padStart(2, '0'); }
+    if (k !== M - 1) warn.push('“' + h.n + '” খাতে ' + pe + ' পর্যন্ত খরচের এন্ট্রি নেই' + (k >= 1 ? ' (সর্বশেষ এন্ট্রি ' + asOf + ' পর্যন্ত ধরা হলো)' : ' (খরচ ০ ধরা হলো)'));
+  }
   if (!has(h.a) || Number(h.a) <= 0) warn.push('“' + h.n + '” খাতে ' + y + ' সালের বরাদ্দ দেওয়া হয়নি');
-  if (!sp.asOf) warn.push('“' + h.n + '” খাতে কোনো মাসের খরচের এন্ট্রি নেই');
-  else if (dateISO && (new Date(dateISO) - new Date(sp.asOf)) / 864e5 > 45) warn.push('খরচের সর্বশেষ এন্ট্রি ' + sp.asOf + ' পর্যন্ত — পুরোনো হতে পারে');
-  return {head: h.n, id: h.id, alloc: has(h.a) ? Number(h.a) : 0, spent: sp.spent, asOf: sp.asOf, warn};
+  return {head: h.n, id: h.id, alloc: has(h.a) ? Number(h.a) : 0, spent, asOf, warn};
 }
+function isoToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function prevEnd(y, M) { const d = new Date(Number(y), M - 1, 0); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 // নোটের আগে সতর্কতা (খাত/বরাদ্দ না থাকলে বা পুরোনো হলে)
 export function budMissing(c, cap) {
   const y = String(new Date().getFullYear()), list = headsFor(c, cap, y);
@@ -119,7 +128,7 @@ export async function render() {
       <button class="btn sm" data-act="budAddBranch">+ শাখা যোগ</button></div>
     <div id="bOp">${tableHtml(sec, map, YR)}</div>
     <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="budAddHead" data-sec="${esc(sec)}">+ পরিচালন খাত যোগ</button>${isHo ? '' : '<button class="btn sm" data-act="budCopyHeads">প্রধান কার্যালয়ের খাতগুলো কপি</button><button class="btn sm dng" data-act="budDelBranch">এই শাখা মুছুন</button>'}</div></div>
-  <div class="hint" style="margin-top:10px">মাসের ঘরে ওই মাস পর্যন্ত মোট খরচ (লক্ষ টাকায়) বসান। ঘর ফাঁকা থাকলে সর্বশেষ ভরা মাসের সংখ্যাই "এ পর্যন্ত খরচ" ধরা হয়, ওই মাসের শেষ দিন নোটের "পর্যন্ত" তারিখ হবে। নোটে খাত না মিললে ক্রয়ের সম্পাদকে "বাজেট খাত" বাছুন।</div>`;
+  <div class="hint" style="margin-top:10px">মাসের ঘরে ওই মাসের শেষ পর্যন্ত মোট খরচ (লক্ষ টাকায়) বসান। নোটে আগের মাসের শেষ পর্যন্ত খরচ আসে: ডিসেম্বরের নোটে ৩০ নভেম্বর পর্যন্ত, ফেব্রুয়ারির নোটে ৩১ জানুয়ারি পর্যন্ত; জানুয়ারির নোটে খরচ ০ (নতুন বছর)। "খরচ" ও "অবশিষ্ট" কলাম সর্বশেষ ভরা মাসের হিসাব দেখায়। নোটে খাত না মিললে ক্রয়ের সম্পাদকে "বাজেট খাত" বাছুন।</div>`;
 }
 let ROOT = null;
 export function after(view) {
