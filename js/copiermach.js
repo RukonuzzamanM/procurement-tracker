@@ -65,7 +65,9 @@ export function bnName(name) {
 
 // ফটোকপিয়ার পাতার সংক্ষিপ্ত ডেটা (c) থেকে ডাটাবেসে তোলা। labelOf(m) → বিভাগের বাংলা নাম
 export async function share(c, labelOf, enOf) {
+  await loadMach(true); const added = ((M && M.machines) || []).filter(m => /^n/.test(m.id));   // অ্যাপে হাতে যোগ করা মেশিন হারাবে না
   const machines = Object.keys(c.machines).map(id => { const m = c.machines[id]; return {id, bn: labelOf(m), en: enOf ? enOf(m) : '', brand: m.brand || '', model: m.model || '', floor: m.floor || ''}; });
+  added.forEach(m => { if (!machines.some(x => x.id === m.id)) machines.push(m); });
   const cat = c.cat || {parts: [], toners: [], models: []};
   const doc = {at: c.at || '', machines, models: (cat.models || []).slice(0, 400), toners: (cat.toners || []).slice(0, 400)};
   if (JSON.stringify(doc).length > 900000) throw new Error('ডেটা অনেক বড় (১ এমবির বেশি)');

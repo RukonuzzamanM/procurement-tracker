@@ -188,7 +188,7 @@ document.addEventListener('click', ev => {
   if (el) {
     if (el.tagName === 'A') ev.preventDefault();
     const f = ACT[el.dataset.act];
-    if (f) { Promise.resolve().then(() => f(el, ev)).catch(e => { console.error(e); toast(t('err.act') + ' ' + (e.code || e.message || ''), true); }); }
+    if (f) { Promise.resolve().then(() => f(el, ev)).catch(e => { if (e && e.silent) return; console.error(e); toast(t('err.act') + ' ' + (e.code || e.message || ''), true); }); }
     return;
   }
   if (ev.target.id === 'drawerBack') closeDrawer();

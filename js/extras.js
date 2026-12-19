@@ -52,8 +52,7 @@ export function extraCard() {
     <div class="grid2"><div><label class="lbl">${esc(t('ex.rfqGoods'))}</label><input class="inp exA" data-k="rfqGoods" inputmode="numeric" value="${esc(E.annual.rfqGoods)}"></div>
     <div><label class="lbl">${esc(t('ex.rfqOther'))}</label><input class="inp exA" data-k="rfqOther" inputmode="numeric" value="${esc(E.annual.rfqOther)}"></div>
     <div><label class="lbl">${esc(t('ex.cash'))}</label><input class="inp exA" data-k="cash" inputmode="numeric" value="${esc(E.annual.cash)}"></div></div>
-    <h4 style="margin:16px 0 4px;font-size:13px">${esc(t('ex.budget'))}</h4><div class="hint" style="margin-bottom:8px">${esc(t('ex.budget.h'))}</div>
-    <div class="grid2">${items.map(x => `<div><label class="lbl">${esc(x.c)} · ${esc(pick(x.bn, x.en))}</label><input class="inp exB" data-c="${esc(x.c)}" inputmode="numeric" placeholder="—" value="${E.budgets[x.c] ? esc(E.budgets[x.c]) : ''}"></div>`).join('')}</div>
+    <div class="hint" style="margin-top:12px">খাতভিত্তিক বাজেট এখন শুধু “বাজেট” পাতায় দেওয়া হয়।</div>
     <div class="row" style="margin-top:12px"><button class="btn pri" data-act="exSave">${esc(t('btn.save'))}</button></div></div>`;
 }
 const digits = v => String(v).replace(/[০-৯]/g, c => c.charCodeAt(0) - 0x09E6).replace(/[^\d]/g, '');

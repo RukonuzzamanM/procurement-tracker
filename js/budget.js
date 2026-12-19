@@ -86,6 +86,24 @@ export function budMissing(c, cap) {
 }
 export const headOptions = (c, cap, y) => headsFor(c, cap, y).map(h => [h.id, h.n]);
 
+// রিপোর্ট ও সতর্কতার জন্য: বছরের সব খাত {label, sec, alloc, spent, rem, pct, m (শেষ ভরা মাস)} — লক্ষ টাকায়
+export function budSummary(y) {
+  const o = yearOf(String(y || YR)); if (!o) return [];
+  const out = [], add = (pre, sec, map) => Object.keys(map || {}).forEach(id => { const h = map[id], sp = spentOf(h, String(y || YR)), a = has(h.a) ? Number(h.a) : 0; out.push({label: pre + ' · ' + (h.n || id), sec, alloc: a, spent: sp.spent, rem: a - sp.spent, pct: a > 0 ? Math.round(sp.spent / a * 100) : 0, m: sp.m, h}); });
+  add('মূলধনী', 'cap', o.cap); add('প্রধান কার্যালয়', 'ho', o.ho);
+  Object.keys(o.br).forEach(b => add(o.br[b].name || 'শাখা', 'br:' + b, o.br[b].h));
+  return out;
+}
+// বাজেট পাতার উপরের সতর্কতা: বরাদ্দ ৮৫%+ বা ছাড়িয়েছে, আর আগের মাসের খরচ এখনো বসানো হয়নি
+function budWarn(y) {
+  const now = new Date(), cy = String(now.getFullYear()), pm = now.getMonth(); // pm = আগের মাসের নম্বর (১–১২), জানুয়ারিতে ০
+  const L = budSummary(y).filter(x => x.alloc > 0), over = L.filter(x => x.pct > 100), near = L.filter(x => x.pct >= 85 && x.pct <= 100);
+  const late = String(y) === cy && pm >= 1 ? L.filter(x => !(x.h.m && has(x.h.m[pm]))) : [];
+  if (!over.length && !near.length && !late.length) return '';
+  const li = (cls, x, why) => `<li><span class="chip ${cls}">${why}</span> ${esc(x.label)}</li>`;
+  return `<div class="note" style="margin-bottom:12px"><b>বাজেট সতর্কতা</b><ul style="margin:4px 0 0 18px;padding:0">${over.map(x => li('bad', x, 'ছাড়িয়েছে ' + bn(x.pct) + '%')).join('')}${near.map(x => li('warn', x, bn(x.pct) + '% খরচ')).join('')}${late.length ? `<li>${esc(MON[pm - 1])} মাসের শেষ পর্যন্ত খরচ বসানো হয়নি: ${late.map(x => esc(x.label)).join(', ')} — না বসালে নোটে আগের মাসের সংখ্যা যাবে।</li>` : ''}</ul></div>`;
+}
+
 // ---------- পাতা ----------
 const FL = {pl: 'ho'};
 const stat = (a, s) => {
@@ -118,6 +136,7 @@ export async function render() {
     <b>সিএসডি বাজেট</b><select class="sel" id="bYr" style="max-width:110px">${yrs.map(y => `<option value="${y}"${y === YR ? ' selected' : ''}>${bn(y)}</option>`).join('')}</select>
     <button class="btn sm" data-act="budNewYear">নতুন বছর যোগ</button><button class="btn sm" data-act="budCopyPrev">গত বছরের খাত কপি</button>
     <div class="sp"></div><button class="btn sm" data-act="budImpLocal">এই ডিভাইসের পুরোনো শাখা-বাজেট আমদানি</button></div>
+  ${budWarn(YR)}
   ${LOADERR ? `<div class="err" style="margin-bottom:10px">বাজেট লোড করা যায়নি (${esc(LOADERR)})। ইন্টারনেট/লগইন বা অনুমতি দেখুন।</div>` : ''}
   <div class="card" style="padding:12px 14px;margin-bottom:14px"><div class="row" style="gap:8px"><b>মূলধনী বাজেট</b><span class="mut sm">সব কার্যালয় ও শাখার জন্য একটিই</span></div>
     <div id="bCap">${tableHtml('cap', o.cap, YR)}</div><div style="margin-top:8px"><button class="btn sm" data-act="budAddHead" data-sec="cap">+ মূলধনী খাত যোগ</button></div></div>

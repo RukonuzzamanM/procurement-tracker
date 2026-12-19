@@ -4,7 +4,9 @@ import {loadPurchases, loadUsers} from './data.js';
 import {range, tfBar, tfLabel, after as tfAfter, purData, showDD} from './dash.js';
 import {METHODS, TYPES} from './defaults.js';
 import {audit} from './fb.js';
-import {loadExtra, budgetUse} from './extras.js';
+import {loadExtra} from './extras.js';
+import {prevMonth} from './monthly.js';
+import {loadBud, budSummary} from './budget.js';
 
 let SECS = [], DR = [];
 // ক্লিকে বিস্তারিত উইন্ডো: তালিকাটি মনে রেখে data-d দিয়ে বের করা হয়
@@ -81,7 +83,7 @@ function section(title, chart, head, rows, opt = {}) {
 
 export async function render() {
   const adm = isAdmin();
-  const [ps] = await Promise.all([loadPurchases(true), adm ? loadUsers() : null, loadExtra()]);
+  const [ps] = await Promise.all([loadPurchases(true), adm ? loadUsers() : null, loadExtra(), loadBud()]);
   const rg = range();
   const inR = ps.filter(p => { if (!rg) return true; const d = dt(p); return d && d >= rg.a && d < rg.b; });
   const live = inR.filter(p => p.status !== 'cancelled'), cx = inR.length - live.length, done = inR.filter(p => p.status === 'completed').length, running = inR.filter(p => p.status === 'running').length;
@@ -114,7 +116,7 @@ export async function render() {
   }).filter(r => r[1]);
   const dn = (arr, colOf, tt) => arr.map((e, i) => ({label: e.label, title: `${e.label} — ${tt}`, list: e.list, v: e.est, t: short(e.est), c: colOf(e, i)}));
   const totEst = est;
-  const byBud = budgetUse(inR);
+  const L = 1e5, byBud = budSummary(new Date().getFullYear()).filter(e => e.alloc > 0).map(e => ({label: e.label, bud: e.alloc * L, spent: e.spent * L, left: e.rem * L, pct: e.pct, list: []}));
 
   const body = kpis
     + `<div class="rgrid">`
@@ -124,13 +126,13 @@ export async function render() {
     + section(t('rep.s.month'), columns(byMonth.slice(-12)), H(t('rep.c.month')), byMonth.map(R), {...opt, ents: byMonth})
     + section(t('rep.s.status'), donut([{label: t('st.running'), list: inR.filter(p => p.status === 'running'), v: running, c: '#4A5BD4'}, {label: t('st.completed'), list: inR.filter(p => p.status === 'completed'), v: done, c: '#1D9E75'}, {label: t('st.cancelled'), list: inR.filter(p => p.status === 'cancelled'), v: cx, c: '#D8503A'}], dig(inR.length), t('dash.t.n')), [t('f.status'), t('dash.t.n')], [[t('st.running'), running], [t('st.completed'), done], [t('st.cancelled'), cx]], {bar: 1, sum: [1], count: [1], total: true, ents: [{label: t('st.running'), list: inR.filter(p => p.status === 'running')}, {label: t('st.completed'), list: inR.filter(p => p.status === 'completed')}, {label: t('st.cancelled'), list: inR.filter(p => p.status === 'cancelled')}]})
     + section(t('rep.s.item'), hbars(byItem, e => e.est, (e, i) => PAL[i % PAL.length], t('rep.s.item')), H(t('pur.item')), byItem.map(R), {...opt, ents: byItem})
-    + (byBud.length ? section(t('rep.s.budget'), hbars(byBud, e => e.pct, (e, i) => (e.pct >= 100 ? '#D8503A' : e.pct >= 90 ? '#E0A526' : '#1D9E75'), t('rep.s.budget'), v => dig(v) + '%'), [t('pur.item'), t('rep.c.budget'), t('dash.t.est'), t('dash.t.billed'), t('dash.t.paid'), t('rep.c.left'), t('rep.c.used')],
-        byBud.map(e => [e.label, e.bud, e.est, e.billed, e.paid, e.left, e.pct]), {bar: 6, sum: [1, 2, 3, 4, 5], ents: byBud}) : `<div class="card rcard"><div class="rhd"><h3>${esc(t('rep.s.budget'))}</h3></div><div class="mut sm">${esc(t('rep.budget.none'))}</div></div>`)
+    + (byBud.length ? section(t('rep.s.budget') + ' (“বাজেট” পাতা থেকে)', hbars(byBud, e => e.pct, e => (e.pct >= 100 ? '#D8503A' : e.pct >= 85 ? '#E0A526' : '#1D9E75'), t('rep.s.budget'), v => dig(v) + '%'), ['খাত', t('rep.c.budget'), 'এ পর্যন্ত খরচ', t('rep.c.left'), t('rep.c.used')],
+        byBud.map(e => [e.label, e.bud, e.spent, e.left, e.pct]), {bar: 4, sum: [1, 2, 3]}) : `<div class="card rcard"><div class="rhd"><h3>${esc(t('rep.s.budget'))}</h3></div><div class="mut sm">“বাজেট” পাতায় এ বছরের বরাদ্দ দেওয়া হয়নি।</div></div>`)
     + section(t('rep.s.vendor'), hbars(byVendor, e => e.award, (e, i) => PAL[i % PAL.length], t('rep.s.vendor')), [t('pur.vendor'), t('dash.t.n'), t('dash.t.est'), t('dash.t.award'), t('dash.t.billed'), t('dash.t.paid'), t('st.cancelled')], byVendor.map(R), {bar: 3, sum: [1, 2, 3, 4, 5], count: [1], ents: byVendor})
     + (adm ? section(t('rep.s.user'), hbars(byUser, e => e.est, (e, i) => PAL[i % PAL.length], t('rep.s.user')), H(t('pur.owner')), byUser.map(R), {...opt, ents: byUser}) : '')
     + section(t('rep.s.days'), '', [t('pur.method'), t('rep.c.done'), t('rep.c.avg'), t('rep.c.max')], days, {bar: 2});
   return `<div class="print-only" style="margin-bottom:8px"><b>${esc(t('nav.reports'))}</b> · ${esc(tfLabel())} · ${esc(fdate(new Date()))}</div>
-    <div id="pBar"><div class="row rtop"><div style="flex:1">${tfBar()}</div><button class="btn" data-act="rCsv">${esc(t('rep.excel'))}</button><button class="btn pri" data-act="rPrint">${esc(t('rep.print'))}</button></div></div>
+    <div id="pBar"><div class="row rtop"><div style="flex:1">${tfBar()}</div><input class="inp" type="month" id="mxM" value="${prevMonth()}" title="মাসিক Excel — কোন মাস" style="width:150px"><button class="btn" data-act="mxXls" title="সেই মাসের ক্রয়, বিল ও কেস">মাসিক Excel</button><button class="btn" data-act="rCsv">${esc(t('rep.excel'))}</button><button class="btn pri" data-act="rPrint">${esc(t('rep.print'))}</button></div></div>
     <div class="hint" style="margin-bottom:12px">${esc(t('rep.note'))} ${esc(t('rep.click'))}.</div>${body}`;
 }
 export function after() { tfAfter(); }

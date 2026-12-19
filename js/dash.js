@@ -1,4 +1,6 @@
 // ড্যাশবোর্ড (পর্ব ১: সারাংশ ও সেটআপের অবস্থা; ক্রয়ের হিসাব পর্ব ৪-এ)
+import {monthlyCard} from './monthly.js';
+import {pendingCard} from './rfq.js';
 import {csvCell, S, ACT, esc, t, toast, dig, short, money, fdate, isAdmin, pick, $, openDrawer, stChip} from './state.js';
 import {refresh} from './nav.js';
 import {pendingItems} from './items.js';
@@ -91,9 +93,11 @@ export async function render() {
   if (pending && adm) warn.push(t('dash.w.pending', {n: dig(pending)}));
   const pi = pendingItems(ps); if (pi.length && adm) warn.push(t('dash.w.items', {n: dig(pi.length)}));
   if (adm) { const lb = Number(localStorage.getItem('pt_lastbackup') || 0); if (!lb || Date.now() - lb > 30 * 864e5) warn.push(t('dash.w.backup')); }
+  const pcard = await pendingCard();
   return `
   <div class="row" style="margin-bottom:12px"><div><div style="font-size:16px;font-weight:600">${esc(t('dash.hello', {name: S.profile.name || S.profile.email}))}</div><div class="mut sm">${esc(pick(st.org.bn, st.org.en))}</div></div></div>
   ${tfBar()}
+  ${monthlyCard()}
   ${warn.length && adm ? `<div class="note" style="margin-bottom:16px"><b>${esc(t('dash.todo'))}</b><ul style="margin:4px 0 0 18px;padding:0">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
   <div class="cards4">${METHODS.map(m => { const x = MS.find(z => z.m === m); return `<div class="stat mcard" data-act="dCard" data-k="${m}" style="border-left-color:${MC[m]}"><div class="k">${m === 'direct' ? 'Direct' : m.toUpperCase()}</div><div class="v">${dig(x.n)}</div><div class="s">${x.n ? esc(short(x.sum) + ' · ' + t('dash.m.sub', {r: dig(x.r), c: dig(x.c)})) : esc(t('dash.m.none'))}</div></div>`; }).join('')}</div>
   <div class="cards4">
@@ -102,14 +106,11 @@ export async function render() {
     ${adm ? `<div class="stat" data-act="dCard" data-k="users"><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
     <div class="stat"><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:16px;padding-top:4px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div><div class="s">${esc(t('dash.codefmt.s'))}</div></div>
   </div>
+  ${pcard}
   ${todoCard(ps, p => { const k = nextKey(p); return k ? t('stage.' + k) : ''; })}
   ${alerts}
   ${tbl}
-  ${recent}
-  <div class="card"><h3>${esc(t('dash.road'))}</h3><ol class="road" style="margin:0 0 0 18px;padding:0">
-    <li><b>${esc(t('road.1'))}</b> — ${esc(t('road.1d'))} <span class="chip ok">${esc(t('road.done'))}</span></li>
-    <li><b>${esc(t('road.2'))}</b> — ${esc(t('road.2d'))} <span class="chip ok">${esc(t('road.done'))}</span></li><li><b>${esc(t('road.3'))}</b> — ${esc(t('road.3d'))} <span class="chip ok">${esc(t('road.done'))}</span></li>
-    <li><b>${esc(t('road.4'))}</b> — ${esc(t('road.4d'))} <span class="chip ok">${esc(t('road.done'))}</span></li><li><b>${esc(t('road.5'))}</b> — ${esc(t('road.5d'))} <span class="chip ok">${esc(t('road.done'))}</span></li></ol></div>`;
+  ${recent}`;
 }
 
 let CTX = null;

@@ -313,6 +313,16 @@ export async function openNew(pre, tid) {
   const tsel = $('#fpTpl'); if (tsel) tsel.onchange = () => ACT.tplPick(tsel);
   if (pre) { const setv = (id, v) => { const e = $('#' + id); if (e) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }; setv('fpItem', pre.item || ''); setv('fpEst', pre.estimate || ''); setv('fpTitle', pre.title || ''); setv('fpDept', pre.dept || ''); if (pre.notes) setv('fpNotes', pre.notes); }
 }
+// একই সরবরাহকারীর একই বিল নম্বর, অথবা একই টাকার বিল ৪৫ দিনের মধ্যে — দ্বৈত বিলের সন্দেহ
+function dupBills(p, no, d, a) {
+  const vk = x => String(x.vendorId || x.vendorName || '').trim().toLowerCase(), v = vk(p), t0 = Date.parse(d), out = [];
+  if (!v) return out;
+  (S.purchases || []).forEach(q => { if (vk(q) !== v) return; (q.bills || []).forEach(b => {
+    const near = Math.abs(Date.parse(b.d) - t0) <= 45 * 864e5;
+    if (String(b.no || '').trim().toLowerCase() === no.toLowerCase() || (Number(b.a) === Number(a) && near)) out.push(`${q.code}: বিল ${b.no} (${b.d}, ${money(b.a)})`);
+  }); });
+  return out;
+}
 Object.assign(ACT, {
   pOpen: async el => { if (!S.purchases) await loadPurchases(); showDrawer(el.dataset.p); },
   pNew: async () => { await openNew(null); },
@@ -510,6 +520,8 @@ Object.assign(ACT, {
     const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return;
     const no = $('#bNo').value.trim().slice(0, 40), d = $('#bD').value, a = num($('#bA').value);
     if (!no || !/^\d{4}-\d\d-\d\d$/.test(d) || a == null) return toast(t('pur.err.b'), true);
+    const dup = dupBills(p, no, d, a);
+    if (dup.length && !await ask(`সম্ভাব্য দ্বৈত বিল: ${dup.slice(0, 3).join(' · ')}। তবুও এই বিল যোগ করবেন?`, 'যোগ করুন', true)) return;
     try { auditNext('purchaseEdit', `${t('pur.b.add')}: ${no} ${a}`, p.code); await txUpd(p.id, c => { if ((c.bills || []).length >= 12) throw stale(); return {bills: [...(c.bills || []), {no, d, a, pd: '', pa: 0, ref: ''}]}; }); closeModal(); await reopen(p.id); }
     catch (e) { toast(t('pur.err.stale'), true); closeModal(); refresh(); }
   },

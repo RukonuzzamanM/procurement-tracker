@@ -32,25 +32,82 @@ const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন']
 const STGT = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. অনুমোদন নোট'], ['tender', '৩. e-GP দরপত্র'], ['bids', '৪. দরদাতা (সাড়াদানকারী)'], ['award', '৫. অ্যাওয়ার্ড নোট'], ['wo', '৬. NOA'], ['bill', '৭. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৮. FAD']];
 const STGC = [['req', '১. চাহিদা ও মেশিন'], ['bids', '২. সরবরাহকারী, আইটেম ও বিল'], ['bill', '৩. বিল ও অফিস নোট'], ['fad', '৪. FAD']];
 const stages = c => (c.method === 'cash' ? (c.cat === 'copier' ? STGC : [['req', '১. চাহিদা']].concat(STGC.slice(1))) : isTender(c) ? STGT : STG0.filter(s => !(isDirect(c) && s[0] === 'award')).map(s => (isDirect(c) && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s)));
+// এডিটর (মোডাল) খোলা রেখেই প্রশ্ন: আলাদা স্তরে ছোট বাক্স
+function confirmBox(text, okLabel, danger) {
+  return new Promise(res => {
+    const w = document.createElement('div');
+    w.className = 'cbx-back'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true');
+    w.innerHTML = `<div class="modal cbx"><p>${esc(text)}</p><div class="foot"><button class="btn" data-c="0">বাতিল</button><button class="btn ${danger ? 'dng' : 'pri'}" data-c="1">${esc(okLabel || 'ঠিক আছে')}</button></div></div>`;
+    document.body.appendChild(w);
+    const done = v => { w.remove(); document.removeEventListener('keydown', kd, true); res(v); };
+    const kd = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    document.addEventListener('keydown', kd, true);
+    w.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { e.stopPropagation(); done(b.dataset.c === '1'); } });
+    w.querySelector('[data-c="1"]').focus();
+  });
+}
 // ---- লোড / সেভ ----
+// প্রতিটি কেস আলাদা ডকুমেন্টে: rfqCases/{id} (একটি ডকুমেন্টের ১ MB সীমা আর বাধা নয়)।
+// পুরনো ডেটা settings/rfq-এর ভিতরে ছিল — পড়া হয় দুই জায়গা থেকেই, নতুনটা জেতে; সুযোগমতো নতুন জায়গায় সরিয়ে পুরনো থেকে মুছে দেওয়া হয়।
+// নতুন জায়গায় লেখার অনুমতি (Firestore Rules) না থাকলে আগের মতো পুরনো ডকুমেন্টেই লেখা হয়।
+let SPLIT = null;   // null = এখনো জানা নেই, true = rfqCases চালু, false = অনুমতি নেই
+const clean = c => { const o = JSON.parse(JSON.stringify(c)); delete o._base; delete o._nm; delete o._new; return o; };
 export async function loadCases(force) {
   if (CASES && !force) return CASES;
-  let remote = {};
-  try { const sn = await F.D.getDoc(dref('settings', 'rfq')); remote = sn.exists() ? (sn.data().cases || {}) : {}; SYNC.state = 'ok'; SYNC.err = ''; }
-  catch (e) { SYNC.state = 'offline'; SYNC.err = e.code || e.message || ''; }
-  CASES = Object.assign({}, remote);
+  let legacy = {}, split = {}, ok = false;
+  try { const sn = await F.D.getDoc(dref('settings', 'rfq')); legacy = sn.exists() ? (sn.data().cases || {}) : {}; ok = true; }
+  catch (e) { SYNC.err = e.code || e.message || ''; }
+  try { const qs = await F.D.getDocs(F.D.collection(F.db, 'rfqCases')); qs.docs.forEach(d => { split[d.id] = d.data(); }); ok = true; if (SPLIT === null) SPLIT = true; }
+  catch (e) { if (e.code === 'permission-denied') SPLIT = false; }
+  SYNC.state = ok ? 'ok' : 'offline'; if (ok) SYNC.err = '';
+  CASES = {};
+  Object.keys(legacy).forEach(id => { CASES[id] = legacy[id]; });
+  Object.keys(split).forEach(id => { if (!CASES[id] || (split[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = split[id]; });
   const loc = jget(LK, {}), ids = Object.keys(loc);
   // অন্য কেউ পরে বদলালে পুরনো লোকাল কপি বাদ — নইলে flush নতুন কাজের উপর পুরনো কপি লিখে দিত
   ids.forEach(id => { if (!CASES[id] || (loc[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = loc[id]; else delete loc[id]; });
   jset(LK, loc);
-  if (ids.length && SYNC.state === 'ok') await flush();
+  if (ids.length && ok) await flush();
+  if (ok && SPLIT) migrate(legacy, split);
   return CASES;
 }
-async function write(map) { await F.D.setDoc(dref('settings', 'rfq'), Object.assign({cases: map}, stamp(S.me.uid)), {merge: true}); }
+// পুরনো ডকুমেন্টের কেস নতুন জায়গায় সরানো (পটভূমিতে, ব্যর্থ হলে পরের বার আবার)
+async function migrate(legacy, split) {
+  const ids = Object.keys(legacy); if (!ids.length) return;
+  const gone = {};
+  for (const id of ids) {
+    try {
+      if (!split[id] || (legacy[id].t || 0) > (split[id].t || 0)) await F.D.setDoc(dref('rfqCases', id), clean(CASES[id] || legacy[id]));
+      gone['cases.' + id] = F.D.deleteField();
+    } catch (e) { if (e.code === 'permission-denied') { SPLIT = false; break; } }
+  }
+  if (Object.keys(gone).length) { try { await F.D.updateDoc(dref('settings', 'rfq'), gone); } catch (e) { /* পরের বার */ } }
+}
+async function write(map) {
+  const ids = Object.keys(map);
+  if (SPLIT !== false) {
+    try { for (const id of ids) await F.D.setDoc(dref('rfqCases', id), clean(map[id])); SPLIT = true; return; }
+    catch (e) { if (e.code !== 'permission-denied') throw e; SPLIT = false; }
+  }
+  const m = {}; ids.forEach(id => { m[id] = clean(map[id]); });
+  await F.D.setDoc(dref('settings', 'rfq'), Object.assign({cases: m}, stamp(S.me.uid)), {merge: true});
+}
+// সংঘাত-যাচাই: কেস খোলার পর অন্য কেউ সেভ করে থাকলে জানানো
+async function remoteOf(id) {
+  try { const sn = await F.D.getDoc(dref('rfqCases', id)); if (sn.exists()) return sn.data(); } catch (e) { /* নিচে */ }
+  try { const sn = await F.D.getDoc(dref('settings', 'rfq')); return sn.exists() ? ((sn.data().cases || {})[id] || null) : null; } catch (e) { return null; }
+}
 export async function saveCase(c) {
-  delete c._nm; c.t = Date.now(); CASES[c.id] = c;
+  if (c._base) {
+    const r = await remoteOf(c.id);
+    if (r && (r.t || 0) > c._base) {
+      const keep = await confirmBox(`এই কেসটি আপনি খোলার পর অন্য কেউ সেভ করেছেন (${new Date(r.t).toLocaleString('bn-BD')})। আপনার পরিবর্তন রাখলে তাদের পরিবর্তন মুছে যাবে। আপনার পরিবর্তন রাখবেন? "বাতিল" চাপলে তাদের সর্বশেষ কপি খুলবে।`, 'আমারটা রাখুন', true);
+      if (!keep) { CASES[c.id] = r; if (ED && ED.id === c.id) { ED = JSON.parse(JSON.stringify(r)); ED._base = r.t || 0; cashFix(ED); drawEditor(); } toast('অন্যজনের সর্বশেষ কপি খোলা হয়েছে — আবার পরিবর্তন করে সেভ করুন'); throw Object.assign(new Error('conflict'), {silent: true}); }
+    }
+  }
+  delete c._nm; c.t = Date.now(); CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
   try { await write({[c.id]: c}); const loc = jget(LK, {}); delete loc[c.id]; jset(LK, loc); SYNC.state = 'ok'; SYNC.err = ''; return true; }
-  catch (e) { const loc = jget(LK, {}); loc[c.id] = c; jset(LK, loc); SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
+  catch (e) { const loc = jget(LK, {}); loc[c.id] = clean(c); jset(LK, loc); SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
 }
 export async function flush() {
   const loc = jget(LK, {}); if (!Object.keys(loc).length) { SYNC.state = 'ok'; return true; }
@@ -59,8 +116,12 @@ export async function flush() {
 const pend = () => Object.keys(jget(LK, {})).length;
 async function delCase(id) {
   delete CASES[id]; const loc = jget(LK, {}); delete loc[id]; jset(LK, loc);
-  try { await F.D.updateDoc(dref('settings', 'rfq'), {['cases.' + id]: F.D.deleteField()}); return true; } catch (e) { return false; }
+  let ok = false;
+  try { await F.D.deleteDoc(dref('rfqCases', id)); ok = true; } catch (e) { /* পুরনো জায়গা দেখি */ }
+  try { await F.D.updateDoc(dref('settings', 'rfq'), {['cases.' + id]: F.D.deleteField()}); ok = true; } catch (e) { /* না-ও থাকতে পারে */ }
+  return ok;
 }
+export const allCases = async () => { await loadCases(); return CASES; };
 
 // ---- নতুন কেস ----
 const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -73,7 +134,15 @@ function blank(cat) {
 const unitOf = it => it.u || 'unit';
 
 // ---- পাতা: কেস তালিকা ----
-const stageOf = c => { const k = calcCase(c, loadSet()); return c.fadDone ? 'শেষ' : c.billAmt || c.wccNo ? 'বিল' : c.woNo && k.w && c.woIssued ? 'কার্যাদেশ হয়েছে' : k.w ? 'অনুমোদন/কার্যাদেশ' : k.bids.some(b => b.tot > 0) ? 'তুলনা' : k.est ? 'প্রাক্কলন' : 'নতুন'; };
+const stageOf = c => { const k = calcCase(c, loadSet()); if (c.method === 'cash') return c.fadDone ? 'শেষ' : c.noteDone ? 'নোট হয়েছে — FAD বাকি' : k.bill > 0 ? 'বিল প্রস্তুত — নোট বাকি' : 'নতুন'; return c.fadDone ? 'শেষ' : c.billAmt || c.wccNo ? 'বিল' : c.woNo && k.w && c.woIssued ? 'কার্যাদেশ হয়েছে' : k.w ? 'অনুমোদন/কার্যাদেশ' : k.bids.some(b => b.tot > 0) ? 'তুলনা' : k.est ? 'প্রাক্কলন' : 'নতুন'; };
+const stageCls = s => (s === 'শেষ' ? 'ok' : s === 'নতুন' ? '' : /বিল|নোট হয়েছে|কার্যাদেশ হয়েছে/.test(s) ? 'acc' : 'warn');
+// প্রতিটি ধাপ শেষ হয়েছে কিনা (ধাপ-বোতামে ✓ ও "পরের কাজ" দেখাতে)
+function stepDone(c, key) {
+  const k = calcCase(c, loadSet());
+  return key === 'req' ? !!(String(c.placeBn || '').trim() && (c.items || []).some(it => String(it.n || '').trim()) && (c.method === 'cash' || k.est > 0))
+    : key === 'quote' ? !!c.quoteDone : key === 'tender' ? !!(c.tenderPub || c.egpId) : key === 'bids' ? (c.method === 'cash' ? k.bill > 0 && !!String(((c.bids || [])[0] || {}).v || '').trim() : !!k.w || k.bids.some(b => b.tot > 0))
+      : key === 'award' ? !!c.awardDone : key === 'wo' ? !!c.woIssued : key === 'bill' ? !!(c.billDone || c.noteDone) : key === 'fad' ? !!c.fadDone : false;
+}
 const statusHtml = () => {
   const p = pend();
   if (SYNC.state === 'ok' && !p) return `<span class="chip dot st-ok">Firebase-এ সংরক্ষিত</span>`;
@@ -85,7 +154,7 @@ function rowsHtml() {
   L.sort((a, b) => (b.t || 0) - (a.t || 0));
   if (!L.length) return `<tr><td colspan="6" class="mut3" style="text-align:center;padding:18px">কোনো আরএফকিউ ক্রয় নেই। "+ নতুন ক্রয়" দিয়ে শুরু করুন।</td></tr>`;
   return L.map(c => { const k = calcCase(c, st); return `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td>${esc(catName(c.cat))}</td>
-    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td><span class="chip">${esc(stageOf(c))}</span>${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
+    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td>${(sg => `<span class="chip ${stageCls(sg)}">${esc(sg)}</span>`)(stageOf(c))}${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
 }
 export async function render() {
   await loadCases(); await loadCat(); await loadMach();
@@ -171,7 +240,7 @@ function tabHtml(c) {
   const st = loadSet(), k = calcCase(c, st);
   if (TAB === 'req') {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
-    return `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
+    return `${c._new ? copyFromHtml(c) : ''}<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
     ${copBlock(c)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — যেমন: নাটোর শাখা', c.placeBn, {w: 200})}${fld('placeEn', 'Branch/Division (English) — Natore Branch', c.placeEn, {w: 200})}</div>
     ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
@@ -224,7 +293,9 @@ function drawEditor() {
   if (isDirect(ED) && TAB === 'award') TAB = 'wo';
   if (!isTender(ED) && TAB === 'tender') TAB = 'quote';
   if (ED.method === 'cash' && (TAB === 'quote' || TAB === 'award' || TAB === 'wo' || TAB === 'tender')) TAB = 'bill';
-  const tabs = stages(ED).map(s => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}" data-act="rqTab" data-t="${s[0]}">${esc(s[1])}</button>`).join(' ');
+  const SG = stages(ED), nx = SG.filter(s => !stepDone(ED, s[0]))[0];
+  const tabs = SG.map((s, i) => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}${stepDone(ED, s[0]) ? ' done' : ''}" data-act="rqTab" data-t="${s[0]}" title="Alt+${i + 1}">${stepDone(ED, s[0]) ? '✓ ' : ''}${esc(s[1])}</button>`).join(' ')
+    + `<div class="mut sm" style="margin-top:6px">${nx ? 'পরের কাজ: <b>' + esc(nx[1].replace(/^[০-৯]+\.\s*/, '')) + '</b>' : '<b style="color:#15803d">সব ধাপ শেষ ✓</b>'} · <span class="mut3">Ctrl+S সংরক্ষণ · Alt+১–৯ ধাপ বদল</span></div>`;
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${barHtml(ED)} <button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
@@ -330,6 +401,64 @@ function cashFix(c) {
   const R = (c.bids && c.bids[0] && c.bids[0].rates) || [];
   c.items.forEach((it, i) => { if (R[i] !== '' && R[i] != null) it.r = R[i]; });
 }
+// ছাপার আগে: দরকারি ঘর ফাঁকা কিনা, আর একই সরবরাহকারী-একই টাকার আরেকটি কেস কাছাকাছি তারিখে আছে কিনা
+function missingFor(c, key) {
+  const m = [], k = calcCase(c, loadSet());
+  if (!String(c.placeBn || '').trim()) m.push('স্থান (বিভাগ/শাখা)');
+  if (!String(c.titleBn || '').trim()) m.push('শিরোনাম');
+  if (!String(c.reqRef || '').trim()) m.push('চাহিদাপত্রের সূত্র নং');
+  if (!c.reqDate) m.push('চাহিদাপত্রের তারিখ');
+  if (!(c.items || []).some(it => String(it.n || '').trim())) m.push('আইটেম');
+  if (key === 'cashnote') {
+    if (!String(((c.bids || [])[0] || {}).v || '').trim()) m.push('সরবরাহকারীর নাম');
+    if (!(k.bill > 0)) m.push('আইটেমের দর / বিলের টাকা');
+  }
+  return m;
+}
+function dupCases(c) {
+  if (c.method !== 'cash') return [];
+  const st = loadSet(), me = calcCase(c, st), v = String(((c.bids || [])[0] || {}).v || '').trim().toLowerCase(), d0 = Date.parse(c.billNoteDate || today());
+  if (!v || !(me.bill > 0)) return [];
+  return Object.keys(CASES || {}).map(id => CASES[id]).filter(o => o.id !== c.id && o.method === 'cash' && String(((o.bids || [])[0] || {}).v || '').trim().toLowerCase() === v
+    && Math.abs(Date.parse(o.billNoteDate || new Date(o.t || 0).toISOString()) - d0) <= 45 * 864e5 && Math.abs(calcCase(o, st).bill - me.bill) < 1).map(o => `${o.titleBn || o.id} (${o.billNoteDate || '—'})`);
+}
+async function preCheck(key) {
+  const m = missingFor(ED, key);
+  if (m.length && !await confirmBox(`এই ঘরগুলো ফাঁকা: ${m.join(', ')}। নথিতে ফাঁকা জায়গা থাকবে। তবুও খুলবেন?`, 'তবুও খুলুন')) return false;
+  const d = key === 'cashnote' ? dupCases(ED) : [];
+  if (d.length && !await confirmBox(`একই সরবরাহকারী ও একই টাকার আরেকটি নগদ বিল ৪৫ দিনের মধ্যে আছে: ${d.slice(0, 3).join(' · ')}। দ্বৈত বিল নয় তো? তবুও খুলবেন?`, 'তবুও খুলুন', true)) return false;
+  return true;
+}
+// ফটোকপিয়ার পাতা থেকে: নির্দিষ্ট মেশিনের জন্য নতুন নগদ ক্রয় (যন্ত্রাংশ/টোনার) খোলা
+export async function newCopierCase(o) {
+  if (!/^#\/rfq/.test(location.hash)) location.hash = '#/rfq';
+  await loadCases(); await loadMach(); await loadCat(); try { await loadVendors(); } catch (e) { /* — */ }
+  ED = blank('copier'); ED._new = true; ED.method = 'cash'; ED.ckind = o.kind || 'parts'; ED.titleBn = '';
+  if (o.cdiv) ED.cdiv = o.cdiv; if (o.cmach && machineById(o.cmach)) ED.cmach = o.cmach;
+  copAuto('rq_cmachT', ''); TAB = 'req'; drawEditor();
+}
+// "আগের কেস থেকে কপি": একই ধরনের কাজ বারবার হলে (যেমন একই মেশিনের টোনার) — তারিখ, সূত্র, ধাপ-চিহ্ন বাদে সব আসে
+function copyFromHtml(c) {
+  const L = Object.keys(CASES || {}).map(k => CASES[k]).filter(o => o.id !== c.id).sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 40);
+  if (!L.length) return '';
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;padding:8px;border:1px dashed var(--border);border-radius:8px"><div class="fld" style="flex:1;min-width:240px"><label class="lbl" for="rq_copyFrom">আগের কেস থেকে কপি (ঐচ্ছিক)</label><select class="sel" id="rq_copyFrom"><option value="">— বাছুন —</option>${L.map(o => `<option value="${esc(o.id)}">${esc((o.placeBn || '—') + ' · ' + (o.titleBn || '') + (o.billNoteDate ? ' · ' + o.billNoteDate : ''))}</option>`).join('')}</select></div><button class="btn sm" data-act="rqCopy">কপি করুন</button></div>`;
+}
+const COPYK = ['cat', 'method', 'cap', 'ckind', 'cdiv', 'cmach', 'bhead', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reason', 'offK', 'comm', 'model', 'pitem'];
+function copyFrom(src) {
+  const o = JSON.parse(JSON.stringify(src));
+  COPYK.forEach(k => { if (o[k] !== undefined) ED[k] = o[k]; });
+  ED.items = (o.items || []).map(it => ({n: it.n, q: it.q, u: it.u, r: it.r, w: it.w, sp: it.sp || [], bn: it.bn}));
+  if (o.method === 'cash' || isDirect(o)) ED.bids = [{v: ((o.bids || [])[0] || {}).v || '', addr: ((o.bids || [])[0] || {}).addr || '', date: '', rates: [], brand: []}];
+}
+// ড্যাশবোর্ডের "অসমাপ্ত ক্রয়-কেস" কার্ড: FAD হয়নি এমন কেস, পুরনোটা আগে, পরের কাজসহ
+export async function pendingCard() {
+  try { await loadCases(); } catch (e) { return ''; }
+  const L = Object.keys(CASES || {}).map(k => CASES[k]).filter(c => !c.fadDone).sort((a, b) => (a.t || 0) - (b.t || 0));
+  if (!L.length) return '';
+  const nextOf = c => { const n = stages(c).filter(s => !stepDone(c, s[0]))[0]; return n ? n[1].replace(/^[০-৯]+\.\s*/, '') : 'FAD'; };
+  const age = c => Math.floor((Date.now() - (c.t || Date.now())) / 864e5);
+  return `<div class="card"><h3>অসমাপ্ত ক্রয়-কেস (${dig(L.length)})</h3><table class="tbl"><tbody>${L.slice(0, 8).map(c => `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td class="sm">পরের কাজ: <b>${esc(nextOf(c))}</b></td><td class="sm ${age(c) > 14 ? 'mut' : 'mut3'}" style="white-space:nowrap">${age(c) > 14 ? '⚠ ' : ''}${dig(age(c))} দিন আগে বদল</td></tr>`).join('')}</tbody></table>${L.length > 8 ? `<div class="mut3 sm" style="margin-top:6px">আরও ${dig(L.length - 8)}টি — “নতুন ক্রয়” পাতায় দেখুন</div>` : ''}</div>`;
+}
 function docCase(c) { return c.cat === 'copier' ? Object.assign({}, c, {items: (c.items || []).map(it => Object.assign({}, it, {n: it.bn || bnName(it.n)}))}) : c; }
 function rowBn(row) {
   const bn = row.querySelector('[data-f=bn]'); if (!bn || bn.dataset.ed) return;
@@ -342,7 +471,7 @@ function rowCmp(row) {
   const it = n ? allItems(ED.cat).filter(x => x.id === itemId(ED.cat, n))[0] : null, st = it ? hStats(it) : null;
   if (!st) { box.textContent = ''; return; }
   const diff = r && st.last ? Math.round((r - st.last) / st.last * 100) : null;
-  box.innerHTML = `আগের দর: শেষ ${esc(money(st.last))} · ${esc(money(st.min))} – ${esc(money(st.max))} (${esc(bnDig(st.n))}টি রেকর্ড)${diff == null ? '' : diff === 0 ? ' · <b>শেষ দরের সমান</b>' : diff > 0 ? ` · <b style="color:#b45309">শেষ দরের চেয়ে ${esc(bnDig(diff))}% বেশি</b>` : ` · <b style="color:#15803d">শেষ দরের চেয়ে ${esc(bnDig(-diff))}% কম</b>`}`;
+  box.innerHTML = `আগের দর: শেষ ${esc(money(st.last))} · ${esc(money(st.min))} – ${esc(money(st.max))} (${esc(bnDig(st.n))}টি রেকর্ড)${r && st.max && r > st.max * 1.2 ? ' · <b style="color:#b91c1c">⚠ আগের সর্বোচ্চ দরের চেয়েও ২০%+ বেশি — যাচাই করুন</b>' : ''}${diff == null ? '' : diff === 0 ? ' · <b>শেষ দরের সমান</b>' : diff > 0 ? ` · <b style="color:#b45309">শেষ দরের চেয়ে ${esc(bnDig(diff))}% বেশি</b>` : ` · <b style="color:#15803d">শেষ দরের চেয়ে ${esc(bnDig(-diff))}% কম</b>`}`;
 }
 function rowSearch(inp, all) {
   const r = rowOf(inp); if (!r) return; const box = sgBox(r.row), q = all ? '' : inp.value.trim();
@@ -407,9 +536,10 @@ Object.assign(ACT, {
   rqFilter: el => { FL.cat = el.dataset.c; refresh(); },
   rqRetry: async () => { await loadCases(true); await flush(); refresh(); },
   rqNew: async () => { await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = blank(FL.cat || 'ac'); ED._new = true; TAB = 'req'; drawEditor(); },
-  rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); cashFix(ED); TAB = 'req'; drawEditor(); },
+  rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); ED._base = c.t || 0; cashFix(ED); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },
+  rqCopy: () => { const id = ($('#rq_copyFrom') || {}).value; if (!id || !CASES[id]) return toast('একটি কেস বাছুন'); readForm(); copyFrom(CASES[id]); toast('কপি হয়েছে — তারিখ, সূত্র নং ও দর মিলিয়ে নিন'); drawEditor(); },
   rqItList: el => { const row = el.closest('.rq-it'); if (row) rowSearch(row.querySelector('[data-f=n]'), true); },
   rqNmToggle: () => { readForm(); ED._nm = !ED._nm; drawEditor(); },
   rqNmSave: async el => {
@@ -442,7 +572,7 @@ Object.assign(ACT, {
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqSaveClose: async () => { readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); await loadBud(); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMkPur: async () => { readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
@@ -470,3 +600,20 @@ Object.assign(ACT, {
     if (ch) { await saveCase(ED); if (ED.pcode) { const sy = await syncCase(ED); if (sy.state === 'warn') toast(sy.msg, true); else if (sy.changed) toast(sy.msg); } }
   },
 });
+
+// ---- কিবোর্ড: এডিটর খোলা থাকলে ----
+// Ctrl+S = সংরক্ষণ (খোলা থাকে) · Ctrl+P = এই ধাপের প্রথম নথি · Alt+১–৯ = ধাপ বদল · Esc = সংরক্ষণ করে বন্ধ (পরিবর্তন হারায় না)
+document.addEventListener('keydown', ev => {
+  if (!ED || !document.querySelector('#modalBack .rqmodal') || document.querySelector('.cbx-back')) return;
+  const k = ev.key, dg = (ev.code || '').replace(/^(Digit|Numpad)/, '');
+  if ((ev.ctrlKey || ev.metaKey) && (k === 's' || k === 'S')) {
+    ev.preventDefault(); readForm(); const keepTab = TAB;
+    saveCase(ED).then(ok => { toast(ok ? 'সংরক্ষিত' : 'এই ব্রাউজারে জমা আছে — নেট এলে Firebase-এ যাবে', !ok); TAB = keepTab; }).catch(e => { if (!e || !e.silent) toast('সংরক্ষণ হয়নি', true); });
+  } else if ((ev.ctrlKey || ev.metaKey) && (k === 'p' || k === 'P')) {
+    const b = document.querySelector('#modalBack .rqmodal [data-act="rqDoc"]'); if (b) { ev.preventDefault(); b.click(); }
+  } else if (ev.altKey && /^[1-9]$/.test(dg)) {
+    const SG = stages(ED), s = SG[Number(dg) - 1]; if (s) { ev.preventDefault(); readForm(); TAB = s[0]; drawEditor(); }
+  } else if (k === 'Escape') {
+    ev.stopPropagation(); ev.preventDefault(); const b = document.querySelector('#modalBack .rqmodal [data-act="rqSaveClose"]'); if (b) b.click();
+  }
+}, true);

@@ -75,7 +75,7 @@ function machinesHtml(c) {
     .sort((a, b) => divBn(branchOf(a)).localeCompare(divBn(branchOf(b)), 'bn'));
   if (!list.length) return `<tr><td colspan="6" class="empty">কিছু পাওয়া যায়নি</td></tr>`;
   return list.map(m => { const lv = levelOf(m); return `<tr><td><b>${esc(divBn(branchOf(m)))}</b><div class="mut3 sm">${lv ? 'লেভেল-' + esc(dig(lv)) : ''}</div></td><td>${esc((m.brand + ' ' + m.model).replace(/\b(Toshiba)\s+\1\b/i, '$1'))}<div class="mut3 sm mono">${esc(m.serial)}</div></td>
-    <td class="r">${dig(cnt[m.id] || 0)}</td><td class="sm">${esc(dfmt(last[m.id] || ''))}</td><td class="r" style="white-space:nowrap"><button class="btn sm pri" data-act="cpNew" data-m="${esc(m.id)}">নতুন বিল / নথি</button></td></tr>`; }).join('');
+    <td class="r">${dig(cnt[m.id] || 0)}</td><td class="sm">${esc(dfmt(last[m.id] || ''))}</td><td class="r" style="white-space:nowrap"><button class="btn sm pri" data-act="cpNew" data-m="${esc(m.id)}" title="নতুন ক্রয় এডিটরে খুলবে">নতুন বিল / নথি</button> <button class="btn sm" data-act="cpOld" data-m="${esc(m.id)}" title="আগের সরাসরি নথি-ফর্ম">পুরনো ফর্ম</button></td></tr>`; }).join('');
 }
 export async function render() {
   const c = jget();
@@ -109,7 +109,9 @@ export function after() {
 
 Object.assign(ACT, {
   cpDocs: el => { const c = jget(); const e = c && c.expenses.find(x => x.id === el.dataset.p); if (!e) return; chooser(ctxFromExpense(c, e)); },
-  cpNew: el => { const c = jget(), m = c && c.machines[el.dataset.m]; if (m) chooser(ctxFromMachine(c, m)); },
+  // নতুন বিল এখন "নতুন ক্রয়" এডিটরে (ধাপে ধাপে, দর-ইতিহাস ও বাজেটসহ); পুরনো নথি-ফর্ম "পুরনো ফর্ম" বোতামে
+  cpNew: async el => { const c = jget(), m = c && c.machines[el.dataset.m]; if (!m) return; const {newCopierCase} = await import('./rfq.js'); await newCopierCase({cdiv: divBn(branchOf(m)), cmach: el.dataset.m}); },
+  cpOld: el => { const c = jget(), m = c && c.machines[el.dataset.m]; if (m) chooser(ctxFromMachine(c, m)); },
   cpTab: async el => { FL.tab = el.dataset.v; (await import('./nav.js')).refresh(); },
   cpClear: async () => { if (!await ask('সংরক্ষিত ফটোকপিয়ার ফাইল এই ব্রাউজার থেকে সরাবেন? (ডাটাবেসের কিছু বদলাবে না)', t('btn.delete'), true)) return; localStorage.removeItem(KEY); (await import('./nav.js')).refresh(); },
   cpPur: async el => {
