@@ -1,7 +1,7 @@
 // আরএফকিউ (কোটেশন) ক্রয়ের নথির ছাঁচ: প্রাক্কলন রিপোর্ট, কোটেশন আহ্বানের নোট, অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট,
 // ইংরেজি কার্যাদেশ (মূল + Duplicate), বিল ও প্রাক-নিরীক্ষা নোট, FAD পত্র। এখানে শুধু হিসাব ও এইচটিএমএল; ডিওএম/ডেটা নেই।
 import {esc} from './state.js';
-import {bnDig, num, grp, bnTk, enTk, bnTkWords, bnDate, bnSlash, enDate, toDate, hundredths, lakhH, bnFix, bnWords} from './bn.js';
+import {isoDate, bnDig, num, grp, bnTk, enTk, bnTkWords, bnDate, bnSlash, enDate, toDate, hundredths, lakhH, bnFix, bnWords} from './bn.js';
 import {approver, billApprover} from './docset.js';
 import {findOff} from './officers.js';
 import {budLookup} from './budget.js';
@@ -42,7 +42,7 @@ const budget = (c, st, amount, cap, asOfKey) => {
   if (isBrRev(c, cap)) { a = 0; sp = 0; } // শাখার রাজস্ব বাজেট শুধু "বাজেট" পাতা থেকে; না থাকলে শূন্য
   const alloc = hundredths(a), spent = hundredths(sp), rem = alloc - spent;
   let head = cap ? st.headC : st.head;
-  const dt = c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || '', lk = budLookup(c, cap, /^\d{4}-/.test(dt) ? dt : new Date().toISOString().slice(0, 10));
+  const dt = c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || '', lk = budLookup(c, cap, /^\d{4}-/.test(dt) ? dt : isoDate(new Date()));
   if (lk) { head = lk.head; { const nd = new Date(/^\d{4}-/.test(dt) ? dt : Date.now()); const pm = new Date(nd.getFullYear(), nd.getMonth(), 0); asOf = lk.asOf || asOf || pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0') + '-' + String(pm.getDate()).padStart(2, '0'); } const al = hundredths(lk.alloc), sp2 = hundredths(lk.spent); return {head, alloc: al, spent: sp2, rem: al - sp2, thisH, left: al - sp2 - thisH, asOf}; }
   return {head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
 };

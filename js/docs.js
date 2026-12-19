@@ -1,4 +1,5 @@
 // ছাপার নথি: কার্যাদেশ, তুলনামূলক দরপত্র-বিবরণী, ক্রয় অনুমোদন-নোট (খসড়া — ব্যাংকের ফরম্যাট অনুযায়ী বদলে নিন)
+import {isoDate} from './bn.js';
 import {S, ACT, $, esc, t, toast, dig, money, pick, fdate, openModal, closeModal} from './state.js';
 import {STAGES, limitCheck} from './defaults.js';
 import {loadVendors} from './data.js';
@@ -58,7 +59,7 @@ Object.assign(ACT, {
     let ctx = null;
     if (m) { try { const cp = await import('./copier.js'), c = JSON.parse(localStorage.getItem('pt_copier') || 'null'), e = c && c.expenses.find(x => x.id === m[1]); if (e) ctx = cp.ctxFromExpense(c, e); } catch (err) { ctx = null; } }
     const v = vendorOf(p), amt = p.awardAmount != null ? p.awardAmount : p.estimate;
-    if (!ctx) ctx = {division: p.dept || '', divEn: '', vendor: p.vendorName || '', items: [{desc: p.title, qty: 1, rate: amt}], amount: amt, kind: 'parts', noteDate: new Date().toISOString().slice(0, 10)};
+    if (!ctx) ctx = {division: p.dept || '', divEn: '', vendor: p.vendorName || '', items: [{desc: p.title, qty: 1, rate: amt}], amount: amt, kind: 'parts', noteDate: isoDate(new Date())};
     if (v) { ctx.vendor = v.name || v.nameBn || ctx.vendor; ctx.vendorAddr = ctx.vendorAddr || v.address || ''; }
     const sq = (p.quotes || []).find(q => q.sel);
     if (sq && sq.d) { ctx.amount = sq.g; ctx.discT = 'amt'; ctx.discV = sq.d; if (ctx.items.length === 1 && !p.notes) ctx.items = [{desc: p.title, qty: 1, rate: sq.g}]; }

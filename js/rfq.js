@@ -31,7 +31,7 @@ const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন']
 
 const STGT = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. অনুমোদন নোট'], ['tender', '৩. e-GP দরপত্র'], ['bids', '৪. দরদাতা (সাড়াদানকারী)'], ['award', '৫. অ্যাওয়ার্ড নোট'], ['wo', '৬. NOA'], ['bill', '৭. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৮. FAD']];
 const STGC = [['req', '১. চাহিদা ও মেশিন'], ['bids', '২. সরবরাহকারী, আইটেম ও বিল'], ['bill', '৩. বিল ও অফিস নোট'], ['fad', '৪. FAD']];
-const stages = c => (c.method === 'cash' ? STGC : isTender(c) ? STGT : STG0.filter(s => !(isDirect(c) && s[0] === 'award')).map(s => (isDirect(c) && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s)));
+const stages = c => (c.method === 'cash' ? (c.cat === 'copier' ? STGC : [['req', '১. চাহিদা']].concat(STGC.slice(1))) : isTender(c) ? STGT : STG0.filter(s => !(isDirect(c) && s[0] === 'award')).map(s => (isDirect(c) && s[0] === 'bids' ? ['bids', '৩. সরবরাহকারী ও দর'] : s)));
 // ---- লোড / সেভ ----
 export async function loadCases(force) {
   if (CASES && !force) return CASES;
@@ -40,13 +40,15 @@ export async function loadCases(force) {
   catch (e) { SYNC.state = 'offline'; SYNC.err = e.code || e.message || ''; }
   CASES = Object.assign({}, remote);
   const loc = jget(LK, {}), ids = Object.keys(loc);
-  ids.forEach(id => { if (!CASES[id] || (loc[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = loc[id]; });
+  // অন্য কেউ পরে বদলালে পুরনো লোকাল কপি বাদ — নইলে flush নতুন কাজের উপর পুরনো কপি লিখে দিত
+  ids.forEach(id => { if (!CASES[id] || (loc[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = loc[id]; else delete loc[id]; });
+  jset(LK, loc);
   if (ids.length && SYNC.state === 'ok') await flush();
   return CASES;
 }
 async function write(map) { await F.D.setDoc(dref('settings', 'rfq'), Object.assign({cases: map}, stamp(S.me.uid)), {merge: true}); }
 export async function saveCase(c) {
-  c.t = Date.now(); CASES[c.id] = c;
+  delete c._nm; c.t = Date.now(); CASES[c.id] = c;
   try { await write({[c.id]: c}); const loc = jget(LK, {}); delete loc[c.id]; jset(LK, loc); SYNC.state = 'ok'; SYNC.err = ''; return true; }
   catch (e) { const loc = jget(LK, {}); loc[c.id] = c; jset(LK, loc); SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
 }
@@ -124,7 +126,7 @@ function hintEst(c) {
   return `${esc(m)}<br>কাজের অনুমোদন: <b>${esc(k.apQ.title)}</b>${k.apQ.over ? ' <span class="note">এমডির সীমার বেশি!</span>' : ''}`;
 }
 const brFlds = (c, k) => {
-  const lk = budLookup(c, k.cap, c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || new Date().toISOString().slice(0, 10)), opts = headOptions(c, k.cap, new Date().getFullYear());
+  const lk = budLookup(c, k.cap, c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || isoDate(new Date())), opts = headOptions(c, k.cap, new Date().getFullYear());
   if (lk || opts.length) {
     const pick = sel('bhead', 'বাজেট খাত', c.bhead || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী)']].concat(opts));
     return `<div class="hint" style="margin-top:8px">বাজেট (${k.cap ? 'মূলধনী — সবার জন্য একটি' : c.placeKind === 'branch' ? esc(c.placeBn || 'শাখা') + '-এর রাজস্ব' : 'প্রধান কার্যালয়ের রাজস্ব'}): ${lk ? `<b>${esc(lk.head)}</b> · বরাদ্দ ${bnTk(Math.round(lk.alloc * 100000))} · এ পর্যন্ত খরচ ${bnTk(Math.round(lk.spent * 100000))}${lk.asOf ? ' (' + esc(lk.asOf) + ' পর্যন্ত)' : ''} · অবশিষ্ট ${bnTk(Math.round((lk.alloc - lk.spent) * 100000))}` : 'খাত বাছুন'}${lk && lk.warn.length ? `<br><span style="color:var(--warn)">⚠ ${lk.warn.map(esc).join(' · ')}</span>` : ''} — “বাজেট” পাতা থেকে বদলান।</div><div class="row" style="gap:8px;flex-wrap:wrap">${pick}</div>`;
@@ -322,6 +324,12 @@ function histLines(it) {
 function rowOf(el) { const row = el.closest('.rq-it'); return row ? {row, i: $$('#rqItems .rq-it').indexOf(row)} : null; }
 function sgBox(row) { let b = row.querySelector('.rq-sg'); if (!b) { b = document.createElement('div'); b.className = 'rq-sg'; row.querySelector('.rq-it1').insertAdjacentElement('afterend', b); } return b; }
 // ফটোকপিয়ার নথিতে আইটেমের নাম বাংলায় (সংরক্ষিত বাংলা নাম > অভিধান)
+// পুরনো নগদ কেসে আসল দর ছিল সরবরাহকারীর ঘরে, আইটেমের ঘরে ছিল প্রাক্কলন; এখন আইটেমের দরই বিলের দর — খোলার সময় মিলিয়ে নেওয়া
+function cashFix(c) {
+  if (c.method !== 'cash' || !c.items) return;
+  const R = (c.bids && c.bids[0] && c.bids[0].rates) || [];
+  c.items.forEach((it, i) => { if (R[i] !== '' && R[i] != null) it.r = R[i]; });
+}
 function docCase(c) { return c.cat === 'copier' ? Object.assign({}, c, {items: (c.items || []).map(it => Object.assign({}, it, {n: it.bn || bnName(it.n)}))}) : c; }
 function rowBn(row) {
   const bn = row.querySelector('[data-f=bn]'); if (!bn || bn.dataset.ed) return;
@@ -399,7 +407,7 @@ Object.assign(ACT, {
   rqFilter: el => { FL.cat = el.dataset.c; refresh(); },
   rqRetry: async () => { await loadCases(true); await flush(); refresh(); },
   rqNew: async () => { await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = blank(FL.cat || 'ac'); ED._new = true; TAB = 'req'; drawEditor(); },
-  rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); TAB = 'req'; drawEditor(); },
+  rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); cashFix(ED); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },
   rqItList: el => { const row = el.closest('.rq-it'); if (row) rowSearch(row.querySelector('[data-f=n]'), true); },
@@ -434,7 +442,7 @@ Object.assign(ACT, {
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqSaveClose: async () => { readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); await loadBud(); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || new Date().toISOString().slice(0, 10)), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); await loadBud(); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMkPur: async () => { readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
@@ -456,7 +464,7 @@ Object.assign(ACT, {
     if (DOC === 'wo' || DOC === 'wodc' || DOC === 'noa') { ED.woIssued = true; ch = true; }
     if (DOC === 'fad') { ED.fadDone = true; ch = true; }
     if (DOC === 'quote') { ED.quoteDone = true; ch = true; }
-    if (DOC === 'cashnote') { ED.noteDone = true; ED.billDone = true; if (!/^\d{4}-\d\d-\d\d$/.test(ED.billNoteDate || '')) ED.billNoteDate = new Date().toISOString().slice(0, 10); ch = true; }
+    if (DOC === 'cashnote') { ED.noteDone = true; ED.billDone = true; if (!/^\d{4}-\d\d-\d\d$/.test(ED.billNoteDate || '')) ED.billNoteDate = isoDate(new Date()); ch = true; }
     if (DOC === 'award') { ED.awardDone = true; ch = true; }
     if (DOC === 'bill') { ED.billDone = true; ch = true; }
     if (ch) { await saveCase(ED); if (ED.pcode) { const sy = await syncCase(ED); if (sy.state === 'warn') toast(sy.msg, true); else if (sy.changed) toast(sy.msg); } }

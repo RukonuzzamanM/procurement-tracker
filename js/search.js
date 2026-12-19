@@ -51,7 +51,7 @@ function run(q) {
   box.innerHTML = out || `<div class="mut3" style="padding:18px 6px">${esc(t('srch.none'))}</div>`;
   mark();
 }
-const mark = () => { document.querySelectorAll('.srch-i').forEach((e, i) => e.classList.toggle('sel', i === SEL)); document.querySelectorAll('.srch-i')[SEL]?.scrollIntoView({block: 'nearest'}); };
+const mark = () => { document.querySelectorAll('.srch-i').forEach((e, i) => e.classList.toggle('sel', i === SEL)); { const el = document.querySelectorAll('.srch-i')[SEL]; if (el) el.scrollIntoView({block: 'nearest'}); } };
 function go(i) {
   const x = FLAT[i]; if (!x) return;
   closeModal();

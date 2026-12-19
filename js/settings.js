@@ -99,7 +99,7 @@ Object.assign(ACT, {
       const dump = {app: 'procurement-tracker', ver: 1, at: new Date().toISOString()};
       for (const c of ['purchases', 'vendors', 'vcats', 'users', 'audit', 'counters', 'settings']) { const sn = await F.D.getDocs(cref(c)); dump[c] = sn.docs.map(d => ({id: d.id, ...d.data()})); }
       const blob = new Blob([JSON.stringify(dump, null, 1)], {type: 'application/json'});
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `procurement-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `procurement-backup-${(d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date())}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       localStorage.setItem('pt_lastbackup', String(Date.now()));
       audit('export', `backup · purchases ${dump.purchases.length} · vendors ${dump.vendors.length}`); toast(t('set.backup.ok'));
     } catch (e) { toast(t('err.act') + ' ' + (e.code || ''), true); }
