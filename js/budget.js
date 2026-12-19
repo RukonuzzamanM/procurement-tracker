@@ -1,7 +1,7 @@
 // সিএসডি বাজেট: মূলধনী বাজেট একটিই (সব কার্যালয়/শাখার জন্য), পরিচালন (রাজস্ব) বাজেট প্রধান কার্যালয় ও প্রতিটি শাখার আলাদা।
 // মাস-শেষে "ওই মাস পর্যন্ত মোট খরচ" বসে; নোটের বাজেট-ছক এখান থেকে নিজে ভরে।
 // ডেটা: Firestore settings/csdBudget → y.<বছর> = {cap:{খাত}, ho:{খাত}, br:{শাখা-আইডি:{name, h:{খাত}}}}; খাত = {n, a (বরাদ্দ, লক্ষ), m:{১..১২: মাস পর্যন্ত মোট খরচ, লক্ষ}}
-import {S, ACT, $, $$, esc, toast, ask} from './state.js';
+import {S, ACT, $, $$, esc, toast, ask, openModal, closeModal} from './state.js';
 import {F, dref, stamp} from './fb.js';
 import {refresh} from './nav.js';
 import {askName} from './extras.js';
@@ -43,9 +43,11 @@ export function spentOf(h, y) {
   return {spent: 0, asOf: '', m: 0};
 }
 export const placeKeyOf = c => (c.placeKind === 'branch' ? 'br' : 'ho');
-function findBranch(o, name) {
-  const k = brKey(name).replace(/\s+/g, ''); if (!k) return null;
-  const ids = Object.keys(o.br || {}).filter(i => brKey(o.br[i].name).replace(/\s+/g, '') === k);
+const enKey = v => String(v || '').toLowerCase().replace(/\b(branch|br)\b\.?/g, '').replace(/[^a-z0-9]/g, '');
+function findBranch(o, name, en) {
+  const k = brKey(name).replace(/\s+/g, ''), e = enKey(en);
+  if (!k && !e) return null;
+  const ids = Object.keys(o.br || {}).filter(i => (k && brKey(o.br[i].name).replace(/\s+/g, '') === k) || (e && (enKey(o.br[i].en) === e || enKey(o.br[i].name) === e)));
   return ids.length ? ids[0] : null;
 }
 // কেসের জন্য সঠিক খাত-তালিকা: {list:[{id,n,a,m}], type}
@@ -53,7 +55,7 @@ export function headsFor(c, cap, y) {
   const o = yearOf(String(y || YR)); if (!o) return [];
   let map;
   if (cap) map = o.cap;
-  else if (c.placeKind === 'branch') { const b = findBranch(o, c.placeBn); map = b ? o.br[b].h : null; }
+  else if (c.placeKind === 'branch') { const b = findBranch(o, c.placeBn, c.placeEn); map = b ? o.br[b].h : null; }
   else map = o.ho;
   return map ? Object.keys(map).map(i => Object.assign({id: i}, map[i])) : [];
 }
@@ -113,7 +115,7 @@ const stat = (a, s) => {
 };
 function rowHtml(sec, id, h, y) {
   const sp = spentOf(h, y), rem = (has(h.a) ? Number(h.a) : 0) - sp.spent;
-  return `<tr data-sec="${esc(sec)}" data-h="${esc(id)}"><td><input class="inp bi nm" data-f="n" value="${esc(h.n)}" style="min-width:170px"></td>
+  return `<tr data-sec="${esc(sec)}" data-h="${esc(id)}"><td><input class="inp bi nm" data-f="n" value="${esc(h.n)}" style="min-width:170px">${h.src === 'ebm' ? '<span class="chip acc" title="EBM থেকে আমদানি — পরের আমদানিতে আবার বসবে" style="margin-left:4px">EBM</span>' : ''}</td>
     <td><input class="inp bi" data-f="a" inputmode="decimal" value="${has(h.a) ? esc(fx(h.a)) : ''}" placeholder="০.০০"></td>
     <td class="r cx-s">${fx(sp.spent)}</td><td class="r cx-r"${rem < 0 ? ' style="color:var(--bad)"' : ''}>${rem < 0 ? '-' + fx(-rem) : fx(rem)}</td>
     ${MON.map((_, i) => `<td><input class="inp bi" data-f="m${i + 1}" inputmode="decimal" value="${has(h.m && h.m[i + 1]) ? esc(fx(h.m[i + 1])) : ''}" placeholder="—"></td>`).join('')}
@@ -135,7 +137,7 @@ export async function render() {
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">
     <b>সিএসডি বাজেট</b><select class="sel" id="bYr" style="max-width:110px">${yrs.map(y => `<option value="${y}"${y === YR ? ' selected' : ''}>${bn(y)}</option>`).join('')}</select>
     <button class="btn sm" data-act="budNewYear">নতুন বছর যোগ</button><button class="btn sm" data-act="budCopyPrev">গত বছরের খাত কপি</button>
-    <div class="sp"></div><button class="btn sm" data-act="budImpLocal">এই ডিভাইসের পুরোনো শাখা-বাজেট আমদানি</button></div>
+    <div class="sp"></div><button class="btn sm pri" data-act="budEbm" title="EBM-এর “ক্রয় ট্র্যাকারের ফাইল” দিন">EBM থেকে আমদানি</button><input type="file" id="budEbmFile" accept=".json,application/json" hidden><button class="btn sm" data-act="budImpLocal">এই ডিভাইসের পুরোনো শাখা-বাজেট আমদানি</button></div>
   ${budWarn(YR)}
   ${LOADERR ? `<div class="err" style="margin-bottom:10px">বাজেট লোড করা যায়নি (${esc(LOADERR)})। ইন্টারনেট/লগইন বা অনুমতি দেখুন।</div>` : ''}
   <div class="card" style="padding:12px 14px;margin-bottom:14px"><div class="row" style="gap:8px"><b>মূলধনী বাজেট</b><span class="mut sm">সব কার্যালয় ও শাখার জন্য একটিই</span></div>
@@ -152,6 +154,11 @@ export async function render() {
 let ROOT = null;
 export function after(view) {
   const yr = $('#bYr'); if (yr) yr.addEventListener('change', e => { YR = e.target.value; refresh(); });
+  const ef = $('#budEbmFile'); if (ef) ef.addEventListener('change', async () => {
+    const f = ef.files && ef.files[0]; ef.value = ''; if (!f) return;
+    try { const o = JSON.parse(await f.text()); if (!o || o.app !== 'ebm-pt' || !o.ho || !o.br) throw new Error('এটি EBM-এর “ক্রয় ট্র্যাকারের ফাইল” নয়'); ebmOpen(o); }
+    catch (e) { toast(e.message || 'ফাইল পড়া যায়নি', true); }
+  });
   if (ROOT) ROOT.removeEventListener('change', onEdit);
   ROOT = view; if (ROOT) ROOT.addEventListener('change', onEdit);
 }
@@ -244,4 +251,82 @@ Object.assign(ACT, {
     });
     try { await saveYear(YR); refresh(); toast(n + 'টি শাখা আমদানি হয়েছে'); } catch (e) { toast('সংরক্ষণ হয়নি: ' + (e.code || e.message), true); }
   },
+});
+
+// ---------- EBM থেকে আমদানি ----------
+// EBM (শাখা ব্যয়-বাজেট ম্যানেজার) মাসিক CBS ডেটা থেকে: প্রধান কার্যালয় ও শাখার রাজস্ব খাতের বরাদ্দ ও মাস-শেষের সঞ্চিত ব্যয় (লক্ষ টাকা)।
+// প্রথমবার খাত ও শাখা মেলানো হয়, মিল BUD.ebmMap-এ থাকে। মূলধনী বাজেটে হাত দেওয়া হয় না।
+let EF = null;
+const w1 = s => String(s || '').trim().split(/[\s(,/]+/)[0];
+const r2 = v => Math.round(Number(v) * 100) / 100;
+const hasData = h => (Number(h.alloc) > 0) || Object.keys(h.m || {}).some(k => Number(h.m[k]) !== 0);
+function guessHo(map, eh) {
+  const ids = Object.keys(map || {}), g = (eh.gl || [])[0];
+  return ids.filter(i => g && String(map[i].n).indexOf(g) >= 0)[0] || ids.filter(i => w1(map[i].n) && w1(map[i].n) === w1(eh.bn))[0] || '';
+}
+function ebmOpen(o) {
+  EF = o; const Y = String(o.year); const yo = yearOf(Y, true), M = (BUD && BUD.ebmMap) || {}, mh = M.ho || {}, mb = M.bh || {}, mr = M.br || {};
+  const hoH = o.ho.heads.filter(hasData), hoOpt = Object.keys(yo.ho).map(i => [i, yo.ho[i].n]);
+  const brHeads = {}; o.br.forEach(b => b.heads.forEach(h => { if (!brHeads[h.k]) brHeads[h.k] = h; }));
+  const bhList = Object.keys(brHeads).map(k => brHeads[k]);
+  const optH = (sel, list) => `<option value="">— বাদ দিন —</option><option value="new"${sel === 'new' ? ' selected' : ''}>+ নতুন খাত</option>${list.map(x => `<option value="${esc(x[0])}"${x[0] === sel ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}`;
+  const brIds = Object.keys(yo.br), brOpt = brIds.map(i => [i, yo.br[i].name + (yo.br[i].en ? ' (' + yo.br[i].en + ')' : '')]);
+  const guessBr = b => { const id = mr[b.code]; if (id === '' || (id && yo.br[id])) return id; return findBranch(yo, b.name, b.name) || 'new'; };
+  const hoRows = hoH.map(h => { const sel = mh[h.k] !== undefined && (mh[h.k] === '' || mh[h.k] === 'new' || yo.ho[mh[h.k]]) ? mh[h.k] : guessHo(yo.ho, h);
+    return `<tr><td>${esc(h.bn)}<div class="mut3 sm">GL ${esc((h.gl || []).join('+'))}${h.alloc ? ' · বরাদ্দ ' + fx(h.alloc) : ''}</div></td><td><select class="sel ebH" data-k="${esc(h.k)}">${optH(sel, hoOpt)}</select></td></tr>`; }).join('');
+  const bhRows = bhList.map(h => { const hoGuess = guessHo(yo.ho, h), def = mb[h.k] !== undefined ? mb[h.k] : (hoGuess ? yo.ho[hoGuess].n : '');
+    return `<tr><td>${esc(h.bn)}<div class="mut3 sm">${esc(h.en || '')}</div></td><td><input class="inp ebB" data-k="${esc(h.k)}" value="${esc(def)}" placeholder="ফাঁকা = বাদ"></td></tr>`; }).join('');
+  const brRows = o.br.map(b => { const g = guessBr(b);
+    return `<tr><td>${esc(b.name)}<div class="mut3 sm">কোড ${esc(b.code)}${b.div ? ' · ' + esc(b.div) : ''}</div></td><td><select class="sel ebR" data-c="${esc(b.code)}"><option value="">— বাদ দিন —</option><option value="new"${g === 'new' ? ' selected' : ''}>+ নতুন: ${esc(b.name)}</option>${brOpt.map(x => `<option value="${esc(x[0])}"${x[0] === g ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select><input class="inp ebN" data-c="${esc(b.code)}" placeholder="নতুন হলে বাংলা নাম (যেমন: পাবনা শাখা)" style="margin-top:4px"></td></tr>`; }).join('');
+  const tb = (h, rows) => `<div class="tw" style="max-height:260px;overflow:auto"><table class="tbl"><thead><tr><th>EBM</th><th>${h}</th></tr></thead><tbody>${rows || '<tr><td colspan="2" class="mut3">—</td></tr>'}</tbody></table></div>`;
+  openModal(`<h3>EBM থেকে আমদানি — ${bn(Y)}</h3>
+    <div class="hint">মাস: ${(o.months || []).map(k => esc(MON[Number(k.slice(5)) - 1])).join(', ') || '—'} · শাখা ${bn(o.br.length)}টি · একক: লক্ষ টাকা। মূলধনী বাজেট বদলাবে না। মিলগুলো মনে থাকবে, পরের মাসে শুধু ফাইল দিলেই হবে।</div>
+    <h4 style="margin:12px 0 4px">১. প্রধান কার্যালয়ের খাত</h4>${tb('বাজেট পাতার খাত', hoRows)}
+    <h4 style="margin:12px 0 4px">২. শাখার খাত (সব শাখায় একই নামে বসবে)</h4>${tb('বাজেট পাতায় খাতের নাম', bhRows)}
+    <h4 style="margin:12px 0 4px">৩. শাখা</h4>${tb('বাজেট পাতার শাখা', brRows)}
+    <div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn pri" data-act="budEbmApply">আমদানি করুন</button></div>`, true);
+}
+async function ebmApply() {
+  const o = EF; if (!o) return; const Y = String(o.year), yo = yearOf(Y, true);
+  const mh = {}, mb = {}, mr = {}, nm = {};
+  $$('.ebH').forEach(e => { mh[e.dataset.k] = e.value; });
+  $$('.ebB').forEach(e => { mb[e.dataset.k] = e.value.trim(); });
+  $$('.ebR').forEach(e => { mr[e.dataset.c] = e.value; });
+  $$('.ebN').forEach(e => { nm[e.dataset.c] = brKey(e.value); });
+  closeModal();
+  let nA = 0, nM = 0, nH = 0, nB = 0;
+  const put = (h, eh) => {
+    if (Number(eh.alloc) > 0 && r2(eh.alloc) !== Number(h.a)) { h.a = r2(eh.alloc); nA++; }
+    h.m = h.m || {}; Object.keys(eh.m || {}).forEach(k => { const v = r2(eh.m[k]); if (Number(h.m[k]) !== v || h.m[k] === undefined) { h.m[k] = v; nM++; } });
+    h.src = 'ebm';
+  };
+  o.ho.heads.forEach(eh => {
+    const t = mh[eh.k]; if (!t) return;
+    let id = t; if (t === 'new') { id = newId('h'); yo.ho[id] = {n: eh.bn, a: '', m: {}}; nH++; mh[eh.k] = id; }
+    if (yo.ho[id]) put(yo.ho[id], eh);
+  });
+  o.br.forEach(b => {
+    const t = mr[b.code]; if (!t) return;
+    let id = t; if (t === 'new') { id = findBranch(yo, b.name, b.name) || newId('b'); if (!yo.br[id]) { yo.br[id] = {name: nm[b.code] || b.name, en: b.name, ebm: b.code, h: {}}; nB++; } mr[b.code] = id; }
+    const br = yo.br[id]; if (!br) return; br.ebm = b.code; if (!br.en) br.en = b.name; br.h = br.h || {};
+    b.heads.forEach(eh => {
+      const name = mb[eh.k]; if (!name) return;
+      let hid = Object.keys(br.h).filter(i => String(br.h[i].n).trim() === name)[0];
+      if (!hid) { hid = newId('h'); br.h[hid] = {n: name, a: '', m: {}}; nH++; }
+      put(br.h[hid], eh);
+    });
+  });
+  if (!await ask(`আমদানি হবে: বরাদ্দ ${bn(nA)}টি ঘর, মাসের খরচ ${bn(nM)}টি ঘর${nH ? ', নতুন খাত ' + bn(nH) + 'টি' : ''}${nB ? ', নতুন শাখা ' + bn(nB) + 'টি' : ''}। হাতে দেওয়া সংখ্যা থাকলে EBM-এর সংখ্যা বসবে। সংরক্ষণ করবেন?`, 'সংরক্ষণ করুন')) { await loadBud(true); refresh(); return; }
+  BUD.ebmMap = {ho: mh, bh: mb, br: mr, at: o.at || '', year: Y};
+  try {
+    await F.D.updateDoc(dref('settings', 'csdBudget'), Object.assign({['y.' + Y]: yo, ebmMap: BUD.ebmMap}, stamp(S.me.uid)));
+  } catch (e) {
+    if (e && (e.code === 'not-found' || /No document/i.test(e.message || ''))) await F.D.setDoc(dref('settings', 'csdBudget'), Object.assign({y: {[Y]: yo}, ebmMap: BUD.ebmMap}, stamp(S.me.uid)), {merge: true});
+    else { toast('সংরক্ষণ হয়নি: ' + (e.code || e.message), true); return; }
+  }
+  YR = Y; EF = null; refresh(); toast('EBM থেকে আমদানি হয়েছে');
+}
+Object.assign(ACT, {
+  budEbm: () => { const f = $('#budEbmFile'); if (f) f.click(); },
+  budEbmApply: () => ebmApply(),
 });
