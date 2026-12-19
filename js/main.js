@@ -114,7 +114,7 @@ function renderShell() {
     <aside class="side" id="side">
       <div class="brand"><div class="logo logo-img"><img src="img/mark.png" alt="" width="32" height="32"></div><div>${esc(t('app.name'))}</div></div>
       <nav class="nav">
-        ${['dash', 'purchases', 'reports', 'vendors', 'rfq', 'catalog', 'officers', 'copier'].map(i => link(i, VIEWS[i])).join('')}
+        ${['dash', 'purchases', 'reports', 'vendors', 'rfq', 'catalog', 'officers', 'budget', 'copier'].map(i => link(i, VIEWS[i])).join('')}
         ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings'].map(i => link(i, VIEWS[i])).join('')}` : ''}
         <div class="grp">${esc(t('nav.more'))}</div>${link('about', VIEWS.about)}
       </nav>
