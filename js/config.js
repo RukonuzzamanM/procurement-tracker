@@ -1,7 +1,7 @@
 // ক্রয় ট্র্যাকার — সেটিং
 // Firebase কনসোলের Project settings → Your apps → Web app থেকে firebaseConfig-এর মান নিচে বসান।
 // (এই মানগুলো গোপন নয়; আসল নিরাপত্তা দেয় firestore.rules। SETUP_BN.md দেখুন।)
-export const APP_VER = '1.12.0';
+export const APP_VER = '1.12.1';
 export const APP_NAME = {bn: 'ক্রয় ট্র্যাকার', en: 'Procurement Tracker'};
 
 export const FB = {

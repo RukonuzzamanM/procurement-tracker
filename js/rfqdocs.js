@@ -52,10 +52,14 @@ const budgetTbl = (b, c) => {
 };
 const sig = s => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}</div><div>${esc(s.desig)}${s.id ? ', আইডি-' + esc(s.id) : ''}</div></div>`;
 const sigRow = (list, last, foot) => `<div class="ds-sgs">${list.map((s, i) => (i === list.length - 1 && last ? sig(s).replace(/<\/div>$/, '<div class="ds-ap">' + last + '</div></div>') : sig(s))).join('')}</div>${foot || ''}`;
-const place = c => esc(c.placeBn || ''), title = c => esc(c.titleBn || '');
+// শাখার নাম: যেভাবেই লেখা থাকুক ("পাবনা শাখা" বা "পাবনা শাখার"), বাক্যে যেখানে যেমন দরকার তেমন বসবে।
+// place = সম্বন্ধ পদ ("…শাখার", যেমন "পাবনা শাখার সিসিটিভি ক্যামেরা"), nom = কর্তা/হতে ("…শাখা", যেমন "পাবনা শাখা তার পত্রে…", "পাবনা শাখা হতে")
+const brBase = c => { const n = String(c.placeBn || '').trim(); return /শাখার$/.test(n) ? n.slice(0, -1) : n; };
+const place = c => { const n = brBase(c); return esc(/শাখা$/.test(n) ? n + 'র' : String(c.placeBn || '')); };
+const nom = c => esc(brBase(c)), title = c => esc(c.titleBn || '');
 const intro = c => {
   const d = c.reqDate ? bnSlash(c.reqDate) : '';
-  return `${place(c)} ${c.reqRef ? `তার পত্র সূত্র নং ${bnDig(esc(c.reqRef))}${d ? ', তারিখঃ ' + d : ''} এর মাধ্যমে ` : ''}${esc(c.reason || '')}`.trim();
+  return `${nom(c)} ${c.reqRef ? `তার পত্র সূত্র নং ${bnDig(esc(c.reqRef))}${d ? ', তারিখঃ ' + d : ''} এর মাধ্যমে ` : ''}${esc(c.reason || '')}`.trim();
 };
 export const isDirect = c => c.method === 'dc' || c.method === 'cash';
 export const isTender = c => c.method === 'ltm' || c.method === 'otm';
@@ -234,7 +238,7 @@ export function billNoteHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>দরদাতা ও কার্যাদেশ আগে ঠিক করুন।</p>';
   const d = k.d('billNoteDate'), V = esc(w.v), bill = k.bill, wo = k.woAmt, b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear());
   const wb = k.apW, bl = k.bl, blT = bl.lv === 'md' ? esc(lvTitle('md', st)) : esc(lvTitle(bl.lv, st)) + ', সাধারণ সেবা বিভাগ';
-  const wcc = c.wccNo || c.wccDate ? ` উক্ত কাজটি সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${c.placeKind === 'ho' ? esc(c.placeBn) : place(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে। (কপি সংযুক্ত)।` : '';
+  const wcc = c.wccNo || c.wccDate ? ` উক্ত কাজটি সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${c.placeKind === 'ho' ? esc(c.placeBn) : nom(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে। (কপি সংযুক্ত)।` : '';
   const less = bill < wo ? `<p>উল্লেখ্য যে, কার্যাদেশের মোট ${bnTk(wo)} টাকার বিপরীতে বিলের পরিমাণ ${bnTk(bill)} টাকা, অর্থাৎ কার্যাদেশের তুলনায় ${bnTk(wo - bill)} টাকা কম। ${esc(c.billWhy || 'প্রকৃত সরবরাহ/সম্পাদিত কাজের পরিমাণ অনুযায়ী বিল দাখিল করা হয়েছে।')}</p>` : '';
   const sm = Number(c.secMonths) || 12, sp = c.secPct === '' || c.secPct == null ? 10 : Number(c.secPct);
   const items = [`১. আলোচ্য কাজ বাবদ মোট ${bnTk(bill)} টাকা খরচের অনুমোদন; এবং`, `২. উক্ত কাজের মূল্য হিসেবে ফিনান্স এন্ড একাউন্টস ডিভিশন কর্তৃক ${place(c)} ডেবিট করে মেসার্স ${V} কে মোট ${bnTk(bill)} টাকা ${sp > 0 ? bnDig(sp) + '% সিকিউরিটি মানি, ' : ''}মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।`];
@@ -257,7 +261,7 @@ export function cashNoteHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>সরবরাহকারী ও দর আগে দিন।</p>';
   const d = k.d('billNoteDate'), V = esc(w.v), msv = 'M/s. ' + V, bill = k.bill, gross = w.tot, disc = gross > bill ? gross - bill : 0;
   const ap = approver(bill, st, k.cap), b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear()), amtW = bnTkWords(bill), inc = esc(st.incTitle), apT = esc(ap.title);
-  const wcc = c.wccNo || c.wccDate ? ` কাজটি/সরবরাহ সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${place(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে (কপি সংযুক্ত)।` : '';
+  const wcc = c.wccNo || c.wccDate ? ` কাজটি/সরবরাহ সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${nom(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে (কপি সংযুক্ত)।` : '';
   const rows = k.items.map((it, i) => `<tr><td class="c">${bnDig(String(i + 1).padStart(2, '0'))}</td><td>${esc(it.n)}</td><td class="c">${bnDig(String(it.q).padStart(2, '0'))} ${esc(it.u || '')}</td><td class="r">${bnTk(w.rates[i])}</td><td class="r">${bnTk(it.q * w.rates[i])}</td></tr>`).join('');
   const tbl = `<table class="ds-t"><thead><tr><th>ক্রমিক নং</th><th>বিবরণ</th><th>সংখ্যা</th><th>একক দর (টাকা)</th><th>মোট দর (টাকা)</th></tr></thead><tbody>${rows}
     ${disc > 0 ? `<tr><td colspan="4" class="r">মোট মূল্য টাকা=</td><td class="r">${bnTk(gross)}</td></tr><tr><td colspan="4" class="r">বাদ: ছাড় টাকা=</td><td class="r">${bnTk(disc)}</td></tr>` : ''}
