@@ -163,16 +163,19 @@ function checkRef() {
 function shake(sel) { const e = $(sel); if (!e) return; e.classList.remove('wz-shake'); void e.offsetWidth; e.classList.add('wz-shake'); }
 
 // ---- ধাপ ২: কাজ ----
+// এসি/সিসিটিভি/পিএবিএক্সে নতুন যন্ত্র কেনা না মেরামত-সার্ভিসিং — ধরে না নিয়ে সরাসরি জিজ্ঞেস করা হয় (বিষয়ের ভাষা ও বাজেট খাত এর ওপর নির্ভর করে)
+const ASKCAP = {ac: 1, cctv: 1, pabx: 1};
 function pickWork(cat) {
-  W.s.cat = cat; if (W.s.cap === null) W.s.cap = (cat === 'copier' || cat === 'car' || cat === 'works') ? false : true;
+  W.s.cat = cat; if (!W.s.capSet) W.s.cap = ASKCAP[cat] ? null : ((cat === 'copier' || cat === 'car' || cat === 'works') ? false : true);
   $$('#wzWork .wz-card').forEach(x => x.classList.toggle('sel', x.dataset.w === cat));
   const p = P(), run = (W.o.cases || []).filter(c => !c.arch && !c.fadDone && c.cat === cat && findPlace(c.placeBn) === p);
   const its = allItems(cat).map(it => ({it, h: histOf(it, 1)[0]})).filter(x => x.h).sort((a, b) => String(b.h.d).localeCompare(String(a.h.d))).slice(0, 3);
   const price = its.length ? its.map(x => `${esc(x.it.n)} ${tk(x.h.r)}`).join(' · ') : 'এই ধরনের আইটেম ক্যাটালগে এলে সাজেশনে আসবে';
-  $('#wzWInfo').innerHTML = (run.length ? `<div class="wz-alert wz-in">${I.warn}<span>এখানে এই কাজের ${bnDig(run.length)}টি কেস চলছে — ${esc(run[0].titleBn || '')}${run[0].byName ? ', শুরু করেছেন ' + esc(run[0].byName) : ''}</span><button class="btn sm" data-wz="openCase" data-id="${esc(run[0].id)}">ওটা খুলুন</button><button class="btn sm" data-wz="anyway">নতুনই শুরু করুন</button></div>` : '')
+  const need = W.s.cap === null;
+  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card" data-wz="kind" data-c="1"><b>নতুন যন্ত্র কেনা</b><span class="sm mut">সরবরাহ ও স্থাপন — মূলধনী খাত</span></button><button class="wz-card" data-wz="kind" data-c="0"><b>মেরামত / সার্ভিসিং / যন্ত্রাংশ</b><span class="sm mut">কাজ করা — রাজস্ব খাত</span></button></div></div>` : '') + (run.length ? `<div class="wz-alert wz-in">${I.warn}<span>এখানে এই কাজের ${bnDig(run.length)}টি কেস চলছে — ${esc(run[0].titleBn || '')}${run[0].byName ? ', শুরু করেছেন ' + esc(run[0].byName) : ''}</span><button class="btn sm" data-wz="openCase" data-id="${esc(run[0].id)}">ওটা খুলুন</button><button class="btn sm" data-wz="anyway">নতুনই শুরু করুন</button></div>` : '')
     + `<div class="wz-box wz-in sm">${I.hist} আগের দর: ${price}</div>`;
   crumb(); save();
-  if (!run.length) setTimeout(() => go(2), 420);
+  if (!run.length && !need) setTimeout(() => go(2), 420);
 }
 
 // ---- ধাপ ৩: খরচ ও পদ্ধতি ----
@@ -214,6 +217,7 @@ function go(n) {
   if (n >= 1 && !P()) { shake('#wzQ'); $('#wzQ').focus(); toast('আগে স্থান বাছুন', true); return; }
   if (n >= 1 && W.s.date && new Date(W.s.date + 'T00:00:00').getTime() > Date.now()) { shake('#wzDate'); return; }
   if (n >= 2 && !W.s.cat) { shake('#wzWork'); return; }
+  if (n >= 2 && W.s.cap === null) { shake('#wzWInfo'); toast('নতুন যন্ত্র কেনা, না মেরামত/সার্ভিসিং — আগে বাছুন', true); return; }
   W.step = n;
   $$('#wzStage .wz-pane').forEach(p => { const i = Number(p.dataset.p); p.className = 'wz-pane' + (i < n ? ' l' : i > n ? ' r' : ''); p.setAttribute('aria-hidden', i === n ? 'false' : 'true'); });
   for (let i = 0; i < 4; i++) { const d = $('#wzd' + i); d.className = 'wz-dot' + (i < n ? ' dn' : i === n ? ' on' : ''); d.innerHTML = i < n ? I.check : bnDig(i + 1); if (i < 3) $('#wzl' + i).className = 'wz-ln' + (i < n ? ' dn' : ''); }
@@ -249,7 +253,7 @@ function bind() {
     if (t.closest('#wzSrc')) { W.s.src = t.dataset.s; $$('#wzSrc button').forEach(x => x.classList.toggle('on', x === t)); srcLabel(); checkRef(); save(); return; }
     if (t.dataset.w) return pickWork(t.dataset.w);
     if (t.dataset.m) { W.s.m = t.dataset.m; W.s.mAuto = false; drawM(); return; }
-    if (t.closest('#wzCap')) { W.s.cap = t.dataset.c === '1'; drawM(); return; }
+    if (t.closest('#wzCap')) { W.s.cap = t.dataset.c === '1'; W.s.capSet = true; drawM(); return; }
     const a = t.dataset.wz;
     if (a === 'close') close();
     else if (a === 'plain') { off(); clearDraft(); W.o.onPlain(); }
@@ -257,6 +261,7 @@ function bind() {
     else if (a === 'drop') { clearDraft(); const x = $('#wzDraft'); if (x) x.remove(); }
     else if (a === 'openCase') { off(); W.o.onCase(t.dataset.id); }
     else if (a === 'anyway') go(2);
+    else if (a === 'kind') { W.s.cap = t.dataset.c === '1'; W.s.capSet = true; save(); pickWork(W.s.cat); }
     else if (a === 'mfix') { W.s.mAuto = true; drawM(); }
     else if (a === 'goto') go(Number(t.dataset.g));
   });

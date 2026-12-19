@@ -16,6 +16,7 @@ import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
+import {DEFT as DEFT0, isDefT, useWork, effTitle, autoBn} from './wording.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
 const LK = 'pt_rfq';
@@ -219,11 +220,23 @@ function readForm() {
   if ($('#rqItems')) ED.items = $$('#rqItems .rq-it').map(r => ({n: r.querySelector('[data-f=n]').value.trim(), u: r.querySelector('[data-f=u]').value.trim(), q: r.querySelector('[data-f=q]').value.trim() || '1', r: r.querySelector('[data-f=r]').value.trim(), w: r.querySelector('[data-f=w]').value.trim(), sp: r.querySelector('[data-f=sp]').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean), bn: ((r.querySelector('[data-f=bn]') || {}).value || '').trim() === ((r.querySelector('[data-f=bn]') || {}).dataset || {}).auto ? '' : ((r.querySelector('[data-f=bn]') || {}).value || '').trim()}));
   if ($('#rqBids')) ED.bids = $$('#rqBids .rq-bid').map(b => ({v: b.querySelector('[data-f=v]').value.trim(), addr: b.querySelector('[data-f=addr]').value.trim(), date: b.querySelector('[data-f=date]').value, rates: $$('[data-r]', b).map(x => x.value.trim()), brand: $$('[data-b]', b).map(x => x.value.trim())}));
   if (ED.method === 'cash' && ED.items) { ED.bids = ED.bids && ED.bids.length ? ED.bids : [{}]; ED.bids[0].rates = ED.items.map(x => x.r); }
+  autoTitle();
 }
 const fld = (id, label, v, o) => { o = o || {}; return `<div class="fld"${o.w ? ` style="min-width:${o.w}px;flex:1"` : ''}><label class="lbl" for="rq_${id}">${esc(label)}</label>${o.ta ? `<textarea class="inp" id="rq_${id}" rows="${o.ta}">${esc(v == null ? '' : v)}</textarea>` : `<input${o.list ? ` list="${o.list}" autocomplete="off"` : ''} class="inp" id="rq_${id}" type="${o.type || 'text'}" value="${esc(v == null ? '' : v)}"${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}>`}</div>`; };
 const sel = (id, label, v, opts) => `<div class="fld"><label class="lbl" for="rq_${id}">${esc(label)}</label><select class="sel" id="rq_${id}">${opts.map(o => `<option value="${esc(o[0])}"${String(v) === String(o[0]) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></div>`;
+const WKBN = () => !!ED && (ED.cat === 'copier' || useWork(ED));
+const bnAuto = n => (ED && ED.cat === 'copier' ? bnName(n) : autoBn(n));
+const bnLine = it => { if (!WKBN()) return ''; const auto = bnAuto(it.n), bn = it.bn || auto; return `<div class="rq-bnl"><span class="mut3 sm">নোটে বাংলা নাম:</span> <input class="inp sm" data-f="bn" value="${esc(bn)}" data-auto="${esc(auto)}"${it.bn ? ' data-ed="1"' : ''} style="width:260px"></div>`; };
+// বিষয় নিজে বসে: রাজস্ব খাতে আইটেমের নাম থেকে ("এসির গ্যাস চার্জ, সার্ভিসিং ইত্যাদি কাজ"), নতুন যন্ত্রে ধরনের নাম। হাতে লিখলে আর বদলায় না, শুধু প্রস্তাব দেখায়।
+function autoTitle() {
+  if (!ED || !canEdit(ED) || ED.cat === 'copier') return;
+  const t = String(ED.titleBn || '').trim(), eff = effTitle(Object.assign({}, ED, {titleBn: ''}));
+  if (!t || isDefT(t) || t === ED.autoT) { if (eff !== t) { ED.titleBn = eff; const el = $('#rq_titleBn'); if (el) el.value = eff; } ED.autoT = eff; ED.sugg = ''; }
+  else ED.sugg = useWork(ED) && eff !== t ? eff : '';
+  const sb = $('#rqSugg'); if (sb) sb.innerHTML = ED.sugg ? `<span class="mut3 sm">প্রস্তাবিত: <b>${esc(ED.sugg)}</b></span> <button class="btn sm" data-act="rqSuggT">বসান</button>` : '';
+}
 const itemRow = (it, i) => `<div class="rq-it"><div class="rq-it1"><input class="inp" data-f="n" value="${esc(it.n || '')}" placeholder="আইটেমের নাম (যেভাবে নথিতে ছাপা হবে)"><input class="inp" data-f="q" inputmode="numeric" value="${esc(it.q == null ? 1 : it.q)}" aria-label="সংখ্যা" style="width:64px"><input class="inp" data-f="u" value="${esc(it.u || 'unit')}" aria-label="একক" style="width:70px"><input class="inp" data-f="r" inputmode="decimal" value="${esc(it.r == null ? '' : it.r)}" placeholder="প্রাক্কলিত একক দর" style="width:120px"><input class="inp" data-f="w" inputmode="numeric" value="${esc(it.w == null ? '' : it.w)}" placeholder="ওয়ারেন্টি (মাস)" style="width:104px"><button class="btn sm" data-act="rqItDel" data-i="${i}" aria-label="মুছুন">×</button></div>
-  <textarea class="inp" data-f="sp" rows="2" placeholder="স্পেসিফিকেশন লাইন (প্রতি লাইনে একটি)">${esc((it.sp || []).join('\n'))}</textarea></div>`;
+  <textarea class="inp" data-f="sp" rows="2" placeholder="স্পেসিফিকেশন লাইন (প্রতি লাইনে একটি)">${esc((it.sp || []).join('\n'))}</textarea>${bnLine(it)}</div>`;
 function hintEst(c) {
   const st = loadSet(), k = calcCase(c, st), e = k.est;
   let m = '';
@@ -244,10 +257,10 @@ const brFlds = (c, k) => {
   return `<div class="note" style="margin-top:8px">⚠ ${miss || 'এই শাখার রাজস্ব বাজেট “বাজেট” পাতায় নেই।'} — “বাজেট” পাতায় ঘর পূরণ করুন।</div>`;
 };
 const cashRow = (it, i) => {
-  const cop = ED && ED.cat === 'copier', auto = cop ? bnName(it.n) : '', bn = it.bn || auto;
+  const cop = ED && ED.cat === 'copier';
   return `<div class="rq-it"><div class="rq-it1"><input class="inp" data-f="n" value="${esc(it.n || '')}" placeholder="${cop ? 'Item name (type a few letters)' : 'আইটেমের নাম'}" autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm" data-act="rqItList" aria-label="তালিকা" title="তালিকা থেকে বাছুন">▾</button><input class="inp" data-f="q" inputmode="numeric" value="${esc(it.q == null ? 1 : it.q)}" aria-label="সংখ্যা" style="width:64px"><input class="inp" data-f="u" value="${esc(it.u || 'Nos.')}" aria-label="একক" style="width:70px"><input class="inp" data-f="r" inputmode="decimal" value="${esc(it.r == null ? '' : it.r)}" placeholder="একক দর" style="width:110px"><button class="btn sm" data-act="rqItDel" data-i="${i}" aria-label="মুছুন">×</button></div>
   <input type="hidden" data-f="w" value="${esc(it.w == null ? '' : it.w)}"><textarea data-f="sp" style="display:none">${esc((it.sp || []).join('\n'))}</textarea>
-  ${cop ? `<div class="rq-bnl"><span class="mut3 sm">নোটে বাংলা নাম:</span> <input class="inp sm" data-f="bn" value="${esc(bn)}" data-auto="${esc(auto)}"${it.bn ? ' data-ed="1"' : ''} style="width:260px"></div>` : ''}<div class="rq-cmp mut3 sm"></div></div>`;
+  ${bnLine(it)}<div class="rq-cmp mut3 sm"></div></div>`;
 };
 function cashItems(c) {
   const its = c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'Nos.', r: '', sp: [], w: ''}];
@@ -284,7 +297,7 @@ function tabHtml(c) {
     ${c.estHint && k.est > 0 && (k.est > c.estHint * 1.5 || k.est < c.estHint * 0.5) ? `<div class="note" style="margin:6px 0">শুরুতে আনুমানিক খরচ দিয়েছিলেন ${esc(money(c.estHint))}, আইটেমের দরে প্রাক্কলন ${esc(money(k.est))} — পদ্ধতি ঠিক আছে কিনা দেখে নিন।</div>` : ''}
     ${copBlock(c)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — তালিকা থেকে বাছুন বা লিখুন', c.placeBn, {w: 200, list: 'dlPlBn'})}${fld('placeEn', 'Branch/Division (English) — type to search', c.placeEn, {w: 200, list: 'dlPlEn'})}${placeLists()}</div>
-    ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
+    ${fld('titleBn', 'বিষয় (বাংলা) — নতুন যন্ত্রে ধরনের নাম, রাজস্বে আইটেম থেকে নিজে বসে; হাতে লিখলে আর বদলাবে না', c.titleBn)}<div id="rqSugg" style="margin:-4px 0 6px">${c.sugg ? `<span class="mut3 sm">প্রস্তাবিত: <b>${esc(c.sugg)}</b></span> <button class="btn sm" data-act="rqSuggT">বসান</button>` : ''}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('reqSrc', 'চাহিদা এসেছে', c.reqSrc || 'letter', [['letter', 'পত্রের মাধ্যমে'], ['mail', 'ই-মেইলে'], ['oral', 'মৌখিকভাবে']])}${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
     ${fld('reason', 'প্রেক্ষাপট — "… এর মাধ্যমে" এর পর থেকে লিখুন। যেমন: জানান যে, ২টি এসির কমপ্রেসর নষ্ট এবং মেরামতযোগ্য নয়। …', c.reason, {ta: 4})}
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('offK', 'নোট প্রস্তুতকারী অফিসার', c.offK || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী): ' + officerFor({cat: c.cat}, st).name], ['officer', st.officer.name], ['offSol', st.offSol.name], ['offMat', st.offMat.name]])}</div>
@@ -331,6 +344,7 @@ function docBtns() {
   return L.map(x => `<button class="btn${x[0] === 'wodc' ? '' : ''}" data-act="rqDoc" data-d="${x[0]}">${esc(x[1])}</button>`).join(' ');
 }
 function drawEditor() {
+  autoTitle();
   if (isDirect(ED) && TAB === 'award') TAB = 'wo';
   if (!isTender(ED) && TAB === 'tender') TAB = 'quote';
   if (ED.method === 'cash' && (TAB === 'quote' || TAB === 'award' || TAB === 'wo' || TAB === 'tender')) TAB = 'bill';
@@ -624,7 +638,7 @@ export async function saveArchive(list, onStep) {
 function docCase(c) { return c.cat === 'copier' ? Object.assign({}, c, {items: (c.items || []).map(it => Object.assign({}, it, {n: it.bn || bnName(it.n)}))}) : c; }
 function rowBn(row) {
   const bn = row.querySelector('[data-f=bn]'); if (!bn || bn.dataset.ed) return;
-  const a = bnName(row.querySelector('[data-f=n]').value); bn.value = a; bn.dataset.auto = a;
+  const a = bnAuto(row.querySelector('[data-f=n]').value); bn.value = a; bn.dataset.auto = a;
 }
 // দর বসালে আগের বিলের দরের সাথে তুলনা
 function rowCmp(row) {
@@ -710,6 +724,7 @@ Object.assign(ACT, {
   },
   rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); ED._base = c.t || 0; cashFix(ED); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
+  rqSuggT: () => { if (!ED || !ED.sugg) return; ED.titleBn = ED.sugg; ED.autoT = ED.sugg; ED.sugg = ''; const el = $('#rq_titleBn'); if (el) el.value = ED.titleBn; autoTitle(); sync(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },
   rqCopy: () => {
     const v = ($('#rq_copyFrom') || {}).value || '', id = v.slice(2);

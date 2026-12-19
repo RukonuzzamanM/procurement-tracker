@@ -454,3 +454,9 @@ tr.sel td{background:rgba(74,91,212,.10)}
 @keyframes wzShake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
 @media (max-width:600px){.wz-tabs{grid-template-columns:repeat(2,1fr)}.wz-m{grid-template-columns:1fr}.wz-row2{grid-template-columns:1fr}.wz-stage{min-height:520px}.wz-keys{display:none}.wz-amt{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){.wz-pane,.wz-card,.wz-opt,.wz-in,.wz-srow,.wz-crumb span{transition:none;animation:none}}
+/* নতুন যন্ত্র / মেরামত প্রশ্ন (উইজার্ড ধাপ ২) */
+.wz-kind{margin-top:10px}
+.wz-kc{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.wz-kc .wz-card{align-items:flex-start;padding:14px}
+.wz-kc .wz-card b{font-size:14px}
+@media (max-width:560px){.wz-kc{grid-template-columns:1fr}}
