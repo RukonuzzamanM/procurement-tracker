@@ -142,7 +142,7 @@ function dataFor(k) {
   }
   if (k === 'items') {
     const by = {}; inR.forEach(p => { const e = by[p.item] || (by[p.item] = {n: 0, a: 0}); e.n++; if (p.status !== 'cancelled') e.a += Number(p.estimate) || 0; });
-    return {title: t('dash.itemcodes'), head: [t('pur.item'), t('f.name'), t('f.status'), t('dash.t.n'), t('dash.t.est')], num: [3, 4], chip: {col: 2, keys: st.itemCodes.map(x => (x.on ? 'active' : 'inactive'))},
+    return {title: t('dash.itemcodes'), rowAct: 'dItem', keys: st.itemCodes.map(x => x.c), head: [t('pur.item'), t('f.name'), t('f.status'), t('dash.t.n'), t('dash.t.est')], num: [3, 4], chip: {col: 2, keys: st.itemCodes.map(x => (x.on ? 'active' : 'inactive'))},
       rows: st.itemCodes.map(x => [x.c, pick(x.bn, x.en), t(x.on ? 'st.active' : 'st.inactive'), (by[x.c] || {n: 0}).n, (by[x.c] || {a: 0}).a])};
   }
   if (k === 'users' && adm) {
@@ -161,13 +161,14 @@ export function showDD(d) {
   const nl = d.live ? d.live.filter(Boolean).length : d.rows.length;
   const body = `<div class="mut sm" style="margin-bottom:8px">${esc(tfLabel())} · ${esc(fdate(new Date()))}</div>
     <div class="tw"><table class="tbl"><thead><tr>${d.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
-    ${d.rows.length ? d.rows.map((r, ri) => `<tr${d.link ? ` class="click" data-act="pOpen" data-p="${esc(d.keys[ri])}"` : ''}>${r.map((v, i) => cell(v, i, ri)).join('')}</tr>`).join('') : `<tr><td colspan="${d.head.length}" class="empty">${esc(t('dash.d.none'))}</td></tr>`}
+    ${d.rows.length ? d.rows.map((r, ri) => `<tr${d.link ? ` class="click" data-act="pOpen" data-p="${esc(d.keys[ri])}"` : d.rowAct ? ` class="click" data-act="${d.rowAct}" data-p="${esc(d.keys[ri])}"` : ''}>${r.map((v, i) => cell(v, i, ri)).join('')}</tr>`).join('') : `<tr><td colspan="${d.head.length}" class="empty">${esc(t('dash.d.none'))}</td></tr>`}
     ${d.rows.length && tot.length ? `<tr style="font-weight:600"><td>${esc(t('dash.t.total'))}${d.live && nl < d.rows.length ? ` <span class="mut3 sm">(${esc(t('rep.excl'))})</span>` : ''}</td>${d.head.slice(1).map((_, i) => { const x = tot.find(z => z[0] === i + 1); return x ? `<td class="mono" style="text-align:right">${esc(money(x[1]))}</td>` : '<td></td>'; }).join('')}</tr>` : ''}
     </tbody></table></div>`;
   openDrawer(d.title, `${dig(d.rows.length)}`, body, `<button class="btn" data-act="dCsv">${esc(t('rep.excel'))}</button><button class="btn pri" data-act="dPrint">${esc(t('rep.print'))}</button>`, {restore: () => { DD = d; }});
   $('#drawer').classList.add('wide');
 }
 Object.assign(ACT, {
+  dItem: el => { const code = el.dataset.p, a = CTX.inR.filter(p => p.item === code), nm = (S.settings.itemCodes.filter(x => x.c === code)[0] || {}); showDD({...purData(`${code} — ${pick(nm.bn, nm.en) || ''}`, a), code}); },
   dCard: el => { const d = dataFor(el.dataset.k); if (d) showDD(d); },
   dPrint: () => ACT.pPrint(),
   dCsv: () => {
