@@ -112,6 +112,7 @@ async function remoteOf(id) {
   try { const sn = await F.D.getDoc(dref('settings', 'rfq')); return sn.exists() ? ((sn.data().cases || {})[id] || null) : null; } catch (e) { return null; }
 }
 export async function saveCase(c) {
+  if (!canEdit(c)) return false;   // মালিক বা অ্যাডমিন ছাড়া কেউ বদলাতে পারেন না
   if (c._base) {
     const r = await remoteOf(c.id);
     if (r && (r.t || 0) > c._base) {
@@ -120,7 +121,7 @@ export async function saveCase(c) {
     }
   }
   delete c._nm; c.t = Date.now();
-  if (!c.by && S.me) { c.by = S.me.uid; c.byName = (S.profile && S.profile.name) || (S.me.email || ''); }   // কে শুরু করেছেন — একবারই বসে
+  if (!c.by && S.me) { const o = ownerUidOf(c); c.by = o || S.me.uid; c.byName = o && o !== S.me.uid ? uName(o) : ((S.profile && S.profile.name) || S.me.email || ''); }   // মালিক — একবারই বসে; পুরনো কেসে মূল ক্রয়ের মালিক
   // স্থানের নাম মূল রূপে রাখা ("…বিভাগের" → "…বিভাগ"); তালিকায় থাকলে তালিকার বানান ও ইংরেজি নাম
   if (c.placeBn) { const pl = findPlace(c.placeBn); c.placeBn = pl ? pl.bn : String(c.placeBn).trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|ডিভিশন)(র|ের|\s*এর)$/, '$1'); if (pl && !c.placeEn) c.placeEn = pl.en; if (pl) c.placeKind = (pl.t === 'div' || pl.t === 'ho' || pl.t === 'bld' || pl.t === 'atm') ? 'ho' : 'branch'; } CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
   try { await write({[c.id]: c}); const loc = jget(LK, {}); delete loc[c.id]; jset(LK, loc); SYNC.state = 'ok'; SYNC.err = ''; return true; }
@@ -170,6 +171,10 @@ let US = [];
 async function loadWho() { if (S.profile && S.profile.role === 'admin' && !US.length) { try { US = await loadUsers(); } catch (e) { /* নাম ছাড়াই */ } } }
 const uName = uid => { if (!uid) return ''; const u = US.filter(x => x.uid === uid)[0]; return u ? u.name || u.email || '' : uid === (S.me && S.me.uid) ? (S.profile && S.profile.name) || 'আমি' : ''; };
 const whoOf = c => { if (c.byName) return c.byName; const n = uName(c.by); if (n) return n; const p = (S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0]; return (p && uName(p.ownerUid)) || '—'; };
+const isAdm = () => !!(S.profile && S.profile.role === 'admin');
+const ownerUidOf = c => { if (c.by) return c.by; const p = (S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0]; return p ? p.ownerUid || '' : ''; };
+// সম্পাদনা: কেসের মালিক ও অ্যাডমিন; মালিকহীন পুরনো কেস (মূল ক্রয় নেই) প্রথম যিনি সেভ করবেন তাঁর
+export const canEdit = c => { if (!c || c._new || isAdm()) return true; const o = ownerUidOf(c); return o ? o === (S.me && S.me.uid) : !c.pcode; };
 function rowsHtml() {
   const st = loadSet(), q = fold(FL.q);
   const L = Object.keys(CASES).map(k => CASES[k]).filter(c => !c.arch && (!FL.cat || c.cat === FL.cat) && (!q || fold([c.placeBn, c.titleBn, c.reqRef, whoOf(c), (c.bids || []).map(b => b.v).join(' ')].join(' ')).indexOf(q) >= 0));
@@ -316,14 +321,23 @@ function drawEditor() {
   if (!isTender(ED) && TAB === 'tender') TAB = 'quote';
   if (ED.method === 'cash' && (TAB === 'quote' || TAB === 'award' || TAB === 'wo' || TAB === 'tender')) TAB = 'bill';
   const SG = stages(ED), nx = SG.filter(s => !stepDone(ED, s[0]))[0];
-  const tabs = `<button class="btn sm" data-act="rqFav" title="${ED.fav ? 'প্রিয় থেকে সরান' : 'প্রিয়তে রাখুন — বারবার হওয়া কাজ কপির তালিকার ওপরে থাকবে'}" style="${ED.fav ? 'color:#b45309;border-color:#f59e0b' : ''}">${ED.fav ? '★ প্রিয়' : '☆ প্রিয়'}</button> ` + SG.map((s, i) => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}${stepDone(ED, s[0]) ? ' done' : ''}" data-act="rqTab" data-t="${s[0]}" title="Alt+${i + 1}">${stepDone(ED, s[0]) ? '✓ ' : ''}${esc(s[1])}</button>`).join(' ')
+  const RO = !canEdit(ED);
+  const tabs = (RO ? '' : `<button class="btn sm" data-act="rqFav" title="${ED.fav ? 'প্রিয় থেকে সরান' : 'প্রিয়তে রাখুন — বারবার হওয়া কাজ কপির তালিকার ওপরে থাকবে'}" style="${ED.fav ? 'color:#b45309;border-color:#f59e0b' : ''}">${ED.fav ? '★ প্রিয়' : '☆ প্রিয়'}</button> `) + SG.map((s, i) => `<button class="btn sm${TAB === s[0] ? ' pri' : ''}${stepDone(ED, s[0]) ? ' done' : ''}" data-act="rqTab" data-t="${s[0]}" title="Alt+${i + 1}">${stepDone(ED, s[0]) ? '✓ ' : ''}${esc(s[1])}</button>`).join(' ')
     + `<div class="mut sm" style="margin-top:6px">${nx ? 'পরের কাজ: <b>' + esc(nx[1].replace(/^[০-৯]+\.\s*/, '')) + '</b>' : '<b style="color:#15803d">সব ধাপ শেষ ✓</b>'} · <span class="mut3">Ctrl+S সংরক্ষণ · Alt+১–৯ ধাপ বদল</span></div>`;
-  openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${barHtml(ED)} <button class="btn" data-act="rqSaveClose">সংরক্ষণ ও বন্ধ</button></div>
+  openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${RO ? '' : barHtml(ED)} <button class="btn" data-act="rqSaveClose">${RO ? 'বন্ধ' : 'সংরক্ষণ ও বন্ধ'}</button></div>
+    ${RO ? `<div class="hint" style="margin:6px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08)">🔒 এই কেস <b>${esc(whoOf(ED))}</b>-এর — শুধু দেখা ও ছাপা যাবে। বদল দরকার হলে তাঁকে বা অ্যাডমিনকে বলুন।</div>` : ''}
     <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
-    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ED._new ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ownerPick()}${ED._new || RO ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
   bind(); sync();
+  if (RO) { $$('#rqBody input, #rqBody select, #rqBody textarea, #rqBody button').forEach(e => { e.disabled = true; }); }
+}
+// অ্যাডমিন: কেসের মালিক বদল (ছুটি/বদলি)
+function ownerPick() {
+  if (!isAdm() || ED._new || !US.length) return '';
+  const cur = ownerUidOf(ED);
+  return `<span class="sm mut">মালিক:</span><select class="inp" id="rqOwner" style="width:auto">${US.map(u => `<option value="${esc(u.uid)}"${u.uid === cur ? ' selected' : ''}>${esc(u.name || u.email || u.uid)}</option>`).join('')}</select><button class="btn" data-act="rqOwnerSet">মালিক বদলান</button>`;
 }
 // দরদাতার নামে বিক্রেতা তালিকার সাজেশন; নতুন নাম সেভের সময় তালিকায় নিজে যোগ হয়
 function attachBids() {
@@ -505,7 +519,7 @@ export async function pendingCard() {
 }
 // ধাপ ১ পূর্ণ ও টাকার অঙ্ক এলে ক্রয়ের ইতিহাসে নিজে যোগ (প্রশ্ন ছাড়া); সীমা ছাড়ালে বা কোড না মিললে "ক্রয় তৈরি" বোতাম থাকে
 async function autoMk(c) {
-  if (!c || c.pcode) return;
+  if (!c || c.pcode || !canEdit(c)) return;
   let k = null; try { k = calcCase(c, loadSet()); } catch (e) { return; }
   if (!(k.est > 0) || !stepDone(c, 'req')) return;
   try { const code = await makePurchase(c, saveCase, {quiet: true}); if (code) { await loadPurchases(true).catch(() => {}); toast('ক্রয়ের ইতিহাসে যোগ হয়েছে: ' + code); } }
@@ -633,7 +647,7 @@ Object.assign(ACT, {
     else return toast('তালিকা থেকে একটি বাছুন');
     toast('কপি হয়েছে — তারিখ, সূত্র নং ও দর মিলিয়ে নিন'); drawEditor();
   },
-  rqFav: async () => {
+  rqFav: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true); 
     readForm();
     if (ED.fav) { ED.fav = false; delete ED.favName; }
     else { const n = await promptBox('প্রিয়তে রাখুন — তালিকায় যে নামে দেখাবে', ((ED.placeBn || '') + ' · ' + (ED.titleBn || '')).trim()); if (n == null) return; ED.fav = true; ED.favName = String(n).trim().slice(0, 80); }
@@ -670,11 +684,19 @@ Object.assign(ACT, {
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
-  rqSaveClose: async () => { readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); await autoMk(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
-  rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
+  rqOwnerSet: async () => {
+    const sel = $('#rqOwner'); if (!sel) return; const uid = sel.value, u = US.filter(x => x.uid === uid)[0]; if (!u || uid === ownerUidOf(ED)) return;
+    if (!await ask(`এই কেসের মালিক হবেন ${u.name || u.email}। তিনি ছাড়া (ও অ্যাডমিন) আর কেউ বদলাতে পারবেন না।`, 'মালিক বদলান')) { drawEditor(); return; }
+    readForm(); ED.by = uid; ED.byName = u.name || u.email || ''; const ok = await saveCase(ED);
+    let pm = '';
+    if (ED.pcode) { try { await F.D.updateDoc(dref('purchases', ED.pcode), {ownerUid: uid}); await loadPurchases(true).catch(() => {}); } catch (e) { pm = ' · মূল ক্রয়ের মালিক বদলায়নি (' + (e.code || e.message || '') + ')'; } }
+    toast((ok ? 'মালিক বদলানো হয়েছে' : 'কেস সেভ হয়নি') + pm, !ok || !!pm); drawEditor();
+  },
+  rqSaveClose: async () => { if (!canEdit(ED)) { closeModal(); return; } readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); await autoMk(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
+  rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
+  rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
-  rqMkPur: async () => { readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
+  rqMkPur: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
   // মিলিয়ে দেখুন: নতুন ক্রয় ↔ ক্রয়ের ইতিহাস — যা analytics-এ ভুল বা অসম্পূর্ণ যাবে
   rqCheck: async () => {
@@ -728,7 +750,7 @@ document.addEventListener('keydown', ev => {
   if (!ED || !document.querySelector('#modalBack .rqmodal') || document.querySelector('.cbx-back')) return;
   const k = ev.key, dg = (ev.code || '').replace(/^(Digit|Numpad)/, '');
   if ((ev.ctrlKey || ev.metaKey) && (k === 's' || k === 'S')) {
-    ev.preventDefault(); readForm(); const keepTab = TAB;
+    ev.preventDefault(); if (!canEdit(ED)) { toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true); return; } readForm(); const keepTab = TAB;
     saveCase(ED).then(async ok => { toast(ok ? 'সংরক্ষিত' : 'এই ব্রাউজারে জমা আছে — নেট এলে Firebase-এ যাবে', !ok); TAB = keepTab; if (ok) { await autoMk(ED); if (ED.pcode) await syncCase(ED); } }).catch(e => { if (!e || !e.silent) toast('সংরক্ষণ হয়নি', true); });
   } else if ((ev.ctrlKey || ev.metaKey) && (k === 'p' || k === 'P')) {
     const b = document.querySelector('#modalBack .rqmodal [data-act="rqDoc"]'); if (b) { ev.preventDefault(); b.click(); }
