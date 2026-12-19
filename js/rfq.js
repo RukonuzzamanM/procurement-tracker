@@ -168,7 +168,17 @@ const statusHtml = () => {
 };
 // কে শুরু করেছেন: কেসে জমা নাম; পুরনো কেসে মূল ক্রয়ের মালিক
 let US = [];
-async function loadWho() { if (S.profile && S.profile.role === 'admin' && !US.length) { try { US = await loadUsers(); } catch (e) { /* নাম ছাড়াই */ } } }
+let FILLED = false;
+async function loadWho() {
+  if (!(S.profile && S.profile.role === 'admin')) return;
+  if (!US.length) { try { US = await loadUsers(); } catch (e) { /* নাম ছাড়াই */ } }
+  try { await loadPurchases(); } catch (e) { return; }
+  // পুরনো কেসে মালিকের নাম একবার বসিয়ে দেওয়া (মূল ক্রয়ের মালিক) — এরপর সব ইউজার নাম দেখবেন; "বদল" সময় অপরিবর্তিত
+  if (FILLED) return; FILLED = true;
+  const fix = {};
+  Object.keys(CASES || {}).forEach(id => { const c = CASES[id]; if (c.by || c.arch || !c.pcode) return; const p = (S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0]; if (p && p.ownerUid && p.ownerUid !== 'archive') { c.by = p.ownerUid; c.byName = uName(p.ownerUid); fix[id] = c; } });
+  if (Object.keys(fix).length) { try { await write(fix); } catch (e) { FILLED = false; } }
+}
 const uName = uid => { if (!uid) return ''; const u = US.filter(x => x.uid === uid)[0]; return u ? u.name || u.email || '' : uid === (S.me && S.me.uid) ? (S.profile && S.profile.name) || 'আমি' : ''; };
 const whoOf = c => { if (c.byName) return c.byName; const n = uName(c.by); if (n) return n; const p = (S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0]; return (p && uName(p.ownerUid)) || '—'; };
 const isAdm = () => !!(S.profile && S.profile.role === 'admin');
