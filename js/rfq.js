@@ -12,7 +12,7 @@ import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, save
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
-import {loadPurchases} from './data.js';
+import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
@@ -120,6 +120,7 @@ export async function saveCase(c) {
     }
   }
   delete c._nm; c.t = Date.now();
+  if (!c.by && S.me) { c.by = S.me.uid; c.byName = (S.profile && S.profile.name) || (S.me.email || ''); }   // কে শুরু করেছেন — একবারই বসে
   // স্থানের নাম মূল রূপে রাখা ("…বিভাগের" → "…বিভাগ"); তালিকায় থাকলে তালিকার বানান ও ইংরেজি নাম
   if (c.placeBn) { const pl = findPlace(c.placeBn); c.placeBn = pl ? pl.bn : String(c.placeBn).trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|ডিভিশন)(র|ের|\s*এর)$/, '$1'); if (pl && !c.placeEn) c.placeEn = pl.en; if (pl) c.placeKind = (pl.t === 'div' || pl.t === 'ho' || pl.t === 'bld' || pl.t === 'atm') ? 'ho' : 'branch'; } CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
   try { await write({[c.id]: c}); const loc = jget(LK, {}); delete loc[c.id]; jset(LK, loc); SYNC.state = 'ok'; SYNC.err = ''; return true; }
@@ -493,8 +494,12 @@ export async function pendingCard() {
   const L = Object.keys(CASES || {}).map(k => CASES[k]).filter(c => !c.fadDone).sort((a, b) => (a.t || 0) - (b.t || 0));
   if (!L.length) return '';
   const nextOf = c => { const n = stages(c).filter(s => !stepDone(c, s[0]))[0]; return n ? n[1].replace(/^[০-৯]+\.\s*/, '') : 'FAD'; };
+  let US = []; if (S.profile && S.profile.role === 'admin') { try { US = await loadUsers(); } catch (e) { /* নাম ছাড়াই */ } }
+  const PU = {}; (S.purchases || []).forEach(p => { PU[p.code || p.id] = p.ownerUid; });
+  const uName = uid => { const u = US.filter(x => x.uid === uid)[0]; return u ? u.name || u.email || '' : uid === (S.me && S.me.uid) ? (S.profile && S.profile.name) || 'আমি' : ''; };
+  const whoOf = c => c.byName || uName(c.by) || uName(PU[c.pcode]) || '—';
   const age = c => Math.floor((Date.now() - (c.t || Date.now())) / 864e5);
-  return `<div class="card"><h3>অসমাপ্ত ক্রয়-কেস (${dig(L.length)})</h3><table class="tbl"><tbody>${L.slice(0, 8).map(c => `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td class="sm">পরের কাজ: <b>${esc(nextOf(c))}</b></td><td class="sm ${age(c) > 14 ? 'mut' : 'mut3'}" style="white-space:nowrap">${age(c) > 14 ? '⚠ ' : ''}${dig(age(c))} দিন আগে বদল</td></tr>`).join('')}</tbody></table>${L.length > 8 ? `<div class="mut3 sm" style="margin-top:6px">আরও ${dig(L.length - 8)}টি — “নতুন ক্রয়” পাতায় দেখুন</div>` : ''}</div>`;
+  return `<div class="card"><h3>অসমাপ্ত ক্রয়-কেস (${dig(L.length)})</h3><table class="tbl"><thead><tr><th>স্থান · বিষয়</th><th>শুরু করেছেন</th><th>পরের কাজ</th><th></th></tr></thead><tbody>${L.slice(0, 8).map(c => `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td class="sm">${esc(whoOf(c))}</td><td class="sm"><b>${esc(nextOf(c))}</b></td><td class="sm ${age(c) > 14 ? 'mut' : 'mut3'}" style="white-space:nowrap">${age(c) > 14 ? '⚠ ' : ''}${dig(age(c))} দিন আগে বদল</td></tr>`).join('')}</tbody></table>${L.length > 8 ? `<div class="mut3 sm" style="margin-top:6px">আরও ${dig(L.length - 8)}টি — “নতুন ক্রয়” পাতায় দেখুন</div>` : ''}</div>`;
 }
 // ধাপ ১ পূর্ণ ও টাকার অঙ্ক এলে ক্রয়ের ইতিহাসে নিজে যোগ (প্রশ্ন ছাড়া); সীমা ছাড়ালে বা কোড না মিললে "ক্রয় তৈরি" বোতাম থাকে
 async function autoMk(c) {

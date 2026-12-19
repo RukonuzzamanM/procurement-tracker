@@ -48,7 +48,7 @@ const budget = (c, st, amount, cap, asOfKey) => {
   return {head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
 };
 const budgetTbl = (b, c) => {
-  const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট<br>(লক্ষ টাকায়)', `${bnSlash(b.asOf)} পর্যন্ত খরচের পরিমাণ<br>(লক্ষ টাকায়)`, 'অবশিষ্ট পরিমাণ<br>(লক্ষ টাকায়)', 'নথিতে উল্লেখিত টাকার পরিমাণ<br>(লক্ষ টাকায়)', 'বাকি টাকার পরিমাণ<br>(লক্ষ টাকায়)'];
+  const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট', `${bnSlash(b.asOf)} পর্যন্ত খরচের পরিমাণ`, 'অবশিষ্ট পরিমাণ', 'নথিতে উল্লেখিত টাকার পরিমাণ', 'বাকি টাকার পরিমাণ'];
   return `<div class="ds-lk">(লক্ষ টাকায়)</div><table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(b.head)}</td><td class="c">${bnFix(b.alloc)}</td><td class="c">${bnFix(b.spent)}</td><td class="c">${bnFix(b.rem)}</td><td class="c">${bnFix(b.thisH)}</td><td class="c">${bnFix(b.left)}</td></tr></tbody></table>`;
 };
 const sig = s => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}</div><div>${esc(s.desig)}${s.id ? ', আইডি-' + esc(s.id) : ''}</div></div>`;

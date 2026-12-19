@@ -113,7 +113,7 @@ export function noteHtml(c, st) {
   const letter = c.letterDate ? `${bnDate(c.letterDate)} তারিখের পত্র এর মাধ্যমে ` : '';
   const model = c.model ? ` (${esc(c.model)})` : '';
   const wcc = c.wcc ? ` কাজটি সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${div} থেকে Work Completion Certificate প্রদান করা হয়েছে (কপি সংযুক্ত)।` : '';
-  const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট<br>(লক্ষ টাকায়)', `${bnSlash(c.asOf)} পর্যন্ত খরচের পরিমাণ<br>(লক্ষ টাকায়)`, 'অবশিষ্ট পরিমাণ<br>(লক্ষ টাকায়)', 'নথিতে উল্লেখিত টাকার পরিমাণ<br>(লক্ষ টাকায়)', 'বাকি টাকার পরিমাণ<br>(লক্ষ টাকায়)'];
+  const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট', `${bnSlash(c.asOf)} পর্যন্ত খরচের পরিমাণ`, 'অবশিষ্ট পরিমাণ', 'নথিতে উল্লেখিত টাকার পরিমাণ', 'বাকি টাকার পরিমাণ'];
   const inc = esc(st.incTitle), apT = esc(ap.title), rng = ap.lv === 'md' ? `${bnDig(grp(ap.from))}.০০ টাকার উর্ধ্বে` : `${bnDig(grp(ap.from))}.০০ হতে ${bnDig(grp(ap.upto))}.০০ টাকা পর্যন্ত`;
   const pwr = ap.lv === 'dgm' ? `${esc(st.authority)} অনুযায়ী ব্যাংকের ${inc}, সাধারণ সেবা বিভাগ এর ক্ষমতার মধ্যে রয়েছে।` : `“অর্পিত আর্থিক ক্ষমতা-২০২১” অনুযায়ী ব্যাংকের ${apT} এর ক্ষমতার মধ্যে রয়েছে।`;
   const sigs = ['officer', 'spo', 'agm', 'dgm'].filter(x => st[x] && st[x].name);
