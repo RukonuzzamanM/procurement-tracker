@@ -165,21 +165,26 @@ const statusHtml = () => {
   if (SYNC.state === 'ok' && !p) return `<span class="chip dot st-ok">Firebase-এ সংরক্ষিত</span> <button class="btn sm" data-act="rqCheck" title="কোন কেস ইতিহাসে যায়নি, কোন বিল/FAD বাকি">মিলিয়ে দেখুন</button>`;
   return `<span class="chip dot st-bad">Firebase-এ লেখা যায়নি${p ? ' — ' + dig(p) + 'টি ক্রয় এই ব্রাউজারে জমা আছে' : ''}${SYNC.err ? ' (' + esc(SYNC.err) + ')' : ''}</span> <button class="btn sm" data-act="rqRetry">আবার চেষ্টা</button>`;
 };
+// কে শুরু করেছেন: কেসে জমা নাম; পুরনো কেসে মূল ক্রয়ের মালিক
+let US = [];
+async function loadWho() { if (S.profile && S.profile.role === 'admin' && !US.length) { try { US = await loadUsers(); } catch (e) { /* নাম ছাড়াই */ } } }
+const uName = uid => { if (!uid) return ''; const u = US.filter(x => x.uid === uid)[0]; return u ? u.name || u.email || '' : uid === (S.me && S.me.uid) ? (S.profile && S.profile.name) || 'আমি' : ''; };
+const whoOf = c => { if (c.byName) return c.byName; const n = uName(c.by); if (n) return n; const p = (S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0]; return (p && uName(p.ownerUid)) || '—'; };
 function rowsHtml() {
   const st = loadSet(), q = fold(FL.q);
-  const L = Object.keys(CASES).map(k => CASES[k]).filter(c => !c.arch && (!FL.cat || c.cat === FL.cat) && (!q || fold([c.placeBn, c.titleBn, c.reqRef, (c.bids || []).map(b => b.v).join(' ')].join(' ')).indexOf(q) >= 0));
+  const L = Object.keys(CASES).map(k => CASES[k]).filter(c => !c.arch && (!FL.cat || c.cat === FL.cat) && (!q || fold([c.placeBn, c.titleBn, c.reqRef, whoOf(c), (c.bids || []).map(b => b.v).join(' ')].join(' ')).indexOf(q) >= 0));
   L.sort((a, b) => (b.t || 0) - (a.t || 0));
-  if (!L.length) return `<tr><td colspan="6" class="mut3" style="text-align:center;padding:18px">কোনো আরএফকিউ ক্রয় নেই। "+ নতুন ক্রয়" দিয়ে শুরু করুন।</td></tr>`;
+  if (!L.length) return `<tr><td colspan="7" class="mut3" style="text-align:center;padding:18px">কোনো আরএফকিউ ক্রয় নেই। "+ নতুন ক্রয়" দিয়ে শুরু করুন।</td></tr>`;
   return L.map(c => { const k = calcCase(c, st); return `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td>${esc(catName(c.cat))}</td>
-    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td>${(sg => `<span class="chip ${stageCls(sg)}">${esc(sg)}</span>`)(stageOf(c))}${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
+    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td class="sm">${esc(whoOf(c))}</td><td>${(sg => `<span class="chip ${stageCls(sg)}">${esc(sg)}</span>`)(stageOf(c))}${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
 }
 export async function render() {
-  await loadCases(); await loadCat(); await loadMach(); await loadPlaces(); try { await loadBud(); } catch (e) { /* — */ } try { await (await import('./extras.js')).loadTemplates(); } catch (e) { /* টেমপ্লেট ছাড়াই */ }
+  await loadCases(); await loadCat(); await loadMach(); await loadPlaces(); await loadWho(); try { await loadPurchases(); } catch (e) { /* — */ } try { await loadBud(); } catch (e) { /* — */ } try { await (await import('./extras.js')).loadTemplates(); } catch (e) { /* টেমপ্লেট ছাড়াই */ }
   const cs = CATS0.slice(); const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm${FL.cat === c[0] ? ' pri' : ''}" data-act="rqFilter" data-c="${esc(c[0])}">${esc(c[1])}</button>`).join(' ');
   return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips}</div><div>${statusHtml()}</div></div>
-    <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button>${Object.keys(CASES).some(k => CASES[k] && !CASES[k].pcode) ? ' <button class="btn" data-act="rqMkAll" title="যেসব কেসের মূল ক্রয় নেই, সবগুলোর জন্য একসাথে">সব কেসের মূল ক্রয় তৈরি করুন</button>' : ''}</div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি, ইউজার)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button>${Object.keys(CASES).some(k => CASES[k] && !CASES[k].pcode) ? ' <button class="btn" data-act="rqMkAll" title="যেসব কেসের মূল ক্রয় নেই, সবগুলোর জন্য একসাথে">সব কেসের মূল ক্রয় তৈরি করুন</button>' : ''}</div>
     <div class="hint" style="margin-bottom:8px">৭৫,০০০ টাকার বেশি ও ৫ লক্ষ পর্যন্ত ক্রয় এখানে: প্রাক্কলন → কোটেশন নোট → তুলনা → অনুমোদন নোট → কার্যাদেশ → বিল ও প্রাক-নিরীক্ষা → FAD। কোটেশন আহ্বান ও মূল্যায়ন e-GP তে হয়; এখানে শুধু ফল লেখা থাকে।</div>
-    <div style="overflow:auto"><table class="tbl"><thead><tr><th>শাখা/বিভাগ ও বিষয়</th><th>ধরন</th><th class="num">প্রাক্কলন</th><th class="num">কার্যাদেশ</th><th>বিজয়ী</th><th>ধাপ</th></tr></thead><tbody id="rqRows">${rowsHtml()}</tbody></table></div></div>`;
+    <div style="overflow:auto"><table class="tbl"><thead><tr><th>শাখা/বিভাগ ও বিষয়</th><th>ধরন</th><th class="num">প্রাক্কলন</th><th class="num">কার্যাদেশ</th><th>বিজয়ী</th><th>করেছেন</th><th>ধাপ</th></tr></thead><tbody id="rqRows">${rowsHtml()}</tbody></table></div></div>`;
 }
 export function after() {
   const q = $('#rqQ'); let tm = 0;
@@ -494,10 +499,7 @@ export async function pendingCard() {
   const L = Object.keys(CASES || {}).map(k => CASES[k]).filter(c => !c.fadDone).sort((a, b) => (a.t || 0) - (b.t || 0));
   if (!L.length) return '';
   const nextOf = c => { const n = stages(c).filter(s => !stepDone(c, s[0]))[0]; return n ? n[1].replace(/^[০-৯]+\.\s*/, '') : 'FAD'; };
-  let US = []; if (S.profile && S.profile.role === 'admin') { try { US = await loadUsers(); } catch (e) { /* নাম ছাড়াই */ } }
-  const PU = {}; (S.purchases || []).forEach(p => { PU[p.code || p.id] = p.ownerUid; });
-  const uName = uid => { const u = US.filter(x => x.uid === uid)[0]; return u ? u.name || u.email || '' : uid === (S.me && S.me.uid) ? (S.profile && S.profile.name) || 'আমি' : ''; };
-  const whoOf = c => c.byName || uName(c.by) || uName(PU[c.pcode]) || '—';
+  await loadWho();
   const age = c => Math.floor((Date.now() - (c.t || Date.now())) / 864e5);
   return `<div class="card"><h3>অসমাপ্ত ক্রয়-কেস (${dig(L.length)})</h3><table class="tbl"><thead><tr><th>স্থান · বিষয়</th><th>শুরু করেছেন</th><th>পরের কাজ</th><th></th></tr></thead><tbody>${L.slice(0, 8).map(c => `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td class="sm">${esc(whoOf(c))}</td><td class="sm"><b>${esc(nextOf(c))}</b></td><td class="sm ${age(c) > 14 ? 'mut' : 'mut3'}" style="white-space:nowrap">${age(c) > 14 ? '⚠ ' : ''}${dig(age(c))} দিন আগে বদল</td></tr>`).join('')}</tbody></table>${L.length > 8 ? `<div class="mut3 sm" style="margin-top:6px">আরও ${dig(L.length - 8)}টি — “নতুন ক্রয়” পাতায় দেখুন</div>` : ''}</div>`;
 }
