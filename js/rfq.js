@@ -15,6 +15,7 @@ import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
+import {cardHtml} from './casecard.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
 import {DEFT as DEFT0, isDefT, useWork, effTitle, autoBn} from './wording.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
@@ -355,7 +356,7 @@ function drawEditor() {
     + `<div class="mut sm" style="margin-top:6px">${nx ? 'পরের কাজ: <b>' + esc(nx[1].replace(/^[০-৯]+\.\s*/, '')) + '</b>' : '<b style="color:#15803d">সব ধাপ শেষ ✓</b>'} · <span class="mut3">Ctrl+S সংরক্ষণ · Alt+১–৯ ধাপ বদল</span></div>`;
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${RO ? '' : barHtml(ED)} <button class="btn" data-act="rqSaveClose">${RO ? 'বন্ধ' : 'সংরক্ষণ ও বন্ধ'}</button></div>
     ${RO ? `<div class="hint" style="margin:6px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08)">🔒 এই কেস <b>${esc(whoOf(ED))}</b>-এর — শুধু দেখা ও ছাপা যাবে। বদল দরকার হলে তাঁকে বা অ্যাডমিনকে বলুন।</div>` : ''}
-    <div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div>
+    <div class="rq-wrap"><div class="rq-main"><div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div></div><aside class="rq-side" id="rqCard" data-cat="${esc(ED.cat || '')}">${cardHtml(ED)}</aside></div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ownerPick()}${ED._new || RO ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
@@ -457,6 +458,7 @@ function sync() {
   readForm(); if (!ED) return;
   const h = $('#rqHint'); if (h && (TAB === 'req' || TAB === 'quote')) h.innerHTML = hintEst(ED).replace(/<br>স্বাক্ষর.*/, '');
   const s = $('#rqSum'); if (s) s.innerHTML = summary(ED);
+  const cd = $('#rqCard'); if (cd) { const pv = cd.dataset.cat; cd.dataset.cat = ED.cat || ''; cd.classList.toggle('cc-anim', pv !== undefined && pv !== (ED.cat || '')); cd.innerHTML = cardHtml(ED); }
   if (TAB === 'award' && !$('#rq_win')) awardPane(ED);
 }
 // বিভাগ/শাখার তালিকা: যেখানে মেশিন আছে সেগুলো আগে, তারপর স্থান তালিকার সব (শাখা, উপশাখা, বিভাগ…)
