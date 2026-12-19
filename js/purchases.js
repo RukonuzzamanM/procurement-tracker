@@ -28,15 +28,21 @@ function visible() {
     (!FL.method || p.method === FL.method) && (!FL.type || p.type === FL.type) && (!FL.status || p.status === FL.status) && (!FL.owner || p.ownerUid === FL.owner)
     && (!q || `${p.code} ${p.title} ${p.dept}`.toLowerCase().includes(q)));
 }
+const selUi = () => {
+  const ids = new Set((S.purchases || []).map(p => p.id)); [...SEL].forEach(i => { if (!ids.has(i)) SEL.delete(i); });
+  const b = $('#pDelSel'); if (b) { b.hidden = !SEL.size; b.textContent = 'নির্বাচিত মুছুন (' + dig(SEL.size) + ')'; }
+  const a = $('#pSelAll'); if (a) { const v = visible().filter(p => p.ownerUid !== 'archive'); a.checked = !!v.length && v.every(p => SEL.has(p.id)); }
+};
 function progress(p) {
   const n = visKeys(p.method).length, d = Math.min(visDone(p), n), nk = nextKey(p);
   const label = d >= n || !nk ? t('pur.completed') : stName(nk);
   return `<div class="prog ${d >= n ? 'done' : ''}" title="${dig(d)}/${dig(n)}"><i style="width:${Math.round(d / n * 100)}%"></i></div><div class="mut3 sm">${esc(label)}</div>${(() => { const di = dueInfo(p); return di ? `<span class="chip dot ${di.cls}">${esc(di.text)}</span>` : ''; })()}`;
 }
+const SEL = new Set();
 function rows() {
   const list = visible(), adm = isAdmin();
-  if (!list.length) return `<tr><td colspan="${adm ? 8 : 7}" class="empty">${esc(t('pur.empty'))}</td></tr>`;
-  return list.map(p => `<tr class="click" data-act="pOpen" data-p="${esc(p.id)}"><td class="mono"><b>${esc(p.code)}</b></td>
+  if (!list.length) return `<tr><td colspan="${adm ? 9 : 7}" class="empty">${esc(t('pur.empty'))}</td></tr>`;
+  return list.map(p => `<tr class="click" data-act="pOpen" data-p="${esc(p.id)}">${adm ? `<td data-act="pSel" data-p="${esc(p.id)}" style="width:30px;text-align:center"><input type="checkbox" ${SEL.has(p.id) ? 'checked' : ''} tabindex="-1" style="pointer-events:none"></td>` : ''}<td class="mono"><b>${esc(p.code)}</b></td>
     <td>${esc(p.title)}${p.over ? ` <span class="chip warn" title="${esc(p.overReason)}">${esc(t('pur.over'))}</span>` : ''}${p.dept ? `<div class="mut3 sm">${esc(p.dept)}</div>` : ''}</td>
     <td>${esc(t('type.' + p.type))}</td><td>${methodChip(p.method)}</td><td class="mono">${esc(short(p.estimate))}</td>
     <td style="min-width:120px">${progress(p)}</td><td>${statusChip(p)}</td>${adm ? `<td class="sm">${esc(ownerName(p.ownerUid))}</td>` : ''}</tr>`).join('');
@@ -68,14 +74,14 @@ export async function render() {
     ${sel('pT', FL.type, t('pur.allt'), TYPES.map(x => [x, t('type.' + x)]))}
     ${sel('pS', FL.status, t('pur.alls'), [['running', t('st.running')], ['completed', t('st.completed')], ['cancelled', t('st.cancelled')]])}
     ${adm ? sel('pO', FL.owner, t('pur.allo'), S.users.map(u => [u.uid, u.name || u.email])) : ''}
-    <div class="sp"></div><span class="mut sm" id="pCnt"></span><button class="btn" data-act="pCsv">Excel (CSV)</button><button class="btn" data-act="pListPrint">${esc(t('rep.print'))}</button><a class="btn pri" href="#/rfq" title="নতুন ক্রয় শুরু হয় “নতুন ক্রয়” পাতা থেকে">+ নতুন ক্রয় (এডিটরে)</a></div>
+    <div class="sp"></div><span class="mut sm" id="pCnt"></span>${adm ? '<button class="btn" id="pDelSel" data-act="pDelSel" style="color:#c0392b" hidden>নির্বাচিত মুছুন</button>' : ''}<button class="btn" data-act="pCsv">Excel (CSV)</button><button class="btn" data-act="pListPrint">${esc(t('rep.print'))}</button><a class="btn pri" href="#/rfq" title="নতুন ক্রয় শুরু হয় “নতুন ক্রয়” পাতা থেকে">+ নতুন ক্রয় (এডিটরে)</a></div>
     ${sfBar()}
     <div class="mut sm" style="margin:-4px 0 10px">${esc(t(adm ? 'pur.scope.admin' : 'pur.scope.user'))}</div>
-    <div class="tw"><table class="tbl"><thead><tr><th>${esc(t('v.code'))}</th><th>${esc(t('f.name'))}</th><th>${esc(t('pur.type'))}</th><th>${esc(t('pur.method'))}</th><th>${esc(t('pur.est'))}</th><th>${esc(t('pur.progress'))}</th><th>${esc(t('f.status'))}</th>${adm ? `<th>${esc(t('pur.owner'))}</th>` : ''}</tr></thead><tbody id="pBody">${rows()}</tbody></table></div><div id="pSum" style="margin-top:12px"></div>`;
+    <div class="tw"><table class="tbl"><thead><tr>${adm ? '<th style="width:30px"><input type="checkbox" id="pSelAll" data-act="pSelAll" title="সব বেছে নিন"></th>' : ''}<th>${esc(t('v.code'))}</th><th>${esc(t('f.name'))}</th><th>${esc(t('pur.type'))}</th><th>${esc(t('pur.method'))}</th><th>${esc(t('pur.est'))}</th><th>${esc(t('pur.progress'))}</th><th>${esc(t('f.status'))}</th>${adm ? `<th>${esc(t('pur.owner'))}</th>` : ''}</tr></thead><tbody id="pBody">${rows()}</tbody></table></div><div id="pSum" style="margin-top:12px"></div>`;
 }
 
 export function after() {
-  const upd = () => { $('#pBody').innerHTML = rows(); $('#pCnt').textContent = t('pur.count', {n: dig(visible().length), m: dig(S.purchases.length)}); $('#pSum').innerHTML = sumHtml(); $('#pFt').textContent = filterText(); };
+  const upd = () => { selUi(); $('#pBody').innerHTML = rows(); $('#pCnt').textContent = t('pur.count', {n: dig(visible().length), m: dig(S.purchases.length)}); $('#pSum').innerHTML = sumHtml(); $('#pFt').textContent = filterText(); };
   upd();
   $('#pQ').addEventListener('input', e => { FL.q = e.target.value; upd(); });
   [['pM', 'method'], ['pT', 'type'], ['pS', 'status'], ['pO', 'owner']].forEach(([id, k]) => { const el = $('#' + id); if (el) el.addEventListener('change', e => { FL[k] = e.target.value; upd(); }); });
@@ -324,6 +330,24 @@ function dupBills(p, no, d, a) {
   return out;
 }
 Object.assign(ACT, {
+  pSel: el => { const id = el.dataset.p; if (SEL.has(id)) SEL.delete(id); else SEL.add(id); $('#pBody').innerHTML = rows(); selUi(); },
+  pSelAll: el => { const v = visible().filter(p => p.ownerUid !== 'archive'); if (el.checked) v.forEach(p => SEL.add(p.id)); else v.forEach(p => SEL.delete(p.id)); $('#pBody').innerHTML = rows(); selUi(); },
+  pDelSel: async () => {
+    if (!isAdmin() || !SEL.size) return;
+    const ids = [...SEL], n = ids.length;
+    if (!await ask(n + 'টি মূল ক্রয়ের রেকর্ড স্থায়ীভাবে মুছে যাবে — ফেরানো যাবে না। (আগে সেটিংস থেকে ব্যাকআপ নামিয়ে রাখা ভালো।) মুছবেন?', 'হ্যাঁ, মুছুন', true)) return;
+    let ok = 0, bad = 0, denied = 0;
+    for (const id of ids) {
+      try { await F.D.deleteDoc(dref('purchases', id)); ok++; SEL.delete(id); }
+      catch (e) { bad++; if (e && e.code === 'permission-denied') denied++; }
+    }
+    try { audit('delete', 'মূল ক্রয় মোছা · ' + ok); } catch (e) { /* — */ }
+    await loadPurchases(true).catch(() => {});
+    $('#pBody').innerHTML = rows(); selUi();
+    const pc = $('#pCnt'); if (pc) pc.textContent = t('pur.count', {n: dig(visible().length), m: dig(S.purchases.length)});
+    const ps = $('#pSum'); if (ps) ps.innerHTML = sumHtml();
+    toast(ok + 'টি মুছেছে' + (bad ? ' · ' + bad + 'টি মোছা যায়নি' + (denied ? ' (ডাটাবেসের নিয়মে মোছার অনুমতি নেই — আমাকে জানান)' : '') : ''), !!bad);
+  },
   pOpen: async el => { if (!S.purchases) await loadPurchases(); showDrawer(el.dataset.p); },
   pNew: async () => { await openNew(null); },
   pClone: async el => { const p = S.purchases.find(x => x.id === el.dataset.p); if (!p) return; closeDrawer(); await openNew({type: p.type, method: p.method, item: p.item, title: p.title, dept: p.dept, estimate: p.estimate}); },
