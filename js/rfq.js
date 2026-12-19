@@ -10,7 +10,7 @@ import {divBn} from './docset.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {loadBud, budLookup, headOptions, budMissing} from './budget.js';
-import {isDirect, isTender, calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
+import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
@@ -131,10 +131,8 @@ const brFlds = (c, k) => {
   }
   const miss = budMissing(c, k.cap).map(esc).join(' ');
   if (!isBrRev(c, k.cap)) return miss ? `<div class="note" style="margin-top:8px">⚠ ${miss}</div>` : '';
-  const sv = brBudGet(c.placeBn) || {};
-  return `<div class="note" style="margin-top:8px">⚠ ${miss}</div><div class="hint" style="margin-top:8px"><b>${esc(c.placeBn || 'শাখা')}</b>-এর রাজস্ব বাজেট (বাজেট পাতায় না দিলে এখানে হাতে দিন)</div><div class="row" style="gap:8px;flex-wrap:wrap">${fld('bAlloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', c.bAlloc || sv.alloc || '', {w: 170})}${fld('bSpent', 'খরচ (লক্ষ টাকা)', c.bSpent || sv.spent || '', {w: 150})}${fld('bAsOf', 'খরচ কোন তারিখ পর্যন্ত', c.bAsOf || sv.asOf || '', {type: 'date', w: 170})}</div>`;
+  return `<div class="note" style="margin-top:8px">⚠ ${miss || 'এই শাখার রাজস্ব বাজেট “বাজেট” পাতায় নেই।'} — “বাজেট” পাতায় ঘর পূরণ করুন।</div>`;
 };
-const rememberBr = c => { if (c && isBrRev(c, c.cap !== false) && (c.bAlloc || c.bSpent)) brBudSet(c.placeBn, {alloc: c.bAlloc || '', spent: c.bSpent || '', asOf: c.bAsOf || ''}); };
 const cashRow = (it, i) => {
   const cop = ED && ED.cat === 'copier', auto = cop ? bnName(it.n) : '', bn = it.bn || auto;
   return `<div class="rq-it"><div class="rq-it1"><input class="inp" data-f="n" value="${esc(it.n || '')}" placeholder="${cop ? 'Item name (type a few letters)' : 'আইটেমের নাম'}" autocomplete="off" style="flex:1;min-width:200px"><button class="btn sm" data-act="rqItList" aria-label="তালিকা" title="তালিকা থেকে বাছুন">▾</button><input class="inp" data-f="q" inputmode="numeric" value="${esc(it.q == null ? 1 : it.q)}" aria-label="সংখ্যা" style="width:64px"><input class="inp" data-f="u" value="${esc(it.u || 'Nos.')}" aria-label="একক" style="width:70px"><input class="inp" data-f="r" inputmode="decimal" value="${esc(it.r == null ? '' : it.r)}" placeholder="একক দর" style="width:110px"><button class="btn sm" data-act="rqItDel" data-i="${i}" aria-label="মুছুন">×</button></div>
@@ -267,7 +265,8 @@ function bind() {
     if (el.dataset && (el.dataset.f === 'r' || el.dataset.f === 'n') && el.closest('.rq-it')) rowCmp(el.closest('.rq-it'));
     sync();
   });
-  b.addEventListener('change', ev => { const _pd = ED && ED.cdiv; readForm(); if (ED && ED.cat === 'copier' && /^rq_(ckind|cdivT|cmachT)$/.test(ev.target.id)) { if (!copPick(ev.target)) return; copAuto(ev.target.id, _pd); drawEditor(); return; } if (ev.target.id === 'rq_method') { if (isDirect(ED) && String(ED.secPct) === '10') ED.secPct = 0; if (!isDirect(ED) && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } if (ED.cat === 'copier' || $('#rq_ckind')) { drawEditor(); return; } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
+  b.addEventListener('change', ev => { const _pd = ED && ED.cdiv; readForm(); if (ED && ev.target.id === 'rq_placeBn') { readForm(); const pk = placeKindOf(ED.placeBn); if (ED.placeBn.trim() && pk !== ED.placeKind) { ED.placeKind = pk; drawEditor(); return; } }
+    if (ED && ED.cat === 'copier' && /^rq_(ckind|cdivT|cmachT)$/.test(ev.target.id)) { if (!copPick(ev.target)) return; copAuto(ev.target.id, _pd); drawEditor(); return; } if (ev.target.id === 'rq_method') { if (isDirect(ED) && String(ED.secPct) === '10') ED.secPct = 0; if (!isDirect(ED) && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } if (ED.cat === 'copier' || $('#rq_ckind')) { drawEditor(); return; } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
 }
 function sync() {
   readForm(); if (!ED) return;
@@ -295,6 +294,7 @@ function copAuto(id, prevDiv) {
   const T = k === 'machine' ? 'ফটোকপি মেশিন' : mb + 'ফটোকপি মেশিনের ' + (k === 'toner' ? 'টোনার' : 'যন্ত্রাংশ');
   if (!ED.titleBn || ED.titleBn === ED.autoT || ED.titleBn === CATD.copier[0]) { ED.titleBn = T; ED.autoT = T; }
   ED.cap = k === 'machine';
+  if (ED.cdiv) ED.placeKind = placeKindOf(ED.cdiv);
   if (ED.cdiv && (!ED.placeBn || ED.placeBn === prevDiv)) ED.placeBn = ED.cdiv;
   if (m) ED.model = modelName(m);
 }
@@ -432,11 +432,11 @@ Object.assign(ACT, {
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
-  rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
+  rqSaveClose: async () => { readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); await loadBud(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || new Date().toISOString().slice(0, 10)), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); await loadBud(); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || new Date().toISOString().slice(0, 10)), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
-  rqMkPur: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
+  rqMkPur: async () => { readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
   rqMkAll: async () => {
     const n = Object.keys(CASES).filter(k => CASES[k] && !CASES[k].pcode).length; if (!n) return;
