@@ -51,11 +51,11 @@ const budget = (c, st, amount, cap, asOfKey) => {
   let head = cap ? st.headC : st.head;
   const dt = c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || '', lk = budLookup(c, cap, /^\d{4}-/.test(dt) ? dt : isoDate(new Date()));
   if (lk) { head = lk.head; { const nd = new Date(/^\d{4}-/.test(dt) ? dt : Date.now()); const pm = new Date(nd.getFullYear(), nd.getMonth(), 0); asOf = lk.asOf || asOf || pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0') + '-' + String(pm.getDate()).padStart(2, '0'); } const al = hundredths(lk.alloc), sp2 = hundredths(lk.spent); return {head, alloc: al, spent: sp2, rem: al - sp2, thisH, left: al - sp2 - thisH, asOf}; }
-  return {head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
+  return {head, alloc, spent, rem, thisH, left: rem - thisH, asOf, hoRev: !cap && c.placeKind !== 'branch'};
 };
 const budgetTbl = (b, c) => {
   const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট', `${b.asOf ? bnSlash(b.asOf) + ' পর্যন্ত ' : ''}খরচের পরিমাণ`, 'অবশিষ্ট পরিমাণ', 'নথিতে উল্লেখিত টাকার পরিমাণ', 'বাকি টাকার পরিমাণ'];
-  return `<div class="ds-lk">(লক্ষ টাকায়)</div><table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(b.head)}</td><td class="c">${bnFix(b.alloc)}</td><td class="c">${bnFix(b.spent)}</td><td class="c">${bnFix(b.rem)}</td><td class="c">${bnFix(b.thisH)}</td><td class="c">${bnFix(b.left)}</td></tr></tbody></table>`;
+  return `<div class="ds-lk">(লক্ষ টাকায়)</div><table class="ds-t ds-b"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody><tr><td class="c">${esc(b.head)}${b.hoRev ? ' (প্রধান কার্যালয়)' : ''}</td><td class="c">${bnFix(b.alloc)}</td><td class="c">${bnFix(b.spent)}</td><td class="c">${bnFix(b.rem)}</td><td class="c">${bnFix(b.thisH)}</td><td class="c">${bnFix(b.left)}</td></tr></tbody></table>`;
 };
 const sig = s => `<div class="ds-sg"><div class="ds-sn">${esc(s.name)}</div><div>${esc(s.desig)}${s.id ? ', আইডি-' + esc(s.id) : ''}</div></div>`;
 const sigRow = (list, last, foot) => `<div class="ds-sgs">${list.map((s, i) => (i === list.length - 1 && last ? sig(s).replace(/<\/div>$/, '<div class="ds-ap">' + last + '</div></div>') : sig(s))).join('')}</div>${foot || ''}`;

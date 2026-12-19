@@ -62,10 +62,10 @@ async function data() {
   await loadMach();
   const Rq = await import('./rfq.js'), {calcCase} = await import('./rfqdocs.js'), {loadSet} = await import('./docset.js');
   const cs = await Rq.allCases(), st = loadSet(), by = {};
-  Object.keys(cs).map(k => cs[k]).filter(c => c && c.cat === 'copier' && c.cmach && (c.noteDone || c.billDone || c.arch)).forEach(c => {
+  Object.keys(cs).map(k => cs[k]).filter(c => c && c.cat === 'copier' && c.cmach && c.ckind !== 'machine').forEach(c => {
     let k = null; try { k = calcCase(c, st); } catch (e) { return; }
     const amt = k.bill || k.est || 0; if (!(amt > 0)) return;
-    (by[c.cmach] = by[c.cmach] || []).push({c, amt, d: c.billNoteDate || (c.t ? isoDate(new Date(c.t)) : ''), y: yOf(c), kind: c.ckind || 'parts', v: String(((c.bids || [])[0] || {}).v || '')});
+    (by[c.cmach] = by[c.cmach] || []).push({c, amt, d: c.billNoteDate || (c.t ? isoDate(new Date(c.t)) : ''), y: yOf(c), kind: c.ckind || 'parts', live: !(c.noteDone || c.billDone || c.arch), v: String(((c.bids || [])[0] || {}).v || '')});
   });
   Object.keys(by).forEach(id => by[id].sort((a, b) => b.d.localeCompare(a.d)));
   const ms = allMachines(), sp = {}; ms.forEach(m => { sp[m.id] = (by[m.id] || []).filter(x => x.y === R.y).reduce((a, x) => a + x.amt, 0); });
@@ -98,7 +98,7 @@ function panel(D) {
     <div style="margin-bottom:8px">${termHtml('ওয়ারেন্টি', m.warranty)}${termHtml('AMC', m.amc)}</div>
     <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn pri" data-act="cpNew" data-m="${esc(m.id)}">নতুন বিল</button><button class="btn" data-act="cpHist" data-m="${esc(m.id)}">ইতিহাস ছাপুন</button><button class="btn" data-act="cpEditM" data-m="${esc(m.id)}">মেশিন সম্পাদনা</button></div>
     <div class="sm"><b>${esc(R.y.replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]))} সালে মোট: ${esc(money(tot))}</b></div>
-    <table class="tbl" style="margin-top:6px"><tbody>${H.length ? H.slice(0, 40).map(x => `<tr${x.c.arch ? '' : ` class="click" data-act="rqOpen" data-id="${esc(x.c.id)}"`}><td class="sm" style="white-space:nowrap">${esc(x.d.split('-').reverse().join('-'))}</td><td class="sm">${esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.v ? ' · ' + esc(x.v) : ''}${x.c.arch ? ' <span class="mut3">(আর্কাইভ)</span>' : ''}${inWar(m, x.d) ? ' <span class="chip warn" title="এই বিল মেশিনের ওয়ারেন্টির সময়ের মধ্যে">ওয়ারেন্টিতে</span>' : ''}</td><td class="r mono sm">${esc(money(x.amt))}</td></tr>`).join('') : '<tr><td class="mut3 sm">এখনো কোনো খরচ নেই</td></tr>'}</tbody></table>`;
+    <table class="tbl" style="margin-top:6px"><tbody>${H.length ? H.slice(0, 40).map(x => `<tr${x.c.arch ? '' : ` class="click" data-act="rqOpen" data-id="${esc(x.c.id)}"`}><td class="sm" style="white-space:nowrap">${esc(x.d.split('-').reverse().join('-'))}</td><td class="sm">${esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.v ? ' · ' + esc(x.v) : ''}${x.c.arch ? ' <span class="mut3">(আর্কাইভ)</span>' : x.live ? ' <span class="mut3">(চলমান কেস)</span>' : ''}${inWar(m, x.d) ? ' <span class="chip warn" title="এই বিল মেশিনের ওয়ারেন্টির সময়ের মধ্যে">ওয়ারেন্টিতে</span>' : ''}</td><td class="r mono sm">${esc(money(x.amt))}</td></tr>`).join('') : '<tr><td class="mut3 sm">এখনো কোনো খরচ নেই</td></tr>'}</tbody></table>`;
 }
 export async function render() {
   const D = await data(), adm = S.profile && S.profile.role === 'admin';
@@ -161,7 +161,7 @@ async function histHtml(m, a, b) {
   const ob = (S.settings && S.settings.org && S.settings.org.bn) || '', org = /ব্যাংক/.test(ob) ? ob : 'বেসিক ব্যাংক পিএলসি';
   const tk = v => esc(money(v)).replace('৳', '').trim();
   const lines = x => (x.c.items || []).filter(it => String(it.n || '').trim()).map(it => `${esc(it.bn || bnName(it.n))}${Number(it.q) > 1 ? ' × ' + bnN(it.q) : ''}`).join(', ');
-  const row = (x, i) => `<tr><td style="text-align:center">${bnN(i + 1)}</td><td>${esc(dBn(x.d))}</td><td>${lines(x) || esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.c.arch ? ' <i>(আর্কাইভ)</i>' : ''}${inWar(m, x.d) ? ' <b>[ওয়ারেন্টিতে]</b>' : ''}</td><td>${esc(x.v || '—')}</td><td style="text-align:right">${tk(x.amt)}</td></tr>`;
+  const row = (x, i) => `<tr><td style="text-align:center">${bnN(i + 1)}</td><td>${esc(dBn(x.d))}</td><td>${lines(x) || esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.c.arch ? ' <i>(আর্কাইভ)</i>' : x.live ? ' <i>(খসড়া/চলমান কেস)</i>' : ' <i>(ক্রয় কেস)</i>'}${inWar(m, x.d) ? ' <b>[ওয়ারেন্টিতে]</b>' : ''}</td><td>${esc(x.v || '—')}</td><td style="text-align:right">${tk(x.amt)}</td></tr>`;
   const tbl = (h, L) => `<h4 style="margin:10px 0 4px">${esc(h)} (${bnN(L.length)}টি)</h4>${L.length ? `<table class="ds-t" style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><thead><tr><th style="width:30px">ক্র.</th><th style="width:80px">তারিখ</th><th>বিবরণ</th><th>সরবরাহকারী</th><th style="width:90px">টাকা</th></tr></thead><tbody>${L.map(row).join('')}<tr><td colspan="4" style="text-align:right"><b>মোট</b></td><td style="text-align:right"><b>${tk(L.reduce((s2, x) => s2 + x.amt, 0))}</b></td></tr></tbody></table>` : '<div>— নেই —</div>'}`;
   const kv = (k, v) => v ? `<tr><td style="width:140px">${esc(k)}</td><td>${v}</td></tr>` : '';
   return `<div style="text-align:center"><div style="font-size:14pt;font-weight:bold">${esc(org)}</div><div>সাধারণ সেবা বিভাগ, প্রধান কার্যালয়</div><div style="font-size:12pt;font-weight:bold;margin-top:6px;text-decoration:underline">ফটোকপি মেশিনের ইতিহাস</div><div>সময়: ${a ? esc(dBn(a)) : 'শুরু'} থেকে ${b ? esc(dBn(b)) : esc(dBn(today()))}</div></div>
