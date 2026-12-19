@@ -14,6 +14,7 @@ import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseS
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
+import {openWizard} from './wizard.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
@@ -209,7 +210,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['ckind', 'cdiv', 'cmach', 'bhead', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -280,10 +281,11 @@ function tabHtml(c) {
   if (TAB === 'req') {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
     return `${c._new ? copyFromHtml(c) : ''}<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
+    ${c.estHint && k.est > 0 && (k.est > c.estHint * 1.5 || k.est < c.estHint * 0.5) ? `<div class="note" style="margin:6px 0">শুরুতে আনুমানিক খরচ দিয়েছিলেন ${esc(money(c.estHint))}, আইটেমের দরে প্রাক্কলন ${esc(money(k.est))} — পদ্ধতি ঠিক আছে কিনা দেখে নিন।</div>` : ''}
     ${copBlock(c)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — তালিকা থেকে বাছুন বা লিখুন', c.placeBn, {w: 200, list: 'dlPlBn'})}${fld('placeEn', 'Branch/Division (English) — type to search', c.placeEn, {w: 200, list: 'dlPlEn'})}${placeLists()}</div>
     ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
-    <div class="row" style="gap:8px;flex-wrap:wrap">${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${sel('reqSrc', 'চাহিদা এসেছে', c.reqSrc || 'letter', [['letter', 'পত্রের মাধ্যমে'], ['mail', 'ই-মেইলে'], ['oral', 'মৌখিকভাবে']])}${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
     ${fld('reason', 'প্রেক্ষাপট — "… এর মাধ্যমে" এর পর থেকে লিখুন। যেমন: জানান যে, ২টি এসির কমপ্রেসর নষ্ট এবং মেরামতযোগ্য নয়। …', c.reason, {ta: 4})}
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('offK', 'নোট প্রস্তুতকারী অফিসার', c.offK || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী): ' + officerFor({cat: c.cat}, st).name], ['officer', st.officer.name], ['offSol', st.offSol.name], ['offMat', st.offMat.name]])}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${[0, 1, 2].map(i => fld('cm' + i, ['কমিটি — আহবায়ক', 'কমিটি — সদস্য', 'কমিটি — সদস্য সচিব (ফাঁকা = নোট প্রস্তুতকারী)'][i], (c.comm || [])[i], {w: 190})).join('')}</div>
@@ -631,7 +633,8 @@ function rowCmp(row) {
   const it = n ? allItems(ED.cat).filter(x => x.id === itemId(ED.cat, n))[0] : null, st = it ? hStats(it) : null;
   if (!st) { box.textContent = ''; return; }
   const diff = r && st.last ? Math.round((r - st.last) / st.last * 100) : null;
-  box.innerHTML = `আগের দর: শেষ ${esc(money(st.last))} · ${esc(money(st.min))} – ${esc(money(st.max))} (${esc(bnDig(st.n))}টি রেকর্ড)${r && st.max && r > st.max * 1.2 ? ' · <b style="color:#b91c1c">⚠ আগের সর্বোচ্চ দরের চেয়েও ২০%+ বেশি — যাচাই করুন</b>' : ''}${diff == null ? '' : diff === 0 ? ' · <b>শেষ দরের সমান</b>' : diff > 0 ? ` · <b style="color:#b45309">শেষ দরের চেয়ে ${esc(bnDig(diff))}% বেশি</b>` : ` · <b style="color:#15803d">শেষ দরের চেয়ে ${esc(bnDig(-diff))}% কম</b>`}`;
+  const lh = histOf(it, 1)[0], age = lh && /^\d{4}-/.test(lh.d || '') ? Math.floor((Date.now() - new Date(lh.d + 'T00:00:00').getTime()) / (30 * 864e5)) : 0;
+  box.innerHTML = `${age >= 6 ? `<b style="color:#b45309">⏳ শেষ দর ${esc(bnDig(age))} মাস পুরনো — বাজার দর যাচাই করুন</b> · ` : ''}আগের দর: শেষ ${esc(money(st.last))} · ${esc(money(st.min))} – ${esc(money(st.max))} (${esc(bnDig(st.n))}টি রেকর্ড)${r && st.max && r > st.max * 1.2 ? ' · <b style="color:#b91c1c">⚠ আগের সর্বোচ্চ দরের চেয়েও ২০%+ বেশি — যাচাই করুন</b>' : ''}${diff == null ? '' : diff === 0 ? ' · <b>শেষ দরের সমান</b>' : diff > 0 ? ` · <b style="color:#b45309">শেষ দরের চেয়ে ${esc(bnDig(diff))}% বেশি</b>` : ` · <b style="color:#15803d">শেষ দরের চেয়ে ${esc(bnDig(-diff))}% কম</b>`}`;
 }
 function rowSearch(inp, all) {
   const r = rowOf(inp); if (!r) return; const box = sgBox(r.row), q = all ? '' : inp.value.trim();
@@ -695,7 +698,16 @@ function openDoc(key) {
 Object.assign(ACT, {
   rqFilter: el => { FL.cat = el.dataset.c; refresh(); },
   rqRetry: async () => { await loadCases(true); await flush(); refresh(); },
-  rqNew: async () => { await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = blank(FL.cat || 'ac'); ED._new = true; TAB = 'req'; drawEditor(); },
+  rqNew: async () => {
+    await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } await loadCases(); try { await loadMach(); } catch (e) { /* — */ }
+    const plain = () => { ED = blank(FL.cat || 'ac'); ED._new = true; TAB = 'req'; drawEditor(); };
+    await openWizard({cases: Object.keys(CASES || {}).map(k => CASES[k]), onPlain: plain, onCase: id => ACT.rqOpen({dataset: {id}}),
+      onOpen: f => {
+        ED = blank(f.cat); ED._new = true; Object.keys(f).forEach(k => { if (k !== 'cat') ED[k] = f[k]; });
+        if (f.cat === 'copier') { ED.titleBn = ''; ED.ckind = f.cap ? 'machine' : 'parts'; if (divisions().some(d => d.bn === f.placeBn)) ED.cdiv = f.placeBn; try { copAuto('rq_cmachT', ''); } catch (e) { /* — */ } }
+        TAB = 'req'; drawEditor(); setTimeout(() => { const r = $('#rq_reason'); if (r) r.focus(); }, 60);
+      }});
+  },
   rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); ED._base = c.t || 0; cashFix(ED); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },

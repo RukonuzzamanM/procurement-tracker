@@ -68,13 +68,16 @@ const brBase = c => baseOf(c.placeBn);
 const plOf = c => findPlace(c.placeBn);
 export const isAtm = c => { const p = plOf(c); return p ? p.t === 'atm' : /এটিএম/.test(String(c.placeBn || '')); };
 const isBooth = c => { const p = plOf(c); return !!p && p.t === 'bth'; };
-const ctrl = c => ((isAtm(c) || isBooth(c)) ? parentOf(plOf(c)) : null);
+const isSub = c => { const p = plOf(c); return !!p && p.t === 'sb'; };   // উপশাখা: চাহিদাপত্র ও বাজেট নিয়ন্ত্রক শাখার; নথিতে "… শাখার নিয়ন্ত্রণাধীন … উপশাখার"
+const ctrl = c => ((isAtm(c) || isBooth(c) || isSub(c)) ? parentOf(plOf(c)) : null);
 const place = c => { const pr = ctrl(c); return esc((pr ? gen(pr.bn) + ' নিয়ন্ত্রণাধীন ' : '') + gen(c.placeBn)); };
-const debitPl = c => (isAtm(c) ? 'প্রধান কার্যালয়ের' : isBooth(c) && ctrl(c) ? esc(gen(ctrl(c).bn)) : place(c));
+const debitPl = c => (isAtm(c) ? 'প্রধান কার্যালয়ের' : (isBooth(c) || isSub(c)) && ctrl(c) ? esc(gen(ctrl(c).bn)) : place(c));
 export const placeKindOf = n => { const t = String(n || '').trim(), p = findPlace(t); if (p) return p.t === 'atm' || p.t === 'div' || p.t === 'ho' || p.t === 'bld' ? 'ho' : 'branch'; return /এটিএম/.test(t) ? 'ho' : /(শাখা|বুথ)(র|ের)?\s*$/.test(t) ? 'branch' : 'ho'; };
-const nom = c => esc(isAtm(c) ? 'কার্ড বিভাগ' : isBooth(c) && ctrl(c) ? baseOf(ctrl(c).bn) : brBase(c)), title = c => esc(c.titleBn || '');
+const nom = c => esc(isAtm(c) ? 'কার্ড বিভাগ' : (isBooth(c) || isSub(c)) && ctrl(c) ? baseOf(ctrl(c).bn) : brBase(c)), title = c => esc(c.titleBn || '');
 const intro = c => {
   const d = c.reqDate ? bnSlash(c.reqDate) : '';
+  if (c.reqSrc === 'mail') return `${nom(c)} ${d ? d + ' তারিখের ' : ''}ই-মেইলের মাধ্যমে ${esc(c.reason || '')}`.trim();
+  if (c.reqSrc === 'oral') return `${nom(c)} মৌখিকভাবে ${esc(c.reason || '')}`.trim();
   return `${nom(c)} ${c.reqRef ? `তার পত্র সূত্র নং ${bnDig(esc(c.reqRef))}${d ? ', তারিখঃ ' + d : ''} এর মাধ্যমে ` : ''}${esc(c.reason || '')}`.trim();
 };
 export const isDirect = c => c.method === 'dc' || c.method === 'cash';
