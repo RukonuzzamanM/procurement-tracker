@@ -704,7 +704,7 @@ Object.assign(ACT, {
     await openWizard({cases: Object.keys(CASES || {}).map(k => CASES[k]), onPlain: plain, onCase: id => ACT.rqOpen({dataset: {id}}),
       onOpen: f => {
         ED = blank(f.cat); ED._new = true; Object.keys(f).forEach(k => { if (k !== 'cat') ED[k] = f[k]; });
-        if (f.cat === 'copier') { ED.titleBn = ''; ED.ckind = f.cap ? 'machine' : 'parts'; if (divisions().some(d => d.bn === f.placeBn)) ED.cdiv = f.placeBn; try { copAuto('rq_cmachT', ''); } catch (e) { /* — */ } }
+        if (f.cat === 'copier') { ED.titleBn = ''; ED.ckind = f.cap ? 'machine' : 'parts'; { const fp = findPlace(f.placeBn), md = divisions().filter(d => d.bn === f.placeBn || (fp && findPlace(d.bn) === fp) || (d.en && d.en === f.placeEn))[0]; ED.cdiv = md ? md.bn : f.placeBn; } try { copAuto('rq_cmachT', ''); } catch (e) { /* — */ } }
         TAB = 'req'; drawEditor(); setTimeout(() => { const r = $('#rq_reason'); if (r) r.focus(); }, 60);
       }});
   },
