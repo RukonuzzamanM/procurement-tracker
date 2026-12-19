@@ -5,6 +5,7 @@ import {isoDate, bnDig, num, grp, bnTk, enTk, bnTkWords, bnDate, bnSlash, enDate
 import {approver, billApprover} from './docset.js';
 import {findOff} from './officers.js';
 import {budLookup} from './budget.js';
+import {findPlace, parentOf} from './places.js';
 
 export const TL = {dgm: null, gm: 'মহাব্যবস্থাপক', dmd: 'উপ-ব্যবস্থাপনা পরিচালক', md: 'ব্যবস্থাপনা পরিচালক ও সিইও'};
 export const lvTitle = (lv, st) => (lv === 'dgm' ? st.incTitle : TL[lv]);
@@ -35,7 +36,7 @@ const BRK = 'pt_brbud', brKey = n => String(n || '').trim().replace(/শাখ�
 export const brBudGet = name => { try { const m = JSON.parse(localStorage.getItem(BRK) || '{}'); return m[brKey(name)] || null; } catch (e) { return null; } };
 export const brBudSet = (name, o) => { try { const n = brKey(name); if (!n) return; const m = JSON.parse(localStorage.getItem(BRK) || '{}'); m[n] = o; localStorage.setItem(BRK, JSON.stringify(m)); } catch (e) { /* স্থানীয় জমা না হলে ছাপা আটকাবে না */ } };
 export const isBrRev = (c, cap) => !cap && c.placeKind === 'branch';
-const scope = (c, k) => (k.cap ? 'প্রধান কার্যালয় ও শাখার' : c.placeKind === 'branch' ? (/র$/.test(place(c).trim()) ? place(c).trim() : place(c).trim() + ' এর') : 'প্রধান কার্যালয়ের');
+const scope = (c, k) => (k.cap ? 'প্রধান কার্যালয় ও শাখার' : c.placeKind === 'branch' ? (/র$/.test(debitPl(c).trim()) ? debitPl(c).trim() : debitPl(c).trim() + ' এর') : 'প্রধান কার্যালয়ের');
 const budget = (c, st, amount, cap, asOfKey) => {
   const sfx = cap ? 'C' : '', thisH = lakhH(amount);
   let a = st['alloc' + sfx], sp = st['spent' + sfx], asOf = st['asOf' + sfx];
@@ -55,10 +56,18 @@ const sigRow = (list, last, foot) => `<div class="ds-sgs">${list.map((s, i) => (
 // শাখার নাম: যেভাবেই লেখা থাকুক ("পাবনা শাখা" বা "পাবনা শাখার"), বাক্যে যেখানে যেমন দরকার তেমন বসবে।
 // place = সম্বন্ধ পদ ("…শাখার", যেমন "পাবনা শাখার সিসিটিভি ক্যামেরা"), nom = কর্তা/হতে ("…শাখা", যেমন "পাবনা শাখা তার পত্রে…", "পাবনা শাখা হতে")
 const PLC = /^(.*?(?:শাখা|বিভাগ|ডিভিশন|দপ্তর|কার্যালয়|অফিস|বুথ|ইউনিট|ইনস্টিটিউট))(?:র|ের|\s*এর)?$/;
-const brBase = c => { const n = String(c.placeBn || '').trim(), m = PLC.exec(n); return m ? m[1] : n; };
-const place = c => { const n = brBase(c); return esc(PLC.test(n) ? n + (/া$/.test(n) ? 'র' : 'ের') : String(c.placeBn || '')); };
-export const placeKindOf = n => (/(শাখা|বুথ)(র|ের)?\s*$/.test(String(n || '').trim()) ? 'branch' : 'ho');
-const nom = c => esc(brBase(c)), title = c => esc(c.titleBn || '');
+const baseOf = t => { const n = String(t || '').trim(), m = PLC.exec(n); return m ? m[1] : n; };
+const gen = t => { const n = baseOf(t); return PLC.test(n) ? n + (/া$/.test(n) ? 'র' : 'ের') : String(t || ''); };
+const brBase = c => baseOf(c.placeBn);
+// এটিএম বুথ: বাজেট প্রধান কার্যালয়ের, চাহিদা/সনদ কার্ড বিভাগের। কালেকশন বুথ: বাজেট ও চাহিদা নিয়ন্ত্রণকারী শাখার। দুটোতেই নিয়ন্ত্রক শাখার নাম নথিতে থাকে।
+const plOf = c => findPlace(c.placeBn);
+export const isAtm = c => { const p = plOf(c); return p ? p.t === 'atm' : /এটিএম/.test(String(c.placeBn || '')); };
+const isBooth = c => { const p = plOf(c); return !!p && p.t === 'bth'; };
+const ctrl = c => ((isAtm(c) || isBooth(c)) ? parentOf(plOf(c)) : null);
+const place = c => { const pr = ctrl(c); return esc((pr ? gen(pr.bn) + ' নিয়ন্ত্রণাধীন ' : '') + gen(c.placeBn)); };
+const debitPl = c => (isAtm(c) ? 'প্রধান কার্যালয়ের' : isBooth(c) && ctrl(c) ? esc(gen(ctrl(c).bn)) : place(c));
+export const placeKindOf = n => { const t = String(n || '').trim(), p = findPlace(t); if (p) return p.t === 'atm' || p.t === 'div' || p.t === 'ho' || p.t === 'bld' ? 'ho' : 'branch'; return /এটিএম/.test(t) ? 'ho' : /(শাখা|বুথ)(র|ের)?\s*$/.test(t) ? 'branch' : 'ho'; };
+const nom = c => esc(isAtm(c) ? 'কার্ড বিভাগ' : isBooth(c) && ctrl(c) ? baseOf(ctrl(c).bn) : brBase(c)), title = c => esc(c.titleBn || '');
 const intro = c => {
   const d = c.reqDate ? bnSlash(c.reqDate) : '';
   return `${nom(c)} ${c.reqRef ? `তার পত্র সূত্র নং ${bnDig(esc(c.reqRef))}${d ? ', তারিখঃ ' + d : ''} এর মাধ্যমে ` : ''}${esc(c.reason || '')}`.trim();
@@ -243,7 +252,7 @@ export function billNoteHtml(c, st) {
   const wcc = c.wccNo || c.wccDate ? ` উক্ত কাজটি সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${nom(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে। (কপি সংযুক্ত)।` : '';
   const less = bill < wo ? `<p>উল্লেখ্য যে, কার্যাদেশের মোট ${bnTk(wo)} টাকার বিপরীতে বিলের পরিমাণ ${bnTk(bill)} টাকা, অর্থাৎ কার্যাদেশের তুলনায় ${bnTk(wo - bill)} টাকা কম। ${esc(c.billWhy || 'প্রকৃত সরবরাহ/সম্পাদিত কাজের পরিমাণ অনুযায়ী বিল দাখিল করা হয়েছে।')}</p>` : '';
   const sm = Number(c.secMonths) || 12, sp = c.secPct === '' || c.secPct == null ? 10 : Number(c.secPct);
-  const items = [`১. আলোচ্য কাজ বাবদ মোট ${bnTk(bill)} টাকা খরচের অনুমোদন; এবং`, `২. উক্ত কাজের মূল্য হিসেবে ফিনান্স এন্ড একাউন্টস ডিভিশন কর্তৃক ${place(c)} ডেবিট করে মেসার্স ${V} কে মোট ${bnTk(bill)} টাকা ${sp > 0 ? bnDig(sp) + '% সিকিউরিটি মানি, ' : ''}মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।`];
+  const items = [`১. আলোচ্য কাজ বাবদ মোট ${bnTk(bill)} টাকা খরচের অনুমোদন; এবং`, `২. উক্ত কাজের মূল্য হিসেবে ফিনান্স এন্ড একাউন্টস ডিভিশন কর্তৃক ${debitPl(c)} সংশ্লিষ্ট খাত ডেবিট করে মেসার্স ${V} কে মোট ${bnTk(bill)} টাকা ${sp > 0 ? bnDig(sp) + '% সিকিউরিটি মানি, ' : ''}মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।`];
   const sg = [st.officer, st.spo, st.agm, st.dgm].filter(s => s && s.name);
   return `${hdr(st, 'অফিস নথি', d)}
   <p class="ds-subj">বিষয়ঃ বেসিক ব্যাংক পিএলসি এর ${place(c)} ${title(c)} বাবদ মোট ${bnTk(bill)} টাকা খরচের বিল প্রদানের অনুমোদন প্রসঙ্গে।</p>
@@ -280,7 +289,7 @@ export function cashNoteHtml(c, st) {
   <p>${apPara(ap, st, k.cap, 'ব্যয়ের')}</p>
   <p class="ds-atob"><b>অতএব, নিম্নোক্ত সিদ্ধান্তগুলো ${ap.lv === 'dgm' ? inc + ', সাধারণ সেবা বিভাগ' : apT} মহোদয়ের অনুমোদনের জন্য পেশ করা হলোঃ</b></p>
   <p class="ds-li">১. আলোচ্য ক্রয় বাবদ মোট ${amtW} টাকা খরচের অনুমোদন এবং</p>
-  <p class="ds-li">২. উক্ত ক্রয়ের মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক ${place(c)} সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
+  <p class="ds-li">২. উক্ত ক্রয়ের মূল্য হিসেবে অর্থ ও হিসাব বিভাগ কর্তৃক ${debitPl(c)} সংশ্লিষ্ট খাত ডেবিট করে ${msv} কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তনপূর্বক পরিশোধ করা।</p>
   ${sigRow(sgs, k.pre ? '' : 'অনুগ্রহপূর্বক অনুমোদনের জন্য।', k.pre ? '<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>' : '')}`;
 }
 
