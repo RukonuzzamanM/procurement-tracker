@@ -5,6 +5,7 @@ import {S, ACT, $, $$, esc, toast, ask, openModal, closeModal} from './state.js'
 import {F, dref, stamp} from './fb.js';
 import {refresh} from './nav.js';
 import {askName} from './extras.js';
+import {loadPlaces, places} from './places.js';
 
 let BUD = null, LOADERR = '', YR = String(new Date().getFullYear());
 const MON = ['জানু.', 'ফেব্রু.', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে.', 'অক্টো.', 'নভে.', 'ডিসে.'];
@@ -162,7 +163,7 @@ export function after(view) {
   const yr = $('#bYr'); if (yr) yr.addEventListener('change', e => { YR = e.target.value; refresh(); });
   const ef = $('#budEbmFile'); if (ef) ef.addEventListener('change', async () => {
     const f = ef.files && ef.files[0]; ef.value = ''; if (!f) return;
-    try { const o = JSON.parse(await f.text()); if (!o || o.app !== 'ebm-pt' || !o.ho || !o.br) throw new Error('এটি EBM-এর “ক্রয় ট্র্যাকারের ফাইল” নয়'); ebmOpen(o); }
+    try { const o = JSON.parse(await f.text()); if (!o || o.app !== 'ebm-pt' || !o.ho || !o.br) throw new Error('এটি EBM-এর “ক্রয় ট্র্যাকারের ফাইল” নয়'); await ebmOpen0(o); }
     catch (e) { toast(e.message || 'ফাইল পড়া যায়নি', true); }
   });
   if (ROOT) ROOT.removeEventListener('change', onEdit);
@@ -270,6 +271,7 @@ function guessHo(map, eh) {
   const ids = Object.keys(map || {}), g = (eh.gl || [])[0];
   return ids.filter(i => g && String(map[i].n).indexOf(g) >= 0)[0] || ids.filter(i => w1(map[i].n) && w1(map[i].n) === w1(eh.bn))[0] || '';
 }
+async function ebmOpen0(o) { await loadPlaces(); ebmOpen(o); }
 function ebmOpen(o) {
   EF = o; const Y = String(o.year); const yo = yearOf(Y, true), M = (BUD && BUD.ebmMap) || {}, mh = M.ho || {}, mb = M.bh || {}, mr = M.br || {};
   const hoH = o.ho.heads.filter(hasData), hoOpt = Object.keys(yo.ho).map(i => [i, yo.ho[i].n]);
@@ -277,13 +279,14 @@ function ebmOpen(o) {
   const bhList = Object.keys(brHeads).map(k => brHeads[k]);
   const optH = (sel, list) => `<option value="">— বাদ দিন —</option><option value="new"${sel === 'new' ? ' selected' : ''}>+ নতুন খাত</option>${list.map(x => `<option value="${esc(x[0])}"${x[0] === sel ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}`;
   const brIds = Object.keys(yo.br), brOpt = brIds.map(i => [i, yo.br[i].name + (yo.br[i].en ? ' (' + yo.br[i].en + ')' : '')]);
-  const guessBr = b => { const id = mr[b.code]; if (id === '' || (id && yo.br[id])) return id; return findBranch(yo, b.name, b.name) || 'new'; };
+  const plOf = b => places().filter(p => (p.t === 'br' || p.t === 'ho') && p.c && Number(p.c) === Number(b.code))[0] || null;
+  const guessBr = b => { const id = mr[b.code]; if (id === '' || (id && yo.br[id])) return id; const pl = plOf(b); return findBranch(yo, pl ? pl.bn : b.name, pl ? pl.en : b.name) || 'new'; };
   const hoRows = hoH.map(h => { const sel = mh[h.k] !== undefined && (mh[h.k] === '' || mh[h.k] === 'new' || yo.ho[mh[h.k]]) ? mh[h.k] : guessHo(yo.ho, h);
     return `<tr><td>${esc(h.bn)}<div class="mut3 sm">GL ${esc((h.gl || []).join('+'))}${h.alloc ? ' · বরাদ্দ ' + fx(h.alloc) : ''}</div></td><td><select class="sel ebH" data-k="${esc(h.k)}">${optH(sel, hoOpt)}</select></td></tr>`; }).join('');
   const bhRows = bhList.map(h => { const hoGuess = guessHo(yo.ho, h), def = mb[h.k] !== undefined ? mb[h.k] : (hoGuess ? yo.ho[hoGuess].n : '');
     return `<tr><td>${esc(h.bn)}<div class="mut3 sm">${esc(h.en || '')}</div></td><td><input class="inp ebB" data-k="${esc(h.k)}" value="${esc(def)}" placeholder="ফাঁকা = বাদ"></td></tr>`; }).join('');
   const brRows = o.br.map(b => { const g = guessBr(b);
-    return `<tr><td>${esc(b.name)}<div class="mut3 sm">কোড ${esc(b.code)}${b.div ? ' · ' + esc(b.div) : ''}</div></td><td><select class="sel ebR" data-c="${esc(b.code)}"><option value="">— বাদ দিন —</option><option value="new"${g === 'new' ? ' selected' : ''}>+ নতুন: ${esc(b.name)}</option>${brOpt.map(x => `<option value="${esc(x[0])}"${x[0] === g ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select><input class="inp ebN" data-c="${esc(b.code)}" placeholder="নতুন হলে বাংলা নাম (যেমন: পাবনা শাখা)" style="margin-top:4px"></td></tr>`; }).join('');
+    return `<tr><td>${esc(b.name)}<div class="mut3 sm">কোড ${esc(b.code)}${b.div ? ' · ' + esc(b.div) : ''}</div></td><td><select class="sel ebR" data-c="${esc(b.code)}"><option value="">— বাদ দিন —</option><option value="new"${g === 'new' ? ' selected' : ''}>+ নতুন: ${esc(b.name)}</option>${brOpt.map(x => `<option value="${esc(x[0])}"${x[0] === g ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select><input class="inp ebN" data-c="${esc(b.code)}" value="${esc(plOf(b) ? plOf(b).bn : '')}" placeholder="নতুন হলে বাংলা নাম (যেমন: নাটোর শাখা)" style="margin-top:4px"></td></tr>`; }).join('');
   const tb = (h, rows) => `<div class="tw" style="max-height:260px;overflow:auto"><table class="tbl"><thead><tr><th>EBM</th><th>${h}</th></tr></thead><tbody>${rows || '<tr><td colspan="2" class="mut3">—</td></tr>'}</tbody></table></div>`;
   openModal(`<h3>EBM থেকে আমদানি — ${bn(Y)}</h3>
     <div class="hint">মাস: ${(o.months || []).map(k => esc(MON[Number(k.slice(5)) - 1])).join(', ') || '—'} · শাখা ${bn(o.br.length)}টি · একক: লক্ষ টাকা। মূলধনী বাজেট বদলাবে না। মিলগুলো মনে থাকবে, পরের মাসে শুধু ফাইল দিলেই হবে।</div>

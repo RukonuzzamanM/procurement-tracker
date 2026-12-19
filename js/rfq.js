@@ -13,6 +13,7 @@ import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.j
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadPurchases} from './data.js';
+import {loadPlaces, places, findPlace} from './places.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
@@ -118,7 +119,9 @@ export async function saveCase(c) {
       if (!keep) { CASES[c.id] = r; if (ED && ED.id === c.id) { ED = JSON.parse(JSON.stringify(r)); ED._base = r.t || 0; cashFix(ED); drawEditor(); } toast('অন্যজনের সর্বশেষ কপি খোলা হয়েছে — আবার পরিবর্তন করে সেভ করুন'); throw Object.assign(new Error('conflict'), {silent: true}); }
     }
   }
-  delete c._nm; c.t = Date.now(); CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
+  delete c._nm; c.t = Date.now();
+  // স্থানের নাম মূল রূপে রাখা ("…বিভাগের" → "…বিভাগ"); তালিকায় থাকলে তালিকার বানান ও ইংরেজি নাম
+  if (c.placeBn) { const pl = findPlace(c.placeBn); c.placeBn = pl ? pl.bn : String(c.placeBn).trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|ডিভিশন)(র|ের|\s*এর)$/, '$1'); if (pl && !c.placeEn) c.placeEn = pl.en; } CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
   try { await write({[c.id]: c}); const loc = jget(LK, {}); delete loc[c.id]; jset(LK, loc); SYNC.state = 'ok'; SYNC.err = ''; return true; }
   catch (e) { const loc = jget(LK, {}); loc[c.id] = clean(c); jset(LK, loc); SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
 }
@@ -170,7 +173,7 @@ function rowsHtml() {
     <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td>${(sg => `<span class="chip ${stageCls(sg)}">${esc(sg)}</span>`)(stageOf(c))}${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
 }
 export async function render() {
-  await loadCases(); await loadCat(); await loadMach(); try { await loadBud(); } catch (e) { /* — */ } try { await (await import('./extras.js')).loadTemplates(); } catch (e) { /* টেমপ্লেট ছাড়াই */ }
+  await loadCases(); await loadCat(); await loadMach(); await loadPlaces(); try { await loadBud(); } catch (e) { /* — */ } try { await (await import('./extras.js')).loadTemplates(); } catch (e) { /* টেমপ্লেট ছাড়াই */ }
   const cs = CATS0.slice(); const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm${FL.cat === c[0] ? ' pri' : ''}" data-act="rqFilter" data-c="${esc(c[0])}">${esc(c[1])}</button>`).join(' ');
   return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips}</div><div>${statusHtml()}</div></div>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button>${Object.keys(CASES).some(k => CASES[k] && !CASES[k].pcode) ? ' <button class="btn" data-act="rqMkAll" title="যেসব কেসের মূল ক্রয় নেই, সবগুলোর জন্য একসাথে">সব কেসের মূল ক্রয় তৈরি করুন</button>' : ''}</div>
@@ -446,7 +449,7 @@ async function preCheck(key) {
 // ফটোকপিয়ার পাতা থেকে: নির্দিষ্ট মেশিনের জন্য নতুন নগদ ক্রয় (যন্ত্রাংশ/টোনার) খোলা
 export async function newCopierCase(o) {
   if (!/^#\/rfq/.test(location.hash)) location.hash = '#/rfq';
-  await loadCases(); await loadMach(); await loadCat(); try { await loadVendors(); } catch (e) { /* — */ }
+  await loadCases(); await loadMach(); await loadCat(); await loadPlaces(); try { await loadVendors(); } catch (e) { /* — */ }
   ED = blank('copier'); ED._new = true; ED.method = 'cash'; ED.ckind = o.kind || 'parts'; ED.titleBn = '';
   if (o.cdiv) ED.cdiv = o.cdiv; if (o.cmach && machineById(o.cmach)) ED.cmach = o.cmach;
   copAuto('rq_cmachT', ''); TAB = 'req'; drawEditor();
@@ -494,6 +497,7 @@ async function autoMk(c) {
 // স্থানের তালিকা: ফটোকপিয়ার মেশিনের বিভাগ + বাজেট পাতার শাখা + আগের কেস — একই বানানে থাকলে রিপোর্ট ভাগ হয় না
 function placeList() {
   const seen = {}, out = [], add = (bn, en) => { bn = String(bn || '').trim(); if (!bn) return; const k = bn.replace(/\s+/g, ''); if (seen[k]) { if (en && !seen[k].en) seen[k].en = en; return; } seen[k] = {bn, en: en || ''}; out.push(seen[k]); };
+  places().forEach(p => add(p.bn, p.en));
   try { divisions().forEach(d => add(d.bn, d.en !== d.bn ? d.en : '')); } catch (e) { /* — */ }
   try { budPlaces().forEach(b => add(b.bn, b.en)); } catch (e) { /* — */ }
   Object.keys(CASES || {}).forEach(id => add(CASES[id].placeBn, CASES[id].placeEn));

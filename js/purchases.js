@@ -235,7 +235,7 @@ async function showDrawer(id) {
   const adm = isAdmin(), mine = p.ownerUid === S.me.uid, n = visKeys(p.method).length;
   let lk = null; try { lk = await (await import('./rfqsync.js')).linkOf(p.code); } catch (e) { lk = null; }
   const canAct = p.status === 'running' && (adm || mine) && !lk;
-  const lkHtml = lk ? `<div class="info" style="margin-bottom:12px"><b>“নতুন ক্রয়” থেকে চলছে</b> — ধাপ, দর ও বিল সেখান থেকে নিজে হালনাগাদ হয়; এখানে শুধু দেখা ও প্রিন্ট।<div style="margin-top:8px"><button class="btn sm pri" data-act="rqOpenFromPur" data-id="${esc(lk.id)}">নতুন ক্রয়ে খুলুন</button></div></div>` : '';
+  const lkHtml = lk ? `<div class="info" style="margin-bottom:12px"><b>“নতুন ক্রয়” থেকে চলছে</b> — ধাপ, দর ও বিল সেখান থেকে নিজে হালনাগাদ হয়; এখানে শুধু দেখা ও প্রিন্ট।</div>` : '';
   let hist = '';
   if (adm) {
     try {

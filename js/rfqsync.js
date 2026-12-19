@@ -154,7 +154,7 @@ export async function makePurchase(c, saveCase, o) {
   }
   try {
     if (!ex) { if (isAdmin()) await addItemCode(item, catName(c.cat)); else extra = {itemNew: true, itemName: String(catName(c.cat) || item).slice(0, 80)}; }
-    const f = {title, dept: String(c.placeBn || '').slice(0, 100), notes: 'আরএফকিউ ক্রয় থেকে তৈরি', estimate: est, over, overReason: reason.slice(0, 300)};
+    const f = {title, dept: String(c.placeBn || '').slice(0, 100), notes: 'নতুন ক্রয় থেকে তৈরি', estimate: est, over, overReason: reason.slice(0, 300)};
     const code = await rfqMake(f, item, extra, type, method);
     c.pcode = code; await saveCase(c);
     const r = await syncCase(c, {noReload: quiet});
