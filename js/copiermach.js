@@ -21,8 +21,8 @@ export async function loadMach(force) {
 export const hasMach = () => !!(M && M.machines && M.machines.length);
 export function divisions() {
   const seen = {}, out = [];
-  ((M && M.machines) || []).forEach(m => { if (m.bn && !seen[m.bn]) { seen[m.bn] = 1; out.push(m.bn); } });
-  return out.sort((a, b) => a.localeCompare(b, 'bn'));
+  ((M && M.machines) || []).forEach(m => { if (m.bn && !seen[m.bn]) { seen[m.bn] = 1; out.push({bn: m.bn, en: m.en || m.bn}); } });
+  return out.sort((a, b) => a.en.localeCompare(b.en));
 }
 export const machinesOf = bn => ((M && M.machines) || []).filter(m => m.bn === bn);
 export const machineById = id => ((M && M.machines) || []).filter(m => m.id === id)[0] || null;
@@ -44,9 +44,28 @@ export function lastRateOf(name) {
   return L.length ? Number(L[0].r) || 0 : 0;
 }
 
+// তালিকায় না থাকা নতুন মেশিন যোগ (সবার জন্য)
+export async function addMachine(m) {
+  await loadMach();
+  const x = {id: 'n' + Date.now().toString(36), bn: m.bn, en: m.en || m.bn, brand: m.brand || '', model: m.model || '', floor: m.floor || ''};
+  M.machines = (M.machines || []).concat([x]);
+  await F.D.setDoc(dref('settings', 'copierMach'), Object.assign({machines: M.machines}, stamp(S.me.uid)), {merge: true});
+  return x;
+}
+// ---- নোটের জন্য বাংলা নাম: (১) ক্যাটালগে সংরক্ষিত বাংলা নাম, (২) শব্দ-অভিধান, না থাকলে ইংরেজিই ----
+const BRAND = {toshiba: 'তোশিবা', kyocera: 'কিয়োসেরা', xerox: 'জেরক্স', ricoh: 'রিকো', canon: 'ক্যানন', sharp: 'শার্প', konica: 'কোনিকা', minolta: 'মিনোল্টা', hp: 'এইচপি', samsung: 'স্যামসাং', brother: 'ব্রাদার', epson: 'এপসন', panasonic: 'প্যানাসনিক', lexmark: 'লেক্সমার্ক', kyocera_mita: 'কিয়োসেরা'};
+const WORD = {toner: 'টোনার', drum: 'ড্রাম', developer: 'ডেভেলপার', fuser: 'ফিউজার', film: 'ফিল্ম', sleeve: 'স্লিভ', pressure: 'প্রেসার', roller: 'রোলার', rollers: 'রোলার', thermistor: 'থার্মিস্টর', thermostat: 'থার্মোস্ট্যাট', heater: 'হিটার', lamp: 'ল্যাম্প', blade: 'ব্লেড', cleaning: 'ক্লিনিং', cleaner: 'ক্লিনার', pickup: 'পিকআপ', 'pick-up': 'পিকআপ', pick: 'পিক', up: 'আপ', feed: 'ফিড', separation: 'সেপারেশন', paper: 'পেপার', gear: 'গিয়ার', bush: 'বুশ', bushing: 'বুশিং', bearing: 'বিয়ারিং', belt: 'বেল্ট', transfer: 'ট্রান্সফার', charge: 'চার্জ', charger: 'চার্জার', corona: 'করোনা', wire: 'ওয়্যার', cartridge: 'কার্টিজ', unit: 'ইউনিট', board: 'বোর্ড', pcb: 'পিসিবি', motor: 'মোটর', sensor: 'সেন্সর', clutch: 'ক্লাচ', spring: 'স্প্রিং', lever: 'লিভার', cover: 'কভার', tray: 'ট্রে', glass: 'গ্লাস', lens: 'লেন্স', mirror: 'মিরর', fan: 'ফ্যান', filter: 'ফিল্টার', assembly: 'অ্যাসেম্বলি', kit: 'কিট', maintenance: 'মেইনটেন্যান্স', upper: 'আপার', lower: 'লোয়ার', front: 'ফ্রন্ট', rear: 'রিয়ার', main: 'মেইন', power: 'পাওয়ার', supply: 'সাপ্লাই', high: 'হাই', voltage: 'ভোল্টেজ', fuse: 'ফিউজ', adf: 'এডিএফ', scanner: 'স্ক্যানার', hopper: 'হপার', waste: 'ওয়েস্ট', bottle: 'বোতল', seal: 'সিল', guide: 'গাইড', claw: 'ক্ল', finger: 'ফিঙ্গার', separator: 'সেপারেটর', holder: 'হোল্ডার', cable: 'ক্যাবল', switch: 'সুইচ', panel: 'প্যানেল', display: 'ডিসপ্লে', ink: 'কালি', ribbon: 'রিবন', black: 'ব্ল্যাক', cyan: 'সায়ান', magenta: 'ম্যাজেন্টা', yellow: 'ইয়েলো', copier: 'ফটোকপি', machine: 'মেশিন', service: 'সার্ভিস', repair: 'মেরামত', and: 'ও', with: 'সহ', for: 'এর', set: 'সেট', pcs: 'পিস', nos: 'পিস'};
+export function bnBrand(b) { return String(b || '').split(/\s+/).map(w => BRAND[w.toLowerCase()] || w).join(' ').trim(); }
+export function bnName(name) {
+  const n = String(name || '').trim(); if (!n) return '';
+  const it = allItems('copier').filter(x => fold(x.n) === fold(n))[0]; if (it && it.bn) return it.bn;
+  const m = /^(toner|drum|developer)\s+(.+)$/i.exec(n); if (m) return WORD[m[1].toLowerCase()] + ' (' + m[2] + ')';
+  return n.split(/(\s+)/).map(w => { const k = w.toLowerCase().replace(/[,.;:]+$/, ''); return WORD[k] || w; }).join('').replace(/\s+/g, ' ');
+}
+
 // ফটোকপিয়ার পাতার সংক্ষিপ্ত ডেটা (c) থেকে ডাটাবেসে তোলা। labelOf(m) → বিভাগের বাংলা নাম
-export async function share(c, labelOf) {
-  const machines = Object.keys(c.machines).map(id => { const m = c.machines[id]; return {id, bn: labelOf(m), brand: m.brand || '', model: m.model || '', floor: m.floor || ''}; });
+export async function share(c, labelOf, enOf) {
+  const machines = Object.keys(c.machines).map(id => { const m = c.machines[id]; return {id, bn: labelOf(m), en: enOf ? enOf(m) : '', brand: m.brand || '', model: m.model || '', floor: m.floor || ''}; });
   const cat = c.cat || {parts: [], toners: [], models: []};
   const doc = {at: c.at || '', machines, models: (cat.models || []).slice(0, 400), toners: (cat.toners || []).slice(0, 400)};
   if (JSON.stringify(doc).length > 900000) throw new Error('ডেটা অনেক বড় (১ এমবির বেশি)');

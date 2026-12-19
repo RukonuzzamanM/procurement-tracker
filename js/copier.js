@@ -124,7 +124,7 @@ Object.assign(ACT, {
     const c = jget(); if (!c) return;
     if (!await ask('মেশিন, মডেল-টোনার তালিকা ও যন্ত্রাংশ/টোনারের শেষ দরগুলো ডাটাবেসে তোলা হবে, যাতে "নতুন ক্রয়"-এ সব কম্পিউটারে বিভাগ-মেশিন-টোনার ও আগের নাম/দর আসে। এগিয়ে যাবেন?', t('btn.ok'))) return;
     el.disabled = true;
-    try { const r = await share(c, m => divBn(branchOf(m))); toast(`তোলা হয়েছে: মেশিন ${dig(r.machines)}টি, আইটেম ${dig(r.items)}টি (নতুন ${dig(r.fresh)}টি)`); }
+    try { const r = await share(c, m => divBn(branchOf(m)), m => divEnClean(branchOf(m))); toast(`তোলা হয়েছে: মেশিন ${dig(r.machines)}টি, আইটেম ${dig(r.items)}টি (নতুন ${dig(r.fresh)}টি)`); }
     catch (e) { toast('তোলা যায়নি: ' + (e.code || e.message || ''), true); }
     el.disabled = false;
   },
