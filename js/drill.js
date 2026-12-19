@@ -29,7 +29,8 @@ async function load() {
     const vendor = String(((k.w && k.w.v) || ((c.bids || [])[0] || {}).v) || '').trim();
     const date = iso(c.billNoteDate) || iso(c.woDate) || iso(c.awardDate) || iso(c.quoteDate) || iso(c.estDate) || iso(c.reqDate) || (c.t ? new Date(c.t).toISOString().slice(0, 10) : '');
     const sg = c.fadDone ? 'শেষ' : (c.billDone || c.noteDone || c.arch) ? 'বিল/নোট হয়েছে' : c.woIssued ? 'কার্যাদেশ হয়েছে' : c.awardDone ? 'অনুমোদিত' : 'চলমান';
-    out.push({c, id: c.id || id, k, amt, vendor, vk: norm(vendor), date, y: date.slice(0, 4), place: baseP(c.placeBn) || '—', pk: norm(baseP(c.placeBn)), g: grpOf(c), cap: !!k.cap, sg});
+    const pu = c.by || ((S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0] || {}).ownerUid || '';
+    out.push({c, id: c.id || id, k, amt, vendor, vk: norm(vendor), date, y: date.slice(0, 4), place: baseP(c.placeBn) || '—', pk: norm(baseP(c.placeBn)), g: grpOf(c), cap: !!k.cap, sg, u: pu});
   });
   ROWS = out.sort((a, b) => b.date.localeCompare(a.date));
   return ROWS;
@@ -128,9 +129,27 @@ function placeOne(g, pk) {
 }
 function draw0(all) { const l2 = fy(all); DATA = {head: ['তারিখ', 'কাজ', 'ভেন্ডর', 'পদ্ধতি', 'খাত', 'টাকা', 'অবস্থা'], rows: l2.map(r => [r.date, r.c.titleBn || '', r.vendor, (MN[r.c.method] || [0, ''])[1], r.cap ? 'মূলধনী' : 'রাজস্ব', r.amt, r.sg])}; }
 
+// ---- ইউজার → কাজ → ইতিহাস ----
+const uNm = u => u.name || u.email || u.uid;
+function usersBody() {
+  const us = (S.users || []).slice(), q = norm(FL.q), cnt = {};
+  fy(ROWS).forEach(r => { if (r.u) (cnt[r.u] = cnt[r.u] || []).push(r); });
+  const A = us.filter(u => !q || norm(uNm(u) + ' ' + (u.email || '')).indexOf(q) >= 0).map(u => ({u, L: cnt[u.uid] || []})).sort((a, b) => b.L.length - a.L.length);
+  DATA = {head: ['ইউজার', 'কাজ', 'মোট টাকা'], rows: A.map(x => [uNm(x.u), x.L.length, sum(x.L)])};
+  return `${toolbar(ROWS, true)}<div class="mut sm" style="margin-bottom:6px">ইউজারের নামে ক্লিক করলে তাঁর করা সব কাজ আসবে।</div>${A.length ? tw(`<thead><tr><th>ইউজার</th><th>ভূমিকা</th><th class="r">কাজ</th><th class="r">মোট টাকা</th><th>শেষ কাজ</th></tr></thead><tbody>${A.map(x => `<tr class="click" data-act="duOne" data-u="${esc(x.u.uid)}"><td><b>${esc(uNm(x.u))}</b>${x.u.active === false ? ' <span class="chip">বন্ধ</span>' : ''}</td><td class="sm">${esc(x.u.role === 'admin' ? 'অ্যাডমিন' : x.u.role || '')}</td><td class="r">${dig(x.L.length)}</td><td class="r mono">${esc(money(sum(x.L)))}</td><td class="sm">${x.L.length ? dfmt(x.L[0].date) : '—'}</td></tr>`).join('')}</tbody>`) : '<div class="empty">কোনো ইউজার নেই</div>'}`;
+}
+function drawUsers() { const b = $('#drawer') && $('#drawer').querySelector('.dr-body'); if (b) b.innerHTML = usersBody(); CUR = drawUsers; }
+function userOne(uid) {
+  const u = (S.users || []).filter(x => x.uid === uid)[0] || {uid}, all = ROWS.filter(r => r.u === uid);
+  const body = l2 => `${toolbar(all, false)}${kpis(l2)}${worksTbl(l2, true, true)}`;
+  const draw = () => { const l2 = fy(all), b = $('#drawer') && $('#drawer').querySelector('.dr-body'); if (b) b.innerHTML = body(l2); DATA = {head: ['তারিখ', 'কাজ', 'স্থান', 'ভেন্ডর', 'টাকা'], rows: l2.map(r => [r.date, r.c.titleBn || '', r.place, r.vendor, r.amt])}; };
+  show(uNm(u), `${dig(all.length)}টি কাজ · ${u.email || ''}`, body(fy(all)), draw); draw();
+}
 const csvCell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
 Object.assign(ACT, {
   dvList: async () => { await load(); FL = {y: '', q: ''}; const {A, body} = vendorsBody(); DATA = {head: ['ভেন্ডর', 'কাজ', 'মোট টাকা'], rows: A.map(x => [x.n, x.L.length, sum(x.L)])}; show('ভেন্ডর — কে কত কাজ করেছেন', `${dig(A.length)}`, body, drawVendors); },
+  duList: async () => { await load(); FL = {y: '', q: ''}; show('ইউজার — কে কী কাজ করেছেন', '', usersBody(), drawUsers); },
+  duOne: el => { FL.y = ''; FL.q = ''; userOne(el.dataset.u); },
   dvOne: el => { FL.y = ''; vendorOne(el.dataset.v); },
   dvCase: el => caseHist(el.dataset.id),
   dpType: async el => { if (!ROWS.length) await load(); FL = {y: '', q: ''}; placeType(el.dataset.g); },

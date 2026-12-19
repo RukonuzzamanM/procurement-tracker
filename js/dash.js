@@ -104,7 +104,7 @@ export async function render() {
   <div class="cards4">
     <div class="stat" data-act="dvList" title="ভেন্ডর → কাজ → ইতিহাস"><div class="k">${esc(t('dash.vendors'))}</div><div class="v">${dig(vs.filter(v => v.status === 'approved').length)}</div><div class="s">${pending ? esc(t('dash.pending', {n: dig(pending)})) : ' '}</div></div>
     <div class="stat" data-act="dCard" data-k="items"><div class="k">${esc(t('dash.itemcodes'))}</div><div class="v">${dig(st.itemCodes.filter(x => x.on).length)}</div><div class="s">${esc(st.itemCodes.filter(x => x.on).slice(0, 6).map(x => x.c).join(' · '))}</div></div>
-    ${adm ? `<div class="stat" data-act="dCard" data-k="users"><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
+    ${adm ? `<div class="stat" data-act="duList" title="ইউজার → কাজ → ইতিহাস"><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
     <div class="stat"><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:16px;padding-top:4px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div><div class="s">${esc(t('dash.codefmt.s'))}</div></div>
   </div>
   ${await drillCards()}
