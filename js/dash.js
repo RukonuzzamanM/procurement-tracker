@@ -1,4 +1,5 @@
 // ড্যাশবোর্ড (পর্ব ১: সারাংশ ও সেটআপের অবস্থা; ক্রয়ের হিসাব পর্ব ৪-এ)
+import {drillCards} from './drill.js';
 import {monthlyCard} from './monthly.js';
 import {pendingCard} from './rfq.js';
 import {csvCell, S, ACT, esc, t, toast, dig, short, money, fdate, isAdmin, pick, $, openDrawer, stChip} from './state.js';
@@ -101,11 +102,12 @@ export async function render() {
   ${warn.length && adm ? `<div class="note" style="margin-bottom:16px"><b>${esc(t('dash.todo'))}</b><ul style="margin:4px 0 0 18px;padding:0">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
   <div class="cards4">${METHODS.map(m => { const x = MS.find(z => z.m === m); return `<div class="stat mcard" data-act="dCard" data-k="${m}" style="border-left-color:${MC[m]}"><div class="k">${m === 'direct' ? 'Direct' : m.toUpperCase()}</div><div class="v">${dig(x.n)}</div><div class="s">${x.n ? esc(short(x.sum) + ' · ' + t('dash.m.sub', {r: dig(x.r), c: dig(x.c)})) : esc(t('dash.m.none'))}</div></div>`; }).join('')}</div>
   <div class="cards4">
-    <div class="stat" data-act="dCard" data-k="vendors"><div class="k">${esc(t('dash.vendors'))}</div><div class="v">${dig(vs.filter(v => v.status === 'approved').length)}</div><div class="s">${pending ? esc(t('dash.pending', {n: dig(pending)})) : ' '}</div></div>
+    <div class="stat" data-act="dvList" title="ভেন্ডর → কাজ → ইতিহাস"><div class="k">${esc(t('dash.vendors'))}</div><div class="v">${dig(vs.filter(v => v.status === 'approved').length)}</div><div class="s">${pending ? esc(t('dash.pending', {n: dig(pending)})) : ' '}</div></div>
     <div class="stat" data-act="dCard" data-k="items"><div class="k">${esc(t('dash.itemcodes'))}</div><div class="v">${dig(st.itemCodes.filter(x => x.on).length)}</div><div class="s">${esc(st.itemCodes.filter(x => x.on).slice(0, 6).map(x => x.c).join(' · '))}</div></div>
     ${adm ? `<div class="stat" data-act="dCard" data-k="users"><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
     <div class="stat"><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:16px;padding-top:4px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div><div class="s">${esc(t('dash.codefmt.s'))}</div></div>
   </div>
+  ${await drillCards()}
   ${pcard}
   ${todoCard(ps, p => { const k = nextKey(p); return k ? t('stage.' + k) : ''; })}
   ${alerts}
