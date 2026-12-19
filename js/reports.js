@@ -83,7 +83,9 @@ function section(title, chart, head, rows, opt = {}) {
 
 export async function render() {
   const adm = isAdmin();
-  const [ps] = await Promise.all([loadPurchases(true), adm ? loadUsers() : null, loadExtra(), loadBud()]);
+  const [ps0] = await Promise.all([loadPurchases(true), adm ? loadUsers() : null, loadExtra(), loadBud()]);
+  let arc = []; try { arc = await (await import('./rfq.js')).archPurchases(); } catch (e) { arc = []; }
+  const ps = ps0.concat(arc);
   const rg = range();
   const inR = ps.filter(p => { if (!rg) return true; const d = dt(p); return d && d >= rg.a && d < rg.b; });
   const live = inR.filter(p => p.status !== 'cancelled'), cx = inR.length - live.length, done = inR.filter(p => p.status === 'completed').length, running = inR.filter(p => p.status === 'running').length;
@@ -108,7 +110,7 @@ export async function render() {
   const mk = p => { const d = dt(p); return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : null; };
   const byMonth = agg(inR, mk, (p, k) => k).sort((a, b) => a.k.localeCompare(b.k));
   const byVendor = agg(live.filter(p => p.vendorId), p => p.vendorId, p => p.vendorName || p.vendorId).sort((a, b) => b.award - a.award).slice(0, 10);
-  const byUser = adm ? agg(inR, p => p.ownerUid, p => { const u = S.users.find(x => x.uid === p.ownerUid); return u ? (u.name || u.email) : p.ownerUid; }).sort((a, b) => b.est - a.est) : [];
+  const byUser = adm ? agg(inR, p => p.ownerUid, p => { if (p.ownerUid === 'archive') return 'আর্কাইভ (পুরনো ফটোকপিয়ার বিল)'; const u = S.users.find(x => x.uid === p.ownerUid); return u ? (u.name || u.email) : p.ownerUid; }).sort((a, b) => b.est - a.est) : [];
   const ms = v => (v && v.toDate ? v.toDate().getTime() : v && v.seconds ? v.seconds * 1000 : null);
   const days = METHODS.map(m => {
     const a = inR.filter(p => p.method === m && p.status === 'completed' && p.st && ms(p.st.need) && ms(p.st.payment)).map(p => (ms(p.st.payment) - ms(p.st.need)) / 864e5);

@@ -68,7 +68,7 @@ export async function render() {
     ${sel('pT', FL.type, t('pur.allt'), TYPES.map(x => [x, t('type.' + x)]))}
     ${sel('pS', FL.status, t('pur.alls'), [['running', t('st.running')], ['completed', t('st.completed')], ['cancelled', t('st.cancelled')]])}
     ${adm ? sel('pO', FL.owner, t('pur.allo'), S.users.map(u => [u.uid, u.name || u.email])) : ''}
-    <div class="sp"></div><span class="mut sm" id="pCnt"></span><button class="btn" data-act="pCsv">Excel (CSV)</button><button class="btn" data-act="pListPrint">${esc(t('rep.print'))}</button><button class="btn pri" data-act="pNew">+ ${esc(t('pur.new'))}</button></div>
+    <div class="sp"></div><span class="mut sm" id="pCnt"></span><button class="btn" data-act="pCsv">Excel (CSV)</button><button class="btn" data-act="pListPrint">${esc(t('rep.print'))}</button><a class="btn pri" href="#/rfq" title="নতুন ক্রয় শুরু হয় “নতুন ক্রয়” পাতা থেকে">+ নতুন ক্রয় (এডিটরে)</a></div>
     ${sfBar()}
     <div class="mut sm" style="margin:-4px 0 10px">${esc(t(adm ? 'pur.scope.admin' : 'pur.scope.user'))}</div>
     <div class="tw"><table class="tbl"><thead><tr><th>${esc(t('v.code'))}</th><th>${esc(t('f.name'))}</th><th>${esc(t('pur.type'))}</th><th>${esc(t('pur.method'))}</th><th>${esc(t('pur.est'))}</th><th>${esc(t('pur.progress'))}</th><th>${esc(t('f.status'))}</th>${adm ? `<th>${esc(t('pur.owner'))}</th>` : ''}</tr></thead><tbody id="pBody">${rows()}</tbody></table></div><div id="pSum" style="margin-top:12px"></div>`;
@@ -235,7 +235,7 @@ async function showDrawer(id) {
   const adm = isAdmin(), mine = p.ownerUid === S.me.uid, n = visKeys(p.method).length;
   let lk = null; try { lk = await (await import('./rfqsync.js')).linkOf(p.code); } catch (e) { lk = null; }
   const canAct = p.status === 'running' && (adm || mine) && !lk;
-  const lkHtml = lk ? `<div class="info" style="margin-bottom:12px"><b>আরএফকিউ থেকে চলছে</b> — এই ক্রয়ের ধাপ, দর ও বিল আরএফকিউ এডিটর থেকে নিজে হালনাগাদ হয়; এখানে সম্পাদনা বন্ধ।<div style="margin-top:8px"><button class="btn sm pri" data-act="rqOpenFromPur" data-id="${esc(lk.id)}">আরএফকিউ এডিটরে খুলুন</button></div></div>` : '';
+  const lkHtml = lk ? `<div class="info" style="margin-bottom:12px"><b>“নতুন ক্রয়” থেকে চলছে</b> — ধাপ, দর ও বিল সেখান থেকে নিজে হালনাগাদ হয়; এখানে শুধু দেখা ও প্রিন্ট।<div style="margin-top:8px"><button class="btn sm pri" data-act="rqOpenFromPur" data-id="${esc(lk.id)}">নতুন ক্রয়ে খুলুন</button></div></div>` : '';
   let hist = '';
   if (adm) {
     try {
@@ -265,7 +265,7 @@ async function showDrawer(id) {
     ${p.over ? `<div class="note" style="margin-top:12px"><b>${esc(t('pur.over'))}:</b> ${esc(p.overReason)}</div>` : ''}
     <h4 style="margin:18px 0 10px;font-size:13px">${esc(t('pur.timeline'))} · ${dig(Math.min(visDone(p), n))}/${dig(n)}</h4><ul class="tl">${tl}</ul>${hist}`;
   const next = p.status === 'running' ? nextKey(p) : null;
-  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button>${lk ? '' : `<button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button>`}<button class="btn" data-act="pClone" data-p="${esc(p.id)}">${esc(t('pur.clone'))}</button><button class="btn" data-act="pTpl" data-p="${esc(p.id)}">${esc(t('pur.tpl.save'))}</button>${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && !lk && p.status !== 'cancelled' && p.done > undoMin(p) ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
+  const foot = `<button class="btn" data-act="pPrint">${esc(t('pur.print'))}</button>${lk ? '' : `<button class="btn" data-act="pDocs" data-p="${esc(p.id)}">${esc(t('pur.docs'))}</button>`}${lk ? `<button class="btn pri" data-act="rqOpenFromPur" data-id="${esc(lk.id)}">নতুন ক্রয়ে খুলুন</button>` : ''}${adm && p.status === 'running' ? `<button class="btn dng" data-act="pCancel" data-p="${esc(p.id)}">${esc(t('pur.cancel'))}</button>` : ''}${adm && !lk && p.status !== 'cancelled' && p.done > undoMin(p) ? `<button class="btn" data-act="pUndo" data-p="${esc(p.id)}">${esc(t('pur.undo'))}</button>` : ''}${canAct ? `<button class="btn" data-act="pEdit" data-p="${esc(p.id)}">${esc(t('pur.edit'))}</button>` : ''}${canAct && next ? `<button class="btn pri" data-act="pNext" data-p="${esc(p.id)}">${esc(t('pur.next', {s: stName(next)}))}</button>` : ''}`;
   openDrawer(p.code, p.title, body, foot);
   $('#drawer .dr-head').style.background = MCOL[p.method];
 }

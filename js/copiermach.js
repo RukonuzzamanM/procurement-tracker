@@ -52,6 +52,15 @@ export async function addMachine(m) {
   await F.D.setDoc(dref('settings', 'copierMach'), Object.assign({machines: M.machines}, stamp(S.me.uid)), {merge: true});
   return x;
 }
+// মেশিনের তথ্য বদল (বিভাগ, ব্র্যান্ড, মডেল, লেভেল)
+export async function updateMachine(id, f) {
+  await loadMach(true);
+  const i = (M.machines || []).findIndex(m => m.id === id); if (i < 0) throw new Error('মেশিন পাওয়া যায়নি');
+  M.machines[i] = Object.assign({}, M.machines[i], f);
+  await F.D.setDoc(dref('settings', 'copierMach'), Object.assign({machines: M.machines}, stamp(S.me.uid)), {merge: true});
+  return M.machines[i];
+}
+export const allMachines = () => ((M && M.machines) || []).slice();
 // ---- নোটের জন্য বাংলা নাম: (১) ক্যাটালগে সংরক্ষিত বাংলা নাম, (২) শব্দ-অভিধান, না থাকলে ইংরেজিই ----
 const BRAND = {toshiba: 'তোশিবা', kyocera: 'কিয়োসেরা', xerox: 'জেরক্স', ricoh: 'রিকো', canon: 'ক্যানন', sharp: 'শার্প', konica: 'কোনিকা', minolta: 'মিনোল্টা', hp: 'এইচপি', samsung: 'স্যামসাং', brother: 'ব্রাদার', epson: 'এপসন', panasonic: 'প্যানাসনিক', lexmark: 'লেক্সমার্ক', kyocera_mita: 'কিয়োসেরা'};
 const WORD = {toner: 'টোনার', drum: 'ড্রাম', developer: 'ডেভেলপার', fuser: 'ফিউজার', film: 'ফিল্ম', sleeve: 'স্লিভ', pressure: 'প্রেসার', roller: 'রোলার', rollers: 'রোলার', thermistor: 'থার্মিস্টর', thermostat: 'থার্মোস্ট্যাট', heater: 'হিটার', lamp: 'ল্যাম্প', blade: 'ব্লেড', cleaning: 'ক্লিনিং', cleaner: 'ক্লিনার', pickup: 'পিকআপ', 'pick-up': 'পিকআপ', pick: 'পিক', up: 'আপ', feed: 'ফিড', separation: 'সেপারেশন', paper: 'পেপার', gear: 'গিয়ার', bush: 'বুশ', bushing: 'বুশিং', bearing: 'বিয়ারিং', belt: 'বেল্ট', transfer: 'ট্রান্সফার', charge: 'চার্জ', charger: 'চার্জার', corona: 'করোনা', wire: 'ওয়্যার', cartridge: 'কার্টিজ', unit: 'ইউনিট', board: 'বোর্ড', pcb: 'পিসিবি', motor: 'মোটর', sensor: 'সেন্সর', clutch: 'ক্লাচ', spring: 'স্প্রিং', lever: 'লিভার', cover: 'কভার', tray: 'ট্রে', glass: 'গ্লাস', lens: 'লেন্স', mirror: 'মিরর', fan: 'ফ্যান', filter: 'ফিল্টার', assembly: 'অ্যাসেম্বলি', kit: 'কিট', maintenance: 'মেইনটেন্যান্স', upper: 'আপার', lower: 'লোয়ার', front: 'ফ্রন্ট', rear: 'রিয়ার', main: 'মেইন', power: 'পাওয়ার', supply: 'সাপ্লাই', high: 'হাই', voltage: 'ভোল্টেজ', fuse: 'ফিউজ', adf: 'এডিএফ', scanner: 'স্ক্যানার', hopper: 'হপার', waste: 'ওয়েস্ট', bottle: 'বোতল', seal: 'সিল', guide: 'গাইড', claw: 'ক্ল', finger: 'ফিঙ্গার', separator: 'সেপারেটর', holder: 'হোল্ডার', cable: 'ক্যাবল', switch: 'সুইচ', panel: 'প্যানেল', display: 'ডিসপ্লে', ink: 'কালি', ribbon: 'রিবন', black: 'ব্ল্যাক', cyan: 'সায়ান', magenta: 'ম্যাজেন্টা', yellow: 'ইয়েলো', copier: 'ফটোকপি', machine: 'মেশিন', service: 'সার্ভিস', repair: 'মেরামত', and: 'ও', with: 'সহ', for: 'এর', set: 'সেট', pcs: 'পিস', nos: 'পিস'};

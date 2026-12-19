@@ -381,3 +381,6 @@ body.print-doc .docpage{border:0;padding:0;font-size:12pt}
   .rqmodal .btn,.rqmodal .inp,.rqmodal .sel{min-height:40px}
   .rq-tabs{overflow-x:auto;flex-wrap:nowrap}.rq-tabs .btn{white-space:nowrap}
 }
+tr.sel td{background:rgba(74,91,212,.10)}
+.kpi{background:rgba(127,127,127,.08);border-radius:8px;padding:10px}
+@media (max-width:760px){.cp-grid{grid-template-columns:1fr!important}}

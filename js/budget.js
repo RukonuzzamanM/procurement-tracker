@@ -106,6 +106,12 @@ function budWarn(y) {
   return `<div class="note" style="margin-bottom:12px"><b>বাজেট সতর্কতা</b><ul style="margin:4px 0 0 18px;padding:0">${over.map(x => li('bad', x, 'ছাড়িয়েছে ' + bn(x.pct) + '%')).join('')}${near.map(x => li('warn', x, bn(x.pct) + '% খরচ')).join('')}${late.length ? `<li>${esc(MON[pm - 1])} মাসের শেষ পর্যন্ত খরচ বসানো হয়নি: ${late.map(x => esc(x.label)).join(', ')} — না বসালে নোটে আগের মাসের সংখ্যা যাবে।</li>` : ''}</ul></div>`;
 }
 
+// নতুন ক্রয়ের "স্থান" তালিকার জন্য: বাজেট পাতার শাখাগুলো {bn, en}
+export function budPlaces() {
+  const o = yearOf(YR) || yearOf(String(Number(YR) - 1)); if (!o) return [];
+  return Object.keys(o.br || {}).map(i => ({bn: o.br[i].name, en: o.br[i].en || ''})).filter(x => x.bn);
+}
+
 // ---------- পাতা ----------
 const FL = {pl: 'ho'};
 const stat = (a, s) => {
