@@ -502,3 +502,4 @@ tr.sel td{background:rgba(74,91,212,.10)}
 [data-theme=dark] .cc-bad2{background:#4A1B17;color:#FF9C92}[data-theme=dark] .cc-warn2{background:#4A3708;color:#FFD27A}
 .cc-nb{font-size:12px;color:var(--muted,#777)}
 .cc-tot{border-top:1px solid var(--border,#ddd);margin-top:10px;padding-top:8px;display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted,#777)}.cc-tot b{font-size:19px;color:inherit}
+.cc-own{font-size:12px;font-weight:600;margin-bottom:4px}

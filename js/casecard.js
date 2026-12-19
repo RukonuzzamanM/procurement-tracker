@@ -5,6 +5,7 @@ import {bnTk} from './bn.js';
 import {loadSet} from './docset.js';
 import {calcCase} from './rfqdocs.js';
 import {budLookup} from './budget.js';
+import {findPlace, parentOf} from './places.js';
 
 const P = {
   printer: 'M17 17h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M17 9V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v4M7 15a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z',
@@ -35,6 +36,15 @@ const W = {
 };
 const M = {cash: ['green', 'ডিপিএম'], dc: ['yellow', 'ডিসি'], rfq: ['blue', 'আরএফকিউ'], ltm: ['violet', 'এলটিএম'], otm: ['orange', 'ওটিএম']};
 const PL = {ho: ['blue', 'প্রধান কার্যালয়'], branch: ['green', 'শাখা'], sb: ['yellow', 'উপশাখা'], atm: ['violet', 'এটিএম বুথ'], booth: ['orange', 'কালেকশন বুথ']};
+// বাজেট কার্ড কার? উপশাখা/কালেকশন বুথের বাজেট নিয়ন্ত্রক শাখার; এটিএম ও বিভাগের প্রধান কার্যালয়ের; মূলধনী সবার জন্য একটি
+const gn = n => (/[ার]$/.test(n) && /শাখা$|শাখার$/.test(n) ? n.replace(/র$/, '') + 'র' : n + (/া$/.test(n) ? 'র' : 'ের'));
+function budOwner(c, cap) {
+  const pl = findPlace(c.placeBn), pr = pl && (pl.t === 'sb' || pl.t === 'bth' || pl.t === 'atm') ? parentOf(pl) : null;
+  if (cap) return {t: 'মূলধনী বাজেট (সব কার্যালয়/শাখার জন্য একটি)', ctrl: pr ? pr.bn : ''};
+  if (pl && pl.t === 'atm') return {t: 'প্রধান কার্যালয়ের বাজেট', ctrl: pr ? pr.bn : ''};
+  if (pl && (pl.t === 'sb' || pl.t === 'bth')) return {t: gn(pr ? pr.bn : 'নিয়ন্ত্রক শাখা') + ' বাজেট', ctrl: pr ? pr.bn : ''};
+  return {t: c.placeKind === 'branch' ? gn(String(c.placeBn || 'শাখা').replace(/(শাখা)(র|ের)$/, '$1')) + ' বাজেট' : 'প্রধান কার্যালয়ের বাজেট', ctrl: ''};
+}
 const chip = (h, t, tt) => `<span class="cc-p cc-${h}"${tt ? ` title="${esc(tt)}"` : ''}>${esc(t)}</span>`;
 const none = () => '<span class="cc-p cc-n">বাছা হয়নি</span>';
 export function cardHtml(c) {
@@ -49,19 +59,21 @@ export function cardHtml(c) {
     if (lk) {
       const A = lk.alloc * 100000, S = lk.spent * 100000, rem = A - S, left = rem - amt, over = left < 0, near = !over && A > 0 && left < A * 0.1;
       const sp = A > 0 ? Math.min(100, S / A * 100) : 0, tp = A > 0 ? Math.max(0, Math.min(100 - sp, amt / A * 100)) : 0, col = over ? 'cc-bad' : near ? 'cc-warn' : 'cc-ok';
-      bud = `<div class="cc-bg"><div class="cc-bh"><span>${esc(lk.head)}</span><span>${esc(dig((lk.asOf || '').slice(0, 4)))}</span></div>
+      const bo = budOwner(c, cap);
+      bud = `<div class="cc-bg"><div class="cc-own">${esc(bo.t)}</div><div class="cc-bh"><span>${esc(lk.head)}</span><span>${esc(dig((lk.asOf || '').slice(0, 4)))}</span></div>
         <div class="cc-bar"><span style="width:${sp.toFixed(1)}%" class="cc-sp"></span><span style="width:${tp.toFixed(1)}%" class="${col}"></span></div>
         <div class="cc-lg"><span><i class="cc-sp"></i>এ পর্যন্ত খরচ</span><span><i class="${col}"></i>এই কেস</span></div>
         <div class="cc-bl"><span>বরাদ্দ</span><span>${bnTk(Math.round(A))}</span></div><div class="cc-bl"><span>এ পর্যন্ত খরচ</span><span>${bnTk(Math.round(S))}</span></div><div class="cc-bl"><span>অবশিষ্ট</span><span>${bnTk(Math.round(rem))}</span></div>
         <div class="cc-bl cc-b"><span>এই খরচের পর বাকি</span><span${over ? ' class="cc-red"' : ''}>${over ? '−' : ''}${bnTk(Math.abs(Math.round(left)))}</span></div>
         ${over ? `<div class="cc-wn cc-bad2">বাজেট ছাড়িয়ে যাচ্ছে: ${bnTk(Math.round(-left))} বেশি</div>` : near ? '<div class="cc-wn cc-warn2">সতর্কতা: বরাদ্দের ১০%-এর কম বাকি থাকবে</div>' : ''}</div>`;
     } else {
-      bud = '<div class="cc-bg"><div class="cc-bh"><span>বাজেট</span></div><div class="cc-nb">বাজেট পাতায় এই খাতের বরাদ্দ নেই</div></div>';
+      bud = '<div class="cc-bg"><div class="cc-own">' + esc(budOwner(c, cap).t) + '</div><div class="cc-nb">বাজেট পাতায় এই খাতের বরাদ্দ নেই</div></div>';
     }
   } catch (e) { bud = ''; }
   return `<div class="cc-hero cc-bgt-${w[1]}">${ico(w[0], 46, 'var(--cc-' + w[1] + 'f)')}<span class="cc-kb ${cap ? 'cc-cap' : 'cc-rev'}"><i>${ico(cap ? 'bank' : 'tool', 13)}</i>${cap ? 'মূলধনী' : 'রাজস্ব'}</span></div>
     <div class="cc-t">${esc(w[2])}</div>${w[3] ? `<div class="cc-s">${esc(w[3])}</div>` : ''}
     <div class="cc-r"><span class="cc-k">পদ্ধতি</span>${m ? chip(m[0], m[1]) : none()}</div>
     <div class="cc-r"><span class="cc-k">চাহিদাকারী</span>${plc ? chip(pp ? pp[0] : 'gray', plc) : none()}</div>
+    ${(() => { const bo = budOwner(c, cap); return bo.ctrl ? `<div class="cc-r"><span class="cc-k">নিয়ন্ত্রক</span>${chip('green', bo.ctrl)}</div>` : ''; })()}
     ${bud}<div class="cc-tot"><span>এই কেসের মোট</span><b>${amt > 0 ? bnTk(Math.round(amt)) : '—'}</b></div>`;
 }
