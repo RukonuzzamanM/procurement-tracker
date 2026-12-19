@@ -10,6 +10,7 @@ import * as copier from './copier.js';
 import * as catalog from './catalog2.js';
 import * as rfq from './rfq.js';
 import * as officers from './officers.js';
+import * as budget from './budget.js';
 import * as vendors from './vendors.js';
 import * as users from './users.js';
 import * as settings from './settings.js';
@@ -28,6 +29,7 @@ const VIEWS = {
   rfq: {k: 'nav.rfq', ic: 'cart', m: rfq},
   catalog: {k: 'nav.catalog', ic: 'cart', m: catalog},
   officers: {k: 'nav.off', ic: 'users', m: officers},
+  budget: {k: 'nav.budget', ic: 'chart', m: budget},
   audit: {k: 'nav.audit', ic: 'hist', m: auditlog, admin: true},
   users: {k: 'nav.users', ic: 'users', m: users, admin: true},
   settings: {k: 'nav.settings', ic: 'gear', m: settings, admin: true},
@@ -76,6 +78,7 @@ async function onAuth(u) {
     }
     S.me = u; S.profile = d;
     await loadSettings();
+    budget.loadBud().catch(() => {});
   } catch (e) {
     leaveMsg = t('login.fail') + ' (' + (e.code || e.message) + ')';
     return F.A.signOut(F.auth);

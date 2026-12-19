@@ -6,6 +6,7 @@ import {bnDig, num, grp, bnTk, enTk, bnWords, bnTkWords, bnDate, bnSlash, enDate
 import {suggest, history, stats, priceOf, learn, compat} from './catalog.js';
 const KEY = 'pt_docset', MKEY = 'pt_margins2', FKEY = 'pt_fsize', DKEY = 'pt_divmap', LKEY = 'pt_fadlang';
 import {fold, attachVendorPick} from './vpick.js';
+import {budLookup} from './budget.js';
 import {CATS0} from './catalog2.js';
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
@@ -189,7 +190,11 @@ const FIELDS = [['noteDate', 'নোটের তারিখ', 'date', 'nwf'], 
   ['reason', 'ক্রয়ের কারণ (নোটে বসবে; শেষে "বিধায়" দিন)', 'text', 'n'], ['warranty', 'ওয়ারেন্টি (মাস)', 'text', 'w'], ['alloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', 'text', 'n'], ['spent', 'খরচ (লক্ষ টাকা)', 'text', 'n'], ['asOf', 'খরচের তারিখ পর্যন্ত', 'date', 'n'], ['ref', 'FAD পত্রের স্মারক নং', 'text', 'f'], ['apprNo', 'অনুমোদন নং (ফাঁকা থাকলে হাতে লিখবেন)', 'text', 'f'],
   ['woNo', 'কার্যাদেশের স্মারক নং', 'text', 'w'], ['delivery', 'কাজের সময় (কার্যদিবস)', 'text', 'w']];
 let CX = null, ST = null, SHOW = ['note', 'wo'], ACTROW = null, ORIG = null, SAVED = false;
-function loadBudget(c, d) { const kd = c.kind; c.alloc = ST[bk(kd, 'alloc')] || ''; c.spent = ST[bk(kd, 'spent')] || ''; c.asOf = ST[bk(kd, 'asOf')] || isoDate(new Date((d || new Date()).getFullYear(), (d || new Date()).getMonth(), 0)); }
+function loadBudget(c, d) {
+  const kd = c.kind; c.alloc = ST[bk(kd, 'alloc')] || ''; c.spent = ST[bk(kd, 'spent')] || ''; c.asOf = ST[bk(kd, 'asOf')] || isoDate(new Date((d || new Date()).getFullYear(), (d || new Date()).getMonth(), 0));
+  const lk = budLookup({cat: kd === 'machine' ? 'copier' : 'other', placeKind: 'ho'}, kd === 'machine', isoDate(d || new Date()));
+  if (lk) { c.alloc = String(lk.alloc); c.spent = String(lk.spent); if (lk.asOf) c.asOf = lk.asOf; }
+}
 // খসড়া: ফর্মে যা দেওয়া হয় তা এই কম্পিউটারের ব্রাউজারে ক্রয়/বিল/মেশিন অনুযায়ী নিজে থেকে জমা থাকে; জানালা বন্ধ করে আবার খুললে ফিরে আসে
 const DRK = 'pt_drafts', BUD = {alloc: 1, spent: 1, asOf: 1};
 const bk = (kind, f) => (kind === 'machine' ? f + 'C' : f);   // মূলধনী (মেশিন ক্রয়) ও রাজস্ব ব্যয়ের বাজেট আলাদা সেটিংসে

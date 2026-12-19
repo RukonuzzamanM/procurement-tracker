@@ -8,6 +8,7 @@ import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
+import {loadBud, budLookup, headOptions, budMissing} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
@@ -97,7 +98,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['bhead', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -119,7 +120,17 @@ function hintEst(c) {
   else m = `মোট ${bnTk(e)} — ${bnTk(st.rfqMax)} এর বেশি: আরএফকিউ চলবে না (খোলা দরপত্র/e-GP)।`;
   return `${esc(m)}<br>কাজের অনুমোদন: <b>${esc(k.apQ.title)}</b>${k.apQ.over ? ' <span class="note">এমডির সীমার বেশি!</span>' : ''}`;
 }
-const brFlds = (c, k) => { if (!isBrRev(c, k.cap)) return ''; const sv = brBudGet(c.placeBn) || {}; return `<div class="hint" style="margin-top:8px"><b>${esc(c.placeBn || 'শাখা')}</b>-এর রাজস্ব বাজেট (নোটের বাজেট-ছকে বসবে; শাখার নামে মনে রাখা হয়)</div><div class="row" style="gap:8px;flex-wrap:wrap">${fld('bAlloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', c.bAlloc || sv.alloc || '', {w: 170})}${fld('bSpent', 'খরচ (লক্ষ টাকা)', c.bSpent || sv.spent || '', {w: 150})}${fld('bAsOf', 'খরচ কোন তারিখ পর্যন্ত', c.bAsOf || sv.asOf || '', {type: 'date', w: 170})}</div>`; };
+const brFlds = (c, k) => {
+  const lk = budLookup(c, k.cap, c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || new Date().toISOString().slice(0, 10)), opts = headOptions(c, k.cap, new Date().getFullYear());
+  if (lk || opts.length) {
+    const pick = sel('bhead', 'বাজেট খাত', c.bhead || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী)']].concat(opts));
+    return `<div class="hint" style="margin-top:8px">বাজেট (${k.cap ? 'মূলধনী — সবার জন্য একটি' : c.placeKind === 'branch' ? esc(c.placeBn || 'শাখা') + '-এর রাজস্ব' : 'প্রধান কার্যালয়ের রাজস্ব'}): ${lk ? `<b>${esc(lk.head)}</b> · বরাদ্দ ${bnTk(Math.round(lk.alloc * 100000))} · এ পর্যন্ত খরচ ${bnTk(Math.round(lk.spent * 100000))}${lk.asOf ? ' (' + esc(lk.asOf) + ' পর্যন্ত)' : ''} · অবশিষ্ট ${bnTk(Math.round((lk.alloc - lk.spent) * 100000))}` : 'খাত বাছুন'}${lk && lk.warn.length ? `<br><span style="color:var(--warn)">⚠ ${lk.warn.map(esc).join(' · ')}</span>` : ''} — “বাজেট” পাতা থেকে বদলান।</div><div class="row" style="gap:8px;flex-wrap:wrap">${pick}</div>`;
+  }
+  const miss = budMissing(c, k.cap).map(esc).join(' ');
+  if (!isBrRev(c, k.cap)) return miss ? `<div class="note" style="margin-top:8px">⚠ ${miss}</div>` : '';
+  const sv = brBudGet(c.placeBn) || {};
+  return `<div class="note" style="margin-top:8px">⚠ ${miss}</div><div class="hint" style="margin-top:8px"><b>${esc(c.placeBn || 'শাখা')}</b>-এর রাজস্ব বাজেট (বাজেট পাতায় না দিলে এখানে হাতে দিন)</div><div class="row" style="gap:8px;flex-wrap:wrap">${fld('bAlloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', c.bAlloc || sv.alloc || '', {w: 170})}${fld('bSpent', 'খরচ (লক্ষ টাকা)', c.bSpent || sv.spent || '', {w: 150})}${fld('bAsOf', 'খরচ কোন তারিখ পর্যন্ত', c.bAsOf || sv.asOf || '', {type: 'date', w: 170})}</div>`;
+};
 const rememberBr = c => { if (c && isBrRev(c, c.cap !== false) && (c.bAlloc || c.bSpent)) brBudSet(c.placeBn, {alloc: c.bAlloc || '', spent: c.bSpent || '', asOf: c.bAsOf || ''}); };
 function tabHtml(c) {
   const st = loadSet(), k = calcCase(c, st);
@@ -326,7 +337,7 @@ Object.assign(ACT, {
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqSaveClose: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
   rqDel: async () => { if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
-  rqDoc: async el => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); openDoc(el.dataset.d); },
+  rqDoc: async el => { readForm(); await loadBud(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || new Date().toISOString().slice(0, 10)), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } openDoc(el.dataset.d); },
   rqDocBack: () => { closeModal(); drawEditor(); },
   rqMkPur: async () => { readForm(); rememberBr(ED); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },

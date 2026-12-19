@@ -4,6 +4,7 @@ import {esc} from './state.js';
 import {bnDig, num, grp, bnTk, enTk, bnTkWords, bnDate, bnSlash, enDate, toDate, hundredths, lakhH, bnFix, bnWords} from './bn.js';
 import {approver, billApprover} from './docset.js';
 import {findOff} from './officers.js';
+import {budLookup} from './budget.js';
 
 export const TL = {dgm: null, gm: 'মহাব্যবস্থাপক', dmd: 'উপ-ব্যবস্থাপনা পরিচালক', md: 'ব্যবস্থাপনা পরিচালক ও সিইও'};
 export const lvTitle = (lv, st) => (lv === 'dgm' ? st.incTitle : TL[lv]);
@@ -40,7 +41,10 @@ const budget = (c, st, amount, cap, asOfKey) => {
   let a = st['alloc' + sfx], sp = st['spent' + sfx], asOf = st['asOf' + sfx];
   if (isBrRev(c, cap)) { const sv = brBudGet(c.placeBn) || {}; a = c.bAlloc || sv.alloc || 0; sp = c.bSpent || sv.spent || 0; asOf = c.bAsOf || sv.asOf || asOf; }
   const alloc = hundredths(a), spent = hundredths(sp), rem = alloc - spent;
-  return {head: cap ? st.headC : st.head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
+  let head = cap ? st.headC : st.head;
+  const dt = c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || '', lk = budLookup(c, cap, /^\d{4}-/.test(dt) ? dt : new Date().toISOString().slice(0, 10));
+  if (lk) { head = lk.head; { const nd = new Date(/^\d{4}-/.test(dt) ? dt : Date.now()); asOf = lk.asOf || asOf || new Date(nd.getFullYear(), nd.getMonth(), 0).toISOString().slice(0, 10).replace(/^(\d{4})-(\d\d)-(\d\d)$/, (m, y, mo, dd) => y + '-' + mo + '-' + dd); } const al = hundredths(lk.alloc), sp2 = hundredths(lk.spent); return {head, alloc: al, spent: sp2, rem: al - sp2, thisH, left: al - sp2 - thisH, asOf}; }
+  return {head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
 };
 const budgetTbl = (b, c) => {
   const heads = ['খাতের নাম', 'বরাদ্দকৃত বাজেট<br>(লক্ষ টাকায়)', `${bnSlash(b.asOf)} পর্যন্ত খরচের পরিমাণ<br>(লক্ষ টাকায়)`, 'অবশিষ্ট পরিমাণ<br>(লক্ষ টাকায়)', 'নথিতে উল্লেখিত টাকার পরিমাণ<br>(লক্ষ টাকায়)', 'বাকি টাকার পরিমাণ<br>(লক্ষ টাকায়)'];
