@@ -43,7 +43,7 @@ const budget = (c, st, amount, cap, asOfKey) => {
   const alloc = hundredths(a), spent = hundredths(sp), rem = alloc - spent;
   let head = cap ? st.headC : st.head;
   const dt = c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || '', lk = budLookup(c, cap, /^\d{4}-/.test(dt) ? dt : new Date().toISOString().slice(0, 10));
-  if (lk) { head = lk.head; { const nd = new Date(/^\d{4}-/.test(dt) ? dt : Date.now()); asOf = lk.asOf || asOf || new Date(nd.getFullYear(), nd.getMonth(), 0).toISOString().slice(0, 10).replace(/^(\d{4})-(\d\d)-(\d\d)$/, (m, y, mo, dd) => y + '-' + mo + '-' + dd); } const al = hundredths(lk.alloc), sp2 = hundredths(lk.spent); return {head, alloc: al, spent: sp2, rem: al - sp2, thisH, left: al - sp2 - thisH, asOf}; }
+  if (lk) { head = lk.head; { const nd = new Date(/^\d{4}-/.test(dt) ? dt : Date.now()); const pm = new Date(nd.getFullYear(), nd.getMonth(), 0); asOf = lk.asOf || asOf || pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0') + '-' + String(pm.getDate()).padStart(2, '0'); } const al = hundredths(lk.alloc), sp2 = hundredths(lk.spent); return {head, alloc: al, spent: sp2, rem: al - sp2, thisH, left: al - sp2 - thisH, asOf}; }
   return {head, alloc, spent, rem, thisH, left: rem - thisH, asOf};
 };
 const budgetTbl = (b, c) => {
