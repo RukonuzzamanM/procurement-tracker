@@ -11,6 +11,7 @@ import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, save
 import {loadBud, budLookup, headOptions, budMissing} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, brBudGet, brBudSet, isBrRev} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
+import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf} from './copiermach.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
 const LK = 'pt_rfq';
@@ -84,7 +85,7 @@ function rowsHtml() {
     <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td><span class="chip">${esc(stageOf(c))}</span>${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td></tr>`; }).join('');
 }
 export async function render() {
-  await loadCases(); await loadCat();
+  await loadCases(); await loadCat(); await loadMach();
   const cs = CATS0.slice(); const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm${FL.cat === c[0] ? ' pri' : ''}" data-act="rqFilter" data-c="${esc(c[0])}">${esc(c[1])}</button>`).join(' ');
   return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips}</div><div>${statusHtml()}</div></div>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button>${Object.keys(CASES).some(k => CASES[k] && !CASES[k].pcode) ? ' <button class="btn" data-act="rqMkAll" title="যেসব কেসের মূল ক্রয় নেই, সবগুলোর জন্য একসাথে">সব কেসের মূল ক্রয় তৈরি করুন</button>' : ''}</div>
@@ -98,7 +99,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['bhead', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['ckind', 'cdiv', 'cmach', 'bhead', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -132,11 +133,30 @@ const brFlds = (c, k) => {
   return `<div class="note" style="margin-top:8px">⚠ ${miss}</div><div class="hint" style="margin-top:8px"><b>${esc(c.placeBn || 'শাখা')}</b>-এর রাজস্ব বাজেট (বাজেট পাতায় না দিলে এখানে হাতে দিন)</div><div class="row" style="gap:8px;flex-wrap:wrap">${fld('bAlloc', 'বরাদ্দকৃত বাজেট (লক্ষ টাকা)', c.bAlloc || sv.alloc || '', {w: 170})}${fld('bSpent', 'খরচ (লক্ষ টাকা)', c.bSpent || sv.spent || '', {w: 150})}${fld('bAsOf', 'খরচ কোন তারিখ পর্যন্ত', c.bAsOf || sv.asOf || '', {type: 'date', w: 170})}</div>`;
 };
 const rememberBr = c => { if (c && isBrRev(c, c.cap !== false) && (c.bAlloc || c.bSpent)) brBudSet(c.placeBn, {alloc: c.bAlloc || '', spent: c.bSpent || '', asOf: c.bAsOf || ''}); };
+const CK_KINDS = [['machine', 'মেশিন ক্রয়'], ['toner', 'টোনার সরবরাহ'], ['parts', 'যন্ত্রাংশ পরিবর্তন']];
+const CK_TITLE = {machine: 'ফটোকপি মেশিন', toner: 'ফটোকপি মেশিনের টোনার', parts: 'ফটোকপি মেশিনের যন্ত্রাংশ'};
+// ফটোকপিয়ার: কাজের ধরন → বিভাগ → মেশিন → মডেলের উপযোগী টোনার/ড্রাম/ডেভেলপার (ডেটা: ফটোকপিয়ার পাতা থেকে ডাটাবেসে তোলা)
+function copBlock(c) {
+  if (c.cat !== 'copier') return '';
+  const k = c.ckind || 'machine';
+  if (!hasMach()) return '<div class="note" style="margin:8px 0">ফটোকপিয়ার মেশিনের তালিকা এখনো ডাটাবেসে তোলা হয়নি। "ফটোকপিয়ার" মেনুতে ব্যাকআপ দিয়ে "সবার জন্য ডাটাবেসে তুলুন" চাপলে এখানে কাজের ধরন, বিভাগ, মেশিন ও উপযোগী টোনার আসবে।</div>';
+  const dv = divisions(), ms = c.cdiv ? machinesOf(c.cdiv) : [], cm = c.cmach ? machineById(c.cmach) : null, mod = modelName(cm), cp = mod ? compatFor(mod) : null;
+  const opt = (v, l) => [v, l];
+  const adds = [];
+  if (cp && k === 'toner') cp.toner.forEach(x => adds.push('Toner ' + x));
+  if (cp && k === 'parts') { if (cp.drum) adds.push('Drum ' + cp.drum); if (cp.dev) adds.push('Developer ' + cp.dev); }
+  return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin:8px 0">
+    <div class="row" style="gap:8px;flex-wrap:wrap">${sel('ckind', 'ফটোকপিয়ার: কাজের ধরন', k, CK_KINDS)}${sel('cdiv', 'বিভাগ', c.cdiv || '', [opt('', '— বাছুন —')].concat(dv.map(x => opt(x, x))))}${k !== 'machine' ? sel('cmach', 'মেশিন', c.cmach || '', [opt('', '— বাছুন —')].concat(ms.map(m => opt(m.id, modelName(m) + (m.floor ? ' (লেভেল-' + m.floor + ')' : ''))))) : ''}</div>
+    ${cp && (cp.toner.length || cp.drum || cp.dev) ? `<div class="hint" style="margin-top:6px">এই মডেলের সঙ্গে মেলে: ${[cp.toner.length ? 'টোনার ' + cp.toner.join(', ') : '', cp.drum ? 'ড্রাম ' + cp.drum : '', cp.dev ? 'ডেভেলপার ' + cp.dev : ''].filter(Boolean).map(esc).join(' · ')}</div>` : (cm ? '<div class="hint" style="margin-top:6px">এই মডেলের জন্য টোনার-তালিকা পাওয়া যায়নি।</div>' : '')}
+    ${adds.length ? `<div style="margin-top:6px">${adds.map(n => `<button class="btn sm" data-act="rqCopAdd" data-n="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</div>` : ''}
+  </div>`;
+}
 function tabHtml(c) {
   const st = loadSet(), k = calcCase(c, st);
   if (TAB === 'req') {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
     return `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
+    ${copBlock(c)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — যেমন: নাটোর শাখা', c.placeBn, {w: 200})}${fld('placeEn', 'Branch/Division (English) — Natore Branch', c.placeEn, {w: 200})}</div>
     ${fld('titleBn', 'বিষয় (বাংলা) — নোটে: "… শাখার ___ ক্রয়ের অনুমোদন"', c.titleBn)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
@@ -228,13 +248,21 @@ function bind() {
     if (el.dataset && el.dataset.f === 'n' && el.closest('.rq-it')) rowSearch(el);
     sync();
   });
-  b.addEventListener('change', ev => { readForm(); if (ev.target.id === 'rq_method') { if (isDirect(ED) && String(ED.secPct) === '10') ED.secPct = 0; if (!isDirect(ED) && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
+  b.addEventListener('change', ev => { const _pd = ED && ED.cdiv; readForm(); if (ED && ED.cat === 'copier' && /^rq_(ckind|cdiv|cmach)$/.test(ev.target.id)) { copAuto(ev.target.id, _pd); drawEditor(); return; } if (ev.target.id === 'rq_method') { if (isDirect(ED) && String(ED.secPct) === '10') ED.secPct = 0; if (!isDirect(ED) && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } if (ED.cat === 'copier' || $('#rq_ckind')) { drawEditor(); return; } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
 }
 function sync() {
   readForm(); if (!ED) return;
   const h = $('#rqHint'); if (h && (TAB === 'req' || TAB === 'quote')) h.innerHTML = hintEst(ED).replace(/<br>স্বাক্ষর.*/, '');
   const s = $('#rqSum'); if (s) s.innerHTML = summary(ED);
   if (TAB === 'award' && !$('#rq_win')) awardPane(ED);
+}
+function copAuto(id, prevDiv) {
+  if (id === 'rq_cdiv') ED.cmach = '';
+  const k = ED.ckind || 'machine', autoT = Object.keys(CK_TITLE).map(x => CK_TITLE[x]).concat([CATD.copier[0]]);
+  if (!ED.titleBn || autoT.indexOf(ED.titleBn) >= 0) ED.titleBn = CK_TITLE[k];
+  ED.cap = k === 'machine';
+  if (ED.cdiv && (!ED.placeBn || ED.placeBn === prevDiv)) ED.placeBn = ED.cdiv;
+  if (ED.cmach) { const m = machineById(ED.cmach); if (m) ED.model = modelName(m); }
 }
 let CSL = [];
 function csSearch(q) {
@@ -324,6 +352,13 @@ Object.assign(ACT, {
   rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); TAB = 'req'; drawEditor(); },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },
+  rqCopAdd: el => {
+    readForm(); const n = el.dataset.n || '', code = n.replace(/^(toner|drum|developer)\s+/i, '');
+    const list = (ED.items || []).filter(r => r.n || r.r);
+    if (list.some(r => r.n === n)) return toast('এই আইটেম আগেই আছে');
+    list.push({n, q: 1, u: 'Nos.', r: lastRateOf(n) || tonerPrice(code) || '', w: '', sp: []});
+    ED.items = list; $('#rqBody').innerHTML = tabHtml(ED); bind(); sync();
+  },
   rqRowPick: el => {
     const x = RSL.list[Number(el.dataset.i)]; if (!x) return; readForm();
     const it = x.it, cur = ED.items[RSL.row] || {}, last = x.st ? x.st.last : '';

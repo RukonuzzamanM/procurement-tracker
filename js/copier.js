@@ -7,6 +7,7 @@ import {fold} from './vpick.js';
 import {chooser, divBn, divEnClean, loadSet} from './docset.js';
 import {num, isoDate, bnTk} from './bn.js';
 import {openNew} from './purchases.js';
+import {share} from './copiermach.js';
 
 const KEY = 'pt_copier';
 const jget = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
@@ -79,7 +80,7 @@ function machinesHtml(c) {
 export async function render() {
   const c = jget();
   const head = `<div class="card"><h3>ফটোকপিয়ার ব্যাকআপ (JSON)</h3><div class="mut sm" style="margin-bottom:8px">ফটোকপিয়ার সফটওয়্যার থেকে নেওয়া ব্যাকআপ ফাইলটি দিন। ফাইল শুধু এই ব্রাউজারে পড়া হয় ও রাখা হয়; ডাটাবেসে কিছু যায় না, যতক্ষণ না আপনি "বিক্রেতা আমদানি" বা "DPM ক্রয়" চাপেন।</div>
-    <div class="row"><input type="file" id="cpFile" accept=".json,application/json">${c ? `<button class="btn" data-act="cpVend">বিক্রেতা আমদানি</button><button class="btn dng" data-act="cpClear">ফাইল সরান</button>` : ''}</div>
+    <div class="row"><input type="file" id="cpFile" accept=".json,application/json">${c ? `<button class="btn" data-act="cpVend">বিক্রেতা আমদানি</button><button class="btn pri" data-act="cpShare">সবার জন্য ডাটাবেসে তুলুন (মেশিন ও দর-ইতিহাস)</button><button class="btn dng" data-act="cpClear">ফাইল সরান</button>` : ''}</div>
     ${c ? `<div class="mut3 sm" style="margin-top:6px">ব্যাকআপ: ${esc(String(c.at).slice(0, 19).replace('T', ' '))} · মেশিন ${dig(Object.keys(c.machines).length)} · বিল ${dig(c.expenses.length)}${c.skipped ? ` · বাদ (মেশিন নেই/শূন্য টাকা) ${dig(c.skipped)}` : ''}</div>` : ''}</div>`;
   if (!c) return head;
   const tabs = `<div class="seg" style="margin-bottom:10px"><button class="${FL.tab === 'bills' ? 'on' : ''}" data-act="cpTab" data-v="bills">বিল (${dig(c.expenses.length)})</button><button class="${FL.tab === 'machines' ? 'on' : ''}" data-act="cpTab" data-v="machines">মেশিন (${dig(Object.keys(c.machines).length)})</button></div>`;
@@ -118,6 +119,14 @@ Object.assign(ACT, {
     await openNew({type: x.kind === 'toner' ? 'goods' : 'physical', method: 'direct', item: it ? it.c : '', estimate: String(e.amount), dept: x.division,
       title: `${x.division} এর ফটোকপি মেশিনের ${x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ'} (M/s. ${x.vendor})`.slice(0, 200)});
     const n = $('#fpNotes'); if (n) { n.value = `ফটোকপিয়ার JSON বিল: ${e.id}`; n.dispatchEvent(new Event('input', {bubbles: true})); }
+  },
+  cpShare: async el => {
+    const c = jget(); if (!c) return;
+    if (!await ask('মেশিন, মডেল-টোনার তালিকা ও যন্ত্রাংশ/টোনারের শেষ দরগুলো ডাটাবেসে তোলা হবে, যাতে "নতুন ক্রয়"-এ সব কম্পিউটারে বিভাগ-মেশিন-টোনার ও আগের নাম/দর আসে। এগিয়ে যাবেন?', t('btn.ok'))) return;
+    el.disabled = true;
+    try { const r = await share(c, m => divBn(branchOf(m))); toast(`তোলা হয়েছে: মেশিন ${dig(r.machines)}টি, আইটেম ${dig(r.items)}টি (নতুন ${dig(r.fresh)}টি)`); }
+    catch (e) { toast('তোলা যায়নি: ' + (e.code || e.message || ''), true); }
+    el.disabled = false;
   },
   cpVend: async () => {
     const c = jget(); if (!c) return;

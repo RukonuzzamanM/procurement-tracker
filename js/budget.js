@@ -62,7 +62,7 @@ export function budLookup(c, cap, dateISO) {
   const y = /^\d{4}/.test(dateISO || '') ? dateISO.slice(0, 4) : String(new Date().getFullYear());
   const list = headsFor(c, cap, y); if (!list.length) return null;
   let h = c.bhead && list.filter(x => x.id === c.bhead)[0];
-  if (!h) { const kw = KW[c.cat] || ''; h = (kw && list.filter(x => String(x.n).indexOf(kw) >= 0)[0]) || list[0]; }
+  if (!h) { const kw = (c.cat === 'copier' && c.ckind && c.ckind !== 'machine') ? 'মেরামত' : (KW[c.cat] || ''); h = (kw && list.filter(x => String(x.n).indexOf(kw) >= 0)[0]) || list[0]; }
   const warn = [];
   const dd = /^\d{4}-\d\d/.test(dateISO || '') ? dateISO : isoToday();
   const M = Number(dd.slice(5, 7)), pe = prevEnd(y, M);
