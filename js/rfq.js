@@ -244,7 +244,7 @@ function copBlock(c) {
   const nm = c._nm ? `<div style="border:1px dashed var(--border);border-radius:8px;padding:8px;margin-top:8px"><div class="mut3 sm" style="margin-bottom:4px">নতুন মেশিন (ইংরেজিতে লিখুন) — সংরক্ষণ করলে সবার তালিকায় যাবে</div><div class="row" style="gap:8px;flex-wrap:wrap">${c.cdiv ? '' : '<input class="inp" id="rq_nmDiv" placeholder="Division / Branch (English)" style="flex:1;min-width:200px">'}<input class="inp" id="rq_nmBrand" placeholder="Brand — e.g. Toshiba" style="width:150px"><input class="inp" id="rq_nmModel" placeholder="Model — e.g. E-Studio-2822AM" style="flex:1;min-width:180px"><input class="inp" id="rq_nmLoc" placeholder="Level / location" style="width:130px"><button class="btn pri sm" data-act="rqNmSave">সংরক্ষণ</button><button class="btn sm" data-act="rqNmToggle">বাতিল</button></div></div>` : '';
   return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin:8px 0">
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('ckind', 'ফটোকপিয়ার: কাজের ধরন', k, CK_KINDS)}
-      <div class="fld" style="min-width:230px;flex:1"><label class="lbl" for="rq_cdivT">Division / Branch — লিখুন বা ▾ চাপুন</label><input class="inp" id="rq_cdivT" list="dlDiv" autocomplete="off" placeholder="e.g. Finance" value="${esc(cd ? cd.en : '')}"><datalist id="dlDiv">${dv.map(x => `<option value="${esc(x.en)}">`).join('')}</datalist>${cd ? `<div class="mut3 sm" style="color:var(--accent,#2563eb)">নোটে: ${esc(cd.bn)}</div>` : ''}</div>
+      <div class="fld" style="min-width:230px;flex:1"><label class="lbl" for="rq_cdivT">Division / Branch — লিখুন বা ▾ চাপুন</label><input class="inp" id="rq_cdivT" list="dlDiv" autocomplete="off" placeholder="e.g. Finance" value="${esc(cd ? cd.en : (c.cdiv ? ((findPlace(c.cdiv) || {}).en || c.cdiv) : ''))}"><datalist id="dlDiv">${divOpts().map(x => `<option value="${esc(x.en)}" label="${esc(x.bn + (x.m ? ' · মেশিন ' + bnDig(x.m) + 'টি' : ''))}">`).join('')}</datalist>${c.cdiv ? `<div class="mut3 sm" style="color:var(--accent,#2563eb)">নোটে: ${esc(c.cdiv)}</div>` : ''}</div>
       ${k !== 'machine' ? `<div class="fld" style="min-width:230px;flex:1"><label class="lbl" for="rq_cmachT">Machine — লিখুন বা ▾ চাপুন</label><input class="inp" id="rq_cmachT" list="dlMach" autocomplete="off" placeholder="${c.cdiv ? 'e.g. Toshiba' : 'আগে বিভাগ বাছুন'}" value="${esc(cm ? mLabel(cm) : '')}"><datalist id="dlMach">${ms.map(m => `<option value="${esc(mLabel(m))}">`).join('')}</datalist></div>` : ''}
     </div>
     <div style="margin-top:4px"><button class="btn sm" data-act="rqNmToggle">+ ${k === 'machine' ? 'নতুন বিভাগ/শাখা যোগ' : 'তালিকায় নেই — নতুন মেশিন যোগ'}</button></div>${nm}
@@ -364,14 +364,24 @@ function sync() {
   const s = $('#rqSum'); if (s) s.innerHTML = summary(ED);
   if (TAB === 'award' && !$('#rq_win')) awardPane(ED);
 }
+// বিভাগ/শাখার তালিকা: যেখানে মেশিন আছে সেগুলো আগে, তারপর স্থান তালিকার সব (শাখা, উপশাখা, বিভাগ…)
+function divOpts() {
+  const out = [], seen = {}, add = (bn, en, m) => { const k = String(bn || '').replace(/\s+/g, ''); if (!k || seen[k]) return; seen[k] = 1; out.push({bn, en: en || bn, m: m || 0}); };
+  divisions().forEach(d => { const pl = findPlace(d.bn) || findPlace(d.en); add(pl ? pl.bn : d.bn, pl ? pl.en : d.en, machinesOf(d.bn).length); });
+  places().filter(p => p.t !== 'bld').forEach(p => add(p.bn, p.en, 0));
+  return out;
+}
 function copPick(el) {
   const v = el.value.trim().toLowerCase();
   if (el.id === 'rq_ckind') return true;
   if (el.id === 'rq_cdivT') {
     if (!v) { ED.cdiv = ''; ED.cmach = ''; return true; }
-    const d = divisions().filter(x => x.en.toLowerCase() === v || x.bn === el.value.trim())[0] || divisions().filter(x => x.en.toLowerCase().indexOf(v) >= 0)[0];
-    if (!d) { toast('এই নামে বিভাগ নেই — তালিকা থেকে বাছুন বা "নতুন মেশিন যোগ" করুন'); return false; }
-    ED.cdiv = d.bn; return true;
+    const L = divOpts(), ex = L.filter(x => x.en.toLowerCase() === v || x.bn === el.value.trim())[0], pl = ex ? null : findPlace(el.value);
+    let d = ex || (pl ? {bn: pl.bn} : null);
+    if (!d) { const part = L.filter(x => x.en.toLowerCase().indexOf(v) >= 0 || x.bn.indexOf(el.value.trim()) >= 0); if (part.length === 1) d = part[0]; else { toast(part.length ? 'একাধিক মিলেছে — আরও লিখুন বা তালিকা থেকে বাছুন' : 'এই নামে বিভাগ/শাখা নেই — তালিকা থেকে বাছুন'); return false; } }
+    // মেশিনের তালিকা বিভাগের পুরনো নামে থাকতে পারে — সেই নাম রাখা, যাতে মেশিন খুঁজে পায়
+    const md = divisions().filter(x => (findPlace(x.bn) || {}).bn === d.bn || x.bn === d.bn)[0];
+    ED.cdiv = md ? md.bn : d.bn; return true;
   }
   const m = machinesOf(ED.cdiv).filter(x => mLabel(x).toLowerCase() === v)[0] || machinesOf(ED.cdiv).filter(x => mLabel(x).toLowerCase().indexOf(v) >= 0)[0];
   if (!v) { ED.cmach = ''; return true; }
