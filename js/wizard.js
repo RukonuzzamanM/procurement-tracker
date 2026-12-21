@@ -1,4 +1,4 @@
-// নতুন ক্রয় শুরুর ধাপে-ধাপে উইজার্ড: ১. স্থান ও চাহিদাপত্র → ২. কাজ → ৩. আনুমানিক খরচ ও পদ্ধতি → ৪. সারসংক্ষেপ
+// নতুন ক্রয় শুরুর ধাপে-ধাপে উইজার্ড: ১. কাজ → ২. স্থান ও চাহিদাপত্র → ৩. আনুমানিক খরচ ও পদ্ধতি → ৪. সারসংক্ষেপ
 // শেষে এখনকার সম্পাদনার উইন্ডোই খোলে (ভরা অবস্থায়)। Windows 7 / Chrome 109 উপযোগী (?. ?? নেই)।
 import {S, $, $$, esc, toast, openModal, closeModal} from './state.js';
 import {bnDig, isoDate} from './bn.js';
@@ -13,6 +13,7 @@ const I = {
   br: SVG('<path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/>'),
   sb: SVG('<path d="M4 21h16M6 21v-8h12v8M4 13l2-6h12l2 6M10 21v-4h4v4"/>'),
   ho: SVG('<path d="M4 21h16M7 21V4h10v17M10 8h1M13 8h1M10 12h1M13 12h1M10 16h1M13 16h1"/>'),
+  bth: SVG('<path d="M4 21h16M6 21V9l6-4 6 4v12M9 13h6M9 17h6"/>'),
   atm: SVG('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>'),
   ac: SVG('<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M7 10h10M8 16c0 1.5-1 2-1 3M12 16c0 1.5-1 2-1 3M16 16c0 1.5-1 2-1 3"/>'),
   cctv: SVG('<path d="M3 7l12 5-2 4L3 11zM15 12l4-1M19 9v6M7 15v4H4"/>'),
@@ -31,7 +32,7 @@ const I = {
   hist: SVG('<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2"/>'),
   check: SVG('<path d="M5 12l5 5 9-10"/>')
 };
-const TYPES = [['br', 'শাখা', ['br']], ['sb', 'উপশাখা', ['sb']], ['ho', 'প্রধান কার্যালয়', ['ho', 'div', 'bld']], ['atm', 'এটিএম / বুথ', ['atm', 'bth']]];
+const TYPES = [['br', 'শাখা', ['br']], ['sb', 'উপশাখা', ['sb']], ['ho', 'প্রধান কার্যালয়', ['ho', 'div', 'bld']], ['atm', 'এটিএম বুথ', ['atm']], ['bth', 'কালেকশন বুথ', ['bth']]];
 const WSUB = {ac: 'ক্রয় / মেরামত', cctv: 'ক্যামেরা, ডিভিআর', copier: 'টোনার, যন্ত্রাংশ, মেশিন', pabx: 'টেলিফোন', works: 'পূর্ত / মেরামত', decor: 'সজ্জা', car: 'সেবা / যন্ত্রাংশ', other: ''};
 const DRK = 'pt_wz_draft';
 let W = null;   // উইজার্ডের অবস্থা
@@ -64,21 +65,21 @@ function shell(dr) {
   <div class="wz-top"><b>নতুন ক্রয়</b><span class="sp"></span><button class="btn sm" data-wz="plain" title="আগের মতো সরাসরি ফর্ম — পুরনো কাজ কপি ও প্রিয় তালিকা সেখানে">সরাসরি ফর্ম / কপি</button><button class="btn sm" data-wz="close" aria-label="বন্ধ">✕</button></div>
   ${dr ? `<div class="wz-alert wz-in" id="wzDraft">${I.hist}<span>আধা-শুরু করা একটি ক্রয় আছে — ${esc((placeBy(dr.pid) || {}).bn || '')}। চালিয়ে যাবেন?</span><button class="btn sm" data-wz="resume">চালিয়ে যান</button><button class="btn sm" data-wz="drop">বাদ দিন</button></div>` : ''}
   <div class="wz-steps">${[0, 1, 2, 3].map(i => `<div class="wz-dot" id="wzd${i}">${bnDig(i + 1)}</div>${i < 3 ? `<div class="wz-ln" id="wzl${i}"><b></b></div>` : ''}`).join('')}</div>
-  <div class="wz-tl"><span>স্থান ও চাহিদা</span><span>কাজ</span><span>পদ্ধতি</span><span>সারসংক্ষেপ</span></div>
+  <div class="wz-tl"><span>কাজ</span><span>স্থান ও চাহিদা</span><span>পদ্ধতি</span><span>সারসংক্ষেপ</span></div>
   <div class="wz-crumb" id="wzCrumb"></div>
   <div class="wz-stage" id="wzStage">
     <section class="wz-pane" data-p="0">
+      <h3 class="wz-q">কী কাজ?</h3><p class="wz-sub">কার্ডে চাপ দিলেই পরের ধাপে যাবে</p>
+      <div class="wz-grid" id="wzWork">${CATS0.map((c, i) => `<button class="wz-card" data-w="${esc(c[0])}" style="animation-delay:${i * 40}ms">${I[c[0]] || I.other}<b>${esc(c[1])}</b><small>${esc(WSUB[c[0]] || '')}&nbsp;</small></button>`).join('')}</div>
+      <div id="wzWInfo"></div>
+    </section>
+    <section class="wz-pane r" data-p="1">
       <h3 class="wz-q">কোথায় কাজ হবে?</h3><p class="wz-sub">ধরন বেছে নাম লিখুন — বাছলে চাহিদাপত্রের ঘর খুলবে</p>
       <div class="wz-tabs" id="wzType">${TYPES.map(x => `<button class="wz-tab${x[0] === 'br' ? ' on' : ''}" data-t="${x[0]}">${I[x[0]]}<span>${x[1]}</span></button>`).join('')}</div>
       <input class="inp" id="wzQ" placeholder="" autocomplete="off" aria-label="স্থানের নাম">
       <div class="wz-rec" id="wzRec"></div>
       <div class="wz-sug" id="wzSug" role="listbox"></div>
       <div id="wzPBox"></div>
-    </section>
-    <section class="wz-pane r" data-p="1">
-      <h3 class="wz-q">কী কাজ?</h3><p class="wz-sub">কার্ডে চাপ দিলেই পরের ধাপে যাবে</p>
-      <div class="wz-grid" id="wzWork">${CATS0.map((c, i) => `<button class="wz-card" data-w="${esc(c[0])}" style="animation-delay:${i * 40}ms">${I[c[0]] || I.other}<b>${esc(c[1])}</b><small>${esc(WSUB[c[0]] || '')}&nbsp;</small></button>`).join('')}</div>
-      <div id="wzWInfo"></div>
     </section>
     <section class="wz-pane r" data-p="2">
       <h3 class="wz-q">আনুমানিক খরচ ও পদ্ধতি</h3><p class="wz-sub">টাকার অঙ্ক দিলে নিয়মসম্মত পদ্ধতি নিজে প্রস্তাবিত হবে — আসল প্রাক্কলন পরে আইটেমের দর থেকে</p>
@@ -113,7 +114,7 @@ function drawRec() {
   const L = recent().filter(p => typeOf(p) === W.pt).slice(0, 5);
   $('#wzRec').innerHTML = L.length ? '<span>সাম্প্রতিক:</span>' + L.map(p => `<button class="wz-chip" data-pid="${esc(p.id)}">${esc(p.bn)}</button>`).join('') : '';
 }
-const PH = {br: 'শাখার নাম বা কোড — যেমন নাটোর, mirpur, 55', sb: 'উপশাখার নাম লিখুন', ho: 'বিভাগের নাম বা সংক্ষেপ — যেমন CSD, FAD, কার্ড', atm: 'এটিএম বা কালেকশন বুথের নাম'};
+const PH = {br: 'শাখার নাম বা কোড — যেমন নাটোর, mirpur, 55', sb: 'উপশাখার নাম লিখুন', ho: 'বিভাগের নাম বা সংক্ষেপ — যেমন CSD, FAD, কার্ড', atm: 'এটিএম বুথের নাম', bth: 'কালেকশন বুথের নাম'};
 function drawP() {
   const q = fold($('#wzQ').value.trim()), ty = TYPES.filter(x => x[0] === W.pt)[0][2];
   let L = places().filter(p => ty.indexOf(p.t) >= 0);
@@ -123,12 +124,16 @@ function drawP() {
   $('#wzQ').placeholder = PH[W.pt];
   $('#wzSug').innerHTML = L.slice(0, 40).map((p, i) => `<div class="wz-opt${W.s.pid === p.id ? ' on' : ''}" data-pid="${esc(p.id)}" style="animation-delay:${Math.min(i, 10) * 25}ms" role="option"><span>${esc(p.bn)}</span><small>${esc(meta(p))}</small></div>`).join('') || '<div class="wz-opt"><small>মেলেনি — বানান দেখুন বা অন্য ধরন বাছুন</small></div>';
 }
+function dupHtml(p) {
+  const run = (W.s.cat && p) ? (W.o.cases || []).filter(c => !c.arch && !c.fadDone && c.cat === W.s.cat && findPlace(c.placeBn) === p) : [];
+  return run.length ? `<div class="wz-alert wz-in">${I.warn}<span>এখানে এই কাজের ${bnDig(run.length)}টি কেস চলছে — ${esc(run[0].titleBn || '')}${run[0].byName ? ', শুরু করেছেন ' + esc(run[0].byName) : ''}</span><button class="btn sm" data-wz="openCase" data-id="${esc(run[0].id)}">ওটা খুলুন</button><button class="btn sm" data-wz="anyway">নতুনই শুরু করুন</button></div>` : '';
+}
 function pickPlace(id) {
   const p = placeBy(id); if (!p) return;
   W.s.pid = id; W.pt = typeOf(p); $$('#wzType .wz-tab').forEach(x => x.classList.toggle('on', x.dataset.t === W.pt));
   $('#wzQ').value = p.bn; $('#wzSug').innerHTML = '';
   const lb = letterBy(p), last = lastCase(p);
-  $('#wzPBox').innerHTML = `<div class="wz-box wz-in"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(p.bn)}</b><span class="wz-ok">${I.check} বাছা হয়েছে</span></div>
+  $('#wzPBox').innerHTML = dupHtml(p) + `<div class="wz-box wz-in"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(p.bn)}</b><span class="wz-ok">${I.check} বাছা হয়েছে</span></div>
     <div class="mut sm" style="margin-top:2px">বাজেট: ${esc(budOf(p))}${p.t === 'atm' ? ' · চাহিদা ও সনদ: কার্ড বিভাগ' : ''}${last ? ' · শেষ কাজ: ' + esc(last) : ''}</div>
     <div class="wz-seg sm" id="wzSrc">${[['letter', 'পত্র'], ['mail', 'ই-মেইল'], ['oral', 'মৌখিক']].map(x => `<button data-s="${x[0]}"${W.s.src === x[0] ? ' class="on"' : ''}>${x[1]}</button>`).join('')}</div>
     <div class="wz-row2"><div><label class="lbl" for="wzRef" id="wzRefL"></label><input class="inp" id="wzRef" value="${esc(W.s.ref)}" autocomplete="off"></div><div><label class="lbl" for="wzDate">তারিখ</label><input class="inp" type="date" id="wzDate" value="${esc(W.s.date)}" max="${isoDate(new Date())}"></div></div>
@@ -168,14 +173,13 @@ const ASKCAP = {ac: 1, cctv: 1, pabx: 1};
 function pickWork(cat) {
   W.s.cat = cat; if (!W.s.capSet) W.s.cap = ASKCAP[cat] ? null : ((cat === 'copier' || cat === 'car' || cat === 'works') ? false : true);
   $$('#wzWork .wz-card').forEach(x => x.classList.toggle('sel', x.dataset.w === cat));
-  const p = P(), run = (W.o.cases || []).filter(c => !c.arch && !c.fadDone && c.cat === cat && findPlace(c.placeBn) === p);
-  const its = allItems(cat).map(it => ({it, h: histOf(it, 1)[0]})).filter(x => x.h).sort((a, b) => String(b.h.d).localeCompare(String(a.h.d))).slice(0, 3);
+    const its = allItems(cat).map(it => ({it, h: histOf(it, 1)[0]})).filter(x => x.h).sort((a, b) => String(b.h.d).localeCompare(String(a.h.d))).slice(0, 3);
   const price = its.length ? its.map(x => `${esc(x.it.n)} ${tk(x.h.r)}`).join(' · ') : 'এই ধরনের আইটেম ক্যাটালগে এলে সাজেশনে আসবে';
   const need = W.s.cap === null;
-  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card" data-wz="kind" data-c="1"><b>নতুন যন্ত্র কেনা</b><span class="sm mut">সরবরাহ ও স্থাপন — মূলধনী খাত</span></button><button class="wz-card" data-wz="kind" data-c="0"><b>মেরামত / সার্ভিসিং / যন্ত্রাংশ</b><span class="sm mut">কাজ করা — রাজস্ব খাত</span></button></div></div>` : '') + (run.length ? `<div class="wz-alert wz-in">${I.warn}<span>এখানে এই কাজের ${bnDig(run.length)}টি কেস চলছে — ${esc(run[0].titleBn || '')}${run[0].byName ? ', শুরু করেছেন ' + esc(run[0].byName) : ''}</span><button class="btn sm" data-wz="openCase" data-id="${esc(run[0].id)}">ওটা খুলুন</button><button class="btn sm" data-wz="anyway">নতুনই শুরু করুন</button></div>` : '')
+  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card" data-wz="kind" data-c="1"><b>নতুন যন্ত্র কেনা</b><span class="sm mut">সরবরাহ ও স্থাপন — মূলধনী খাত</span></button><button class="wz-card" data-wz="kind" data-c="0"><b>মেরামত / সার্ভিসিং / যন্ত্রাংশ</b><span class="sm mut">কাজ করা — রাজস্ব খাত</span></button></div></div>` : '')
     + `<div class="wz-box wz-in sm">${I.hist} আগের দর: ${price}</div>`;
   crumb(); save();
-  if (!run.length && !need) setTimeout(() => go(2), 420);
+  if (!need) setTimeout(() => { if (W && !W.done && W.step === 0 && W.s.cat === cat && W.s.cap !== null) go(1); }, 420);
 }
 
 // ---- ধাপ ৩: খরচ ও পদ্ধতি ----
@@ -204,7 +208,7 @@ function drawM() {
 function drawSum() {
   const p = P(), cat = CATS0.filter(c => c[0] === W.s.cat)[0] || ['', W.s.cat], lb = letterBy(p);
   const src = W.s.src === 'letter' ? (W.s.ref ? `${gen(lb)} পত্র, সূত্র ${bnDig(W.s.ref)}${W.s.date ? ', তারিখ ' + bnDig(W.s.date.split('-').reverse().join('/')) : ''}` : 'পত্রের সূত্র পরে দেবেন') : W.s.src === 'mail' ? `${lb} ই-মেইলের মাধ্যমে অবহিত করেছে${W.s.date ? ' (' + bnDig(W.s.date.split('-').reverse().join('/')) + ')' : ''}` : 'মৌখিকভাবে অবহিত';
-  const rows = [['স্থান', p.bn, budOf(p), 0], ['চাহিদা', src, 'নোটের প্রথম অনুচ্ছেদে বসবে', 0], ['কাজ', cat[1], W.s.cap ? 'মূলধনী' : 'রাজস্ব', 1], ['পদ্ধতি', MNAME[W.s.m] + (W.s.amt ? ' · আনুমানিক ৳ ' + tk(W.s.amt) : ''), 'আসল প্রাক্কলন আইটেমের দর থেকে হিসাব হবে', 2], ['স্বাক্ষরকারী', 'আপনার ডিফল্ট', 'উইন্ডোর ✍ স্বাক্ষরকারী ট্যাবে বদলানো যাবে', -1]];
+  const rows = [['স্থান', p.bn, budOf(p), 1], ['চাহিদা', src, 'নোটের প্রথম অনুচ্ছেদে বসবে', 1], ['কাজ', cat[1], W.s.cap ? 'মূলধনী' : 'রাজস্ব', 0], ['পদ্ধতি', MNAME[W.s.m] + (W.s.amt ? ' · আনুমানিক ৳ ' + tk(W.s.amt) : ''), 'আসল প্রাক্কলন আইটেমের দর থেকে হিসাব হবে', 2], ['স্বাক্ষরকারী', 'আপনার ডিফল্ট', 'উইন্ডোর ✍ স্বাক্ষরকারী ট্যাবে বদলানো যাবে', -1]];
   $('#wzSum').innerHTML = rows.map((r, i) => `<div class="wz-srow" style="animation-delay:${i * 70}ms">${I.ok}<div style="flex:1"><b>${r[0]}:</b> ${esc(r[1])}<br><small class="mut">${esc(r[2])}</small></div>${r[3] >= 0 ? `<button class="btn sm" data-wz="goto" data-g="${r[3]}">বদলান</button>` : ''}</div>`).join('');
 }
 
@@ -214,20 +218,20 @@ function crumb() {
   $('#wzCrumb').innerHTML = c.map(x => `<span>${esc(x)}</span>`).join('');
 }
 function go(n) {
-  if (n >= 1 && !P()) { shake('#wzQ'); $('#wzQ').focus(); toast('আগে স্থান বাছুন', true); return; }
-  if (n >= 1 && W.s.date && new Date(W.s.date + 'T00:00:00').getTime() > Date.now()) { shake('#wzDate'); return; }
-  if (n >= 2 && !W.s.cat) { shake('#wzWork'); return; }
-  if (n >= 2 && W.s.cap === null) { shake('#wzWInfo'); toast('নতুন যন্ত্র কেনা, না মেরামত/সার্ভিসিং — আগে বাছুন', true); return; }
+  if (n >= 1 && !W.s.cat) { shake('#wzWork'); toast('আগে কাজ বাছুন', true); return; }
+  if (n >= 1 && W.s.cap === null) { shake('#wzWInfo'); toast('নতুন যন্ত্র কেনা, না মেরামত/সার্ভিসিং — আগে বাছুন', true); return; }
+  if (n >= 2 && !P()) { go(1); shake('#wzQ'); $('#wzQ').focus(); toast('আগে স্থান বাছুন', true); return; }
+  if (n >= 2 && W.s.date && new Date(W.s.date + 'T00:00:00').getTime() > Date.now()) { go(1); shake('#wzDate'); return; }
   W.step = n;
   $$('#wzStage .wz-pane').forEach(p => { const i = Number(p.dataset.p); p.className = 'wz-pane' + (i < n ? ' l' : i > n ? ' r' : ''); p.setAttribute('aria-hidden', i === n ? 'false' : 'true'); });
   for (let i = 0; i < 4; i++) { const d = $('#wzd' + i); d.className = 'wz-dot' + (i < n ? ' dn' : i === n ? ' on' : ''); d.innerHTML = i < n ? I.check : bnDig(i + 1); if (i < 3) $('#wzl' + i).className = 'wz-ln' + (i < n ? ' dn' : ''); }
   if (n === 2) drawM(); if (n === 3) drawSum();
   $('#wzBack').style.visibility = n ? 'visible' : 'hidden'; $('#wzNext').textContent = n === 3 ? 'ক্রয় খুলুন ✓' : 'পরের ধাপ →';
   crumb();
-  if (n === 0) setTimeout(() => { const q = P() ? $('#wzRef') : $('#wzQ'); if (q) q.focus(); }, 100);
+  if (n === 1) setTimeout(() => { const q = P() ? $('#wzRef') : $('#wzQ'); if (q) q.focus(); }, 100);
 }
 function finish() {
-  const p = P(); if (!p) return go(0);
+  const p = P(); if (!p) return go(1);
   const fill = {placeBn: p.bn, placeEn: p.en, placeKind: kindOf(p), cat: W.s.cat || 'other', method: W.s.m || 'rfq', cap: !!W.s.cap, reqSrc: W.s.src, reqRef: W.s.src === 'letter' ? W.s.ref : '', reqNote: W.s.src !== 'letter' ? W.s.ref : '', reqDate: W.s.date, estHint: Number(W.s.amt) || 0};
   $('#wzStage').innerHTML = `<div class="wz-done">${I.ok}<p>ক্রয় খোলা হচ্ছে…</p></div>`;
   clearDraft(); W.done = true;
@@ -260,7 +264,7 @@ function bind() {
     else if (a === 'resume') { const d = draft(); if (d) { W.s = d; const p = P(); if (p) { W.pt = typeOf(p); drawRec(); drawP(); pickPlace(p.id); if (d.cat) { pickWorkQuiet(d.cat); } } } const x = $('#wzDraft'); if (x) x.remove(); }
     else if (a === 'drop') { clearDraft(); const x = $('#wzDraft'); if (x) x.remove(); }
     else if (a === 'openCase') { off(); W.o.onCase(t.dataset.id); }
-    else if (a === 'anyway') go(2);
+    else if (a === 'anyway') { const x = t.closest('.wz-alert'); if (x) x.remove(); }
     else if (a === 'kind') { W.s.cap = t.dataset.c === '1'; W.s.capSet = true; save(); pickWork(W.s.cat); }
     else if (a === 'mfix') { W.s.mAuto = true; drawM(); }
     else if (a === 'goto') go(Number(t.dataset.g));
