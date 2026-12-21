@@ -121,7 +121,6 @@ export async function render() {
     ${empty}<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px" class="cp-grid">
       <div class="tw"><table class="tbl"><thead><tr><th>বিভাগ / শাখা</th><th>মেশিন</th><th class="r">এ বছর</th><th></th></tr></thead><tbody id="cpBody">${rowsReg(D)}</tbody></table><div class="mut3 sm" style="margin-top:6px">⚠ = এ বছর খরচ গড়ের দ্বিগুণের বেশি · সারিতে ক্লিক করলে ডানে বিস্তারিত</div></div>
       <div class="card" id="cpPanel" style="margin:0">${panel(D)}</div></div></div>
-    ${adm ? `<div class="card"><h3>পুরনো ব্যাকআপ থেকে তুলুন (একবারের কাজ)</h3><div class="mut sm" style="margin-bottom:8px">ফটোকপিয়ার সফটওয়্যারের JSON ব্যাকআপ দিন: মেশিনের তালিকা, মডেল-টোনার আর দর-ইতিহাস ডাটাবেসে যাবে, আর আগের বিলগুলো “আর্কাইভ” হিসেবে উঠবে — রেজিস্টার, রিপোর্ট ও মাসিক Excel-এ আসবে। আবার দিলে একই বিল দুবার উঠবে না।</div><input type="file" id="cpFile" accept=".json,application/json"><div id="cpProg" class="mut sm" style="margin-top:6px"></div></div>` : ''}`;
 }
 export function after() {
   const f = $('#cpFile');
