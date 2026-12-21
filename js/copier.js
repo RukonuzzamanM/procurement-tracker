@@ -120,7 +120,7 @@ export async function render() {
     ${kpiCards}
     ${empty}<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px" class="cp-grid">
       <div class="tw"><table class="tbl"><thead><tr><th>বিভাগ / শাখা</th><th>মেশিন</th><th class="r">এ বছর</th><th></th></tr></thead><tbody id="cpBody">${rowsReg(D)}</tbody></table><div class="mut3 sm" style="margin-top:6px">⚠ = এ বছর খরচ গড়ের দ্বিগুণের বেশি · সারিতে ক্লিক করলে ডানে বিস্তারিত</div></div>
-      <div class="card" id="cpPanel" style="margin:0">${panel(D)}</div></div></div>
+      <div class="card" id="cpPanel" style="margin:0">${panel(D)}</div></div></div>`;
 }
 export function after() {
   const f = $('#cpFile');
