@@ -12,7 +12,7 @@ const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || '
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
 
 export const DEF = {
-  carFirst: {name: 'ফিয়েল হাসান', desig: 'অফিসার', id: '২১৯৭'},
+  carFirst: {name: 'মোঃ ফিয়েল হাসান', desig: 'অফিসার', id: '২১৯৭'},
   carLimit: 200000, carDgm: 25000, carGm: 100000, carMemo: 'ব্যাংকের পরিচালনা পর্ষদের স্মারক নম্বর-৩২০/২০২২ তারিখ জুলাই ২৫, ২০২২',
   noteOrg: 'বেসিক ব্যাংক পিএলসি', noteDept: 'সাধারণ সেবা বিভাগ, প্রধান কার্যালয়, ঢাকা',
   officer: {name: 'আশিকুর রহমান হিরা', desig: 'অফিসার (সিভিল)', id: '২১৬০'},
