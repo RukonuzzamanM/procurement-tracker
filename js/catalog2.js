@@ -96,12 +96,31 @@ export function spark(it, w, h) {
   const prevMax = Math.max.apply(null, R.slice(0, -1)), hot = R[R.length - 1] > prevMax * 1.1, lp = pts[pts.length - 1];
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="দামের ধারা"><polyline fill="none" stroke="#4A5BD4" stroke-width="1.5" points="${pts.map(p => p.join(',')).join(' ')}"/><circle cx="${lp[0]}" cy="${lp[1]}" r="2.5" fill="${hot ? '#D8503A' : '#4A5BD4'}"/></svg>`;
 }
+// বাংলা ↔ ইংরেজি খোঁজ: নাম, বাংলা নাম, ইংরেজি নাম/বিকল্প, স্পেক; সঙ্গে উচ্চারণ-কঙ্কাল (battery ≈ ব্যাটারি, servicing ≈ সার্ভিসিং)
+const BNL = {'ক': 'k', 'খ': 'k', 'গ': 'g', 'ঘ': 'g', 'ঙ': 'n', 'চ': 's', 'ছ': 's', 'জ': 'j', 'ঝ': 'j', 'ঞ': 'n', 'ট': 't', 'ঠ': 't', 'ড': 'd', 'ঢ': 'd', 'ণ': 'n', 'ত': 't', 'থ': 't', 'দ': 'd', 'ধ': 'd', 'ন': 'n', 'প': 'p', 'ফ': 'f', 'ব': 'b', 'ভ': 'b', 'ম': 'm', 'য': 'j', 'র': 'r', 'ল': 'l', 'শ': 's', 'ষ': 's', 'স': 's', 'হ': 'h', 'ড়': 'r', 'ঢ়': 'r', 'ৎ': 't', 'ং': 'n', 'ঃ': '', 'ঁ': '', 'য়': '', 'অ': '', 'আ': '', 'ই': '', 'ঈ': '', 'উ': '', 'ঊ': '', 'এ': '', 'ঐ': '', 'ও': '', 'ঔ': '', 'ঋ': 'r'};
+const skB = s => { let o = ''; const t = String(s || '').normalize('NFC'); for (let i = 0; i < t.length; i++) { const ch = t[i], nx = t[i + 1]; if (ch === '্' && nx === 'য') { i++; continue; } const v = BNL[ch]; if (v != null) o += v; else if (/[a-z0-9]/.test(ch)) o += ch; else if (/\s/.test(ch)) o += ' '; } return o.replace(/(.)\1+/g, '$1'); };
+const skE = s => String(s || '').toLowerCase().replace(/ph/g, 'f').replace(/sh|ch/g, 's').replace(/th/g, 't').replace(/kh|gh/g, 'k').replace(/ck|q/g, 'k').replace(/x/g, 'ks').replace(/z/g, 'j').replace(/v|w/g, 'b').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/g(?=[eiy])/g, 'j').replace(/ng/g, 'n').replace(/[aeiouy]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/(.)\1+/g, '$1');
+const latin = s => /[a-z]/i.test(s) && !/[ঀ-৿]/.test(s);
 export function suggestItems(cat, q, max) {
   const T = fold(q).split(' ').filter(Boolean), out = [];
   allItems(cat).forEach(it => {
-    const hay = fold(it.n + ' ' + (it.sp || []).join(' '));
-    if (T.length && !T.every(x => hay.indexOf(x) >= 0)) return;
-    const st = stats(it); out.push({it, st, sc: (st ? st.n : 0) + (T.length && fold(it.n).indexOf(T[0]) === 0 ? 50 : 0)});
+    const txt = [it.n, it.bn || '', it.en || '', (it.sp || []).join(' ')].join(' '), hay = fold(txt);
+    let sk = null, direct = true;
+    const ok = T.every(x => {
+      if (hay.indexOf(x) >= 0) return true;
+      if (x.length < 2) return false;
+      direct = false;
+      if (latin(x)) {   // ইংরেজিতে লেখা → বাংলা নামের উচ্চারণের সাথে মেলানো
+        const k = skE(x); if (x.length < 3 || k.length < 2) return false;
+        if (sk == null) sk = ' ' + skB([it.n, it.bn || ''].join(' ')).replace(/\s+/g, ' ') + ' ';
+        return sk.indexOf(' ' + k) >= 0;
+      }
+      const k = skB(x).replace(/\s+/g, ''); if (k.length < 2) return false;   // বাংলায় লেখা → ইংরেজি নামের উচ্চারণের সাথে
+      return (' ' + skE([it.n, it.en || ''].join(' ')).replace(/\s+/g, ' ') + ' ').indexOf(' ' + k) >= 0;
+    });
+    if (T.length && !ok) return;
+    const st = stats(it), head = T.length && (fold(it.n).indexOf(T[0]) === 0 || fold(it.bn || '').indexOf(T[0]) === 0 || fold(it.en || '').indexOf(T[0]) === 0);
+    out.push({it, st, sc: (st ? st.n : 0) + (head ? 50 : 0) + (direct ? 100 : 0)});
   });
   out.sort((a, b) => b.sc - a.sc);
   return out.slice(0, max || 8);
@@ -116,7 +135,7 @@ export function addHist(cat, name, e, extra) {
 function mergeInto(base, add) {
   const it = base || add;
   if (base) {
-    ['u', 'w'].forEach(k => { if (!it[k] && add[k]) it[k] = add[k]; });
+    ['u', 'w', 'bn', 'en'].forEach(k => { if (!it[k] && add[k]) it[k] = add[k]; });
     ['sp', 'sub'].forEach(k => { if ((!it[k] || !it[k].length) && add[k] && add[k].length) it[k] = add[k]; });
     it.h = histOf({h: (it.h || []).concat(add.h || [])}, MAXH);
   }
@@ -130,7 +149,7 @@ export async function importCat(obj) {
   (obj.cats || []).forEach(c => { if (!cats.filter(x => x[0] === c[0]).length) cats.push([String(c[0]), String(c[1])]); });
   obj.items.forEach(x => {
     if (!x || !x.n || !x.c) return;
-    const add = Object.assign(blank(x.c, x.n), {u: x.u || '', sp: x.sp || [], sub: x.sub || [], w: Number(x.w) || 0, h: (x.h || []).map(h => ({d: h.d || '', v: h.v || '', r: Number(h.r) || 0, q: Number(h.q) || 1, s: h.s || 'quote', ref: h.ref || ''}))});
+    const add = Object.assign(blank(x.c, x.n), {bn: x.bn || '', en: x.en || '', u: x.u || '', sp: x.sp || [], sub: x.sub || [], w: Number(x.w) || 0, h: (x.h || []).map(h => ({d: h.d || '', v: h.v || '', r: Number(h.r) || 0, q: Number(h.q) || 1, s: h.s || 'quote', ref: h.ref || ''}))});
     ch.push(mergeInto(DB.items[add.id] || null, add));
   });
   const ok = await saveItems(ch, cats.length !== catsOf().length ? cats : null);
@@ -186,7 +205,7 @@ const subParse = s => lines(s).map(l => { const p = l.split('|').map(x => x.trim
 function readForm() {
   if (!EDIT || !$('#ci_n')) return;
   EDIT.n = $('#ci_n').value.trim(); EDIT.c = $('#ci_c').value; EDIT.u = $('#ci_u').value.trim(); EDIT.w = Math.max(0, num($('#ci_w').value) || 0);
-  EDIT.sp = lines($('#ci_sp').value); EDIT.bn = ($('#ci_bn') || {value: ''}).value.trim(); EDIT.sub = subParse($('#ci_sub').value);
+  EDIT.sp = lines($('#ci_sp').value); EDIT.bn = ($('#ci_bn') || {value: ''}).value.trim(); EDIT.en = ($('#ci_en') || {value: ''}).value.trim(); EDIT.sub = subParse($('#ci_sub').value);
 }
 function editHtml() {
   const e = EDIT, H = histOf(e), st = stats(e);
@@ -194,6 +213,7 @@ function editHtml() {
   return `<h3>${e._new ? 'নতুন আইটেম' : 'আইটেম'}</h3>
   <div class="fld"><label class="lbl">নাম (ইংরেজিতে বা যেভাবে নথিতে ছাপাতে চান)</label><input class="inp" id="ci_n" value="${esc(e.n)}"></div>
   <div class="fld"><label class="lbl">বাংলা নাম — অফিস নোটে এভাবে ছাপা হবে (ফাঁকা থাকলে অভিধান থেকে নিজে হবে)</label><input class="inp" id="ci_bn" value="${esc(e.bn || '')}"></div>
+  <div class="fld"><label class="lbl">অন্য নাম / ইংরেজি নাম (খোঁজার জন্য; কমা দিয়ে একাধিক)</label><input class="inp" id="ci_en" value="${esc(e.en || '')}" placeholder="যেমন: battery, battery replacement"></div>
   <div class="row" style="gap:8px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:150px"><label class="lbl">ক্যাটাগরি</label><select class="inp" id="ci_c">${catsOf().map(c => `<option value="${esc(c[0])}"${c[0] === e.c ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
     <div class="fld" style="width:110px"><label class="lbl">একক</label><input class="inp" id="ci_u" value="${esc(e.u)}" placeholder="unit / pcs / feet"></div>
     <div class="fld" style="width:140px"><label class="lbl">ওয়ারেন্টি (মাস)</label><input class="inp" id="ci_w" inputmode="numeric" value="${e.w ? esc(String(e.w)) : ''}"></div></div>
@@ -236,7 +256,7 @@ Object.assign(ACT, {
   catImport: () => { const f = $('#catFile'); if (f) f.click(); },
   catExport: async () => {
     await loadCat();
-    const o = {app: 'pt-catalog', v: 1, at: new Date().toISOString(), cats: catsOf(), items: allItems().map(it => ({c: it.c, n: it.n, u: it.u, sp: it.sp, sub: it.sub, w: it.w, h: histOf(it)}))};
+    const o = {app: 'pt-catalog', v: 1, at: new Date().toISOString(), cats: catsOf(), items: allItems().map(it => ({c: it.c, n: it.n, bn: it.bn || '', en: it.en || '', u: it.u, sp: it.sp, sub: it.sub, w: it.w, h: histOf(it)}))};
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], {type: 'application/json'})); a.download = 'item-catalog-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },

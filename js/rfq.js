@@ -501,11 +501,11 @@ function bind() {
     its.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || (!a.closest('#rqItems') && !a.closest('#rqHelp'))) helpClose(); }, 180));
     its.addEventListener('keydown', ev => {
       if (!ev.target.dataset || ev.target.dataset.f !== 'n' || HELP.row < 0) return;
-      const L = $$('#rqHelpB .rq-sl .vpi');
+      const dd = ev.target.closest('.rq-it').querySelector('.rq-dd'), L = dd ? $$('.vpi', dd) : $$('#rqHelpB .rq-sl .vpi');
       if (ev.key === 'ArrowDown' && L.length) { HELP.hi = Math.min(HELP.hi + 1, L.length - 1); }
       else if (ev.key === 'ArrowUp' && L.length) { HELP.hi = Math.max(HELP.hi - 1, 0); }
       else if (ev.key === 'Enter' && HELP.hi >= 0 && L[HELP.hi]) { ev.preventDefault(); ACT.rqRowPick(L[HELP.hi]); return; }
-      else if (ev.key === 'Escape') { helpClose(); ev.stopPropagation(); return; }
+      else if (ev.key === 'Escape') { if (dd) dd.remove(); else helpClose(); ev.stopPropagation(); return; }
       else return;
       ev.preventDefault(); L.forEach((x, j) => x.classList.toggle('on', j === HELP.hi)); if (L[HELP.hi] && L[HELP.hi].scrollIntoView) L[HELP.hi].scrollIntoView({block: 'nearest'});
     });
@@ -514,7 +514,7 @@ function bind() {
   b.addEventListener('input', ev => {
     const el = ev.target;
     if (el.id === 'rqCs') { csSearch(el.value); return; }
-    if (el.dataset && el.dataset.f === 'n' && el.closest('.rq-it')) { rowSearch(el); rowBn(el.closest('.rq-it')); }
+    if (el.dataset && el.dataset.f === 'n' && el.closest('.rq-it')) { const dd = el.closest('.rq-it').querySelector('.rq-dd'); if (dd) dd.remove(); rowSearch(el); rowBn(el.closest('.rq-it')); }
     if (el.dataset && el.dataset.f === 'bn') el.dataset.ed = '1';
     if (el.dataset && (el.dataset.f === 'r' || el.dataset.f === 'n') && el.closest('.rq-it')) rowCmp(el.closest('.rq-it'));
     sync();
@@ -874,7 +874,19 @@ Object.assign(ACT, {
     try { await saveCase(ED); } catch (e) { if (e && e.silent) return; }
     toast(ED.fav ? 'প্রিয়তে রাখা হয়েছে — নতুন ক্রয়ের কপি-তালিকার ওপরে দেখাবে' : 'প্রিয় থেকে সরানো হয়েছে'); drawEditor();
   },
-  rqItList: el => { const row = el.closest('.rq-it'); if (row) rowSearch(row.querySelector('[data-f=n]'), true); },
+  rqItList: el => {   // ▾ = শুধু আইটেমের নামের তালিকা, ঘরের ঠিক নিচে; ডান প্যানেলে এই সারির বিবরণ
+    const row = el.closest('.rq-it'); if (!row) return;
+    const old = $('.rq-dd'); if (old) { const same = old.parentNode === row; old.remove(); if (same) return; }
+    const inp = row.querySelector('[data-f=n]'), i = $$('#rqItems .rq-it').indexOf(row);
+    const L = allItems(ED.cat).slice().sort((a, b) => String(a.bn || a.n).localeCompare(String(b.bn || b.n), 'bn')).map(it => ({it, st: hStats(it)}));
+    rowSearch(inp); const sl = $('#rqHelpB .rq-sl'); if (sl) sl.remove(); RSL = {row: i, list: L}; HELP.hi = -1;
+    const dd = document.createElement('div'); dd.className = 'rq-dd'; dd.setAttribute('role', 'listbox');
+    dd.innerHTML = L.length ? L.map((x, j) => `<div class="vpi" role="option" data-act="rqRowPick" data-i="${j}">${esc(x.it.n)}${x.it.bn && x.it.bn !== x.it.n ? `<span class="mut3 sm"> · ${esc(x.it.bn)}</span>` : ''}</div>`).join('') : '<div class="mut3 sm" style="padding:8px">এই ধরনের কোনো আইটেম ক্যাটালগে নেই — নাম লিখে দিন, সংরক্ষণে নিজে যোগ হবে।</div>';
+    dd.addEventListener('mousedown', ev => ev.preventDefault());
+    row.querySelector('.rq-it1').insertAdjacentElement('afterend', dd);
+    const off = ev => { if (!dd.contains(ev.target) && ev.target !== el) { dd.remove(); document.removeEventListener('mousedown', off, true); } };
+    setTimeout(() => document.addEventListener('mousedown', off, true), 0);
+  },
   rqNmToggle: () => { readForm(); ED._nm = !ED._nm; drawEditor(); },
   rqNmSave: async el => {
     readForm(); const g = id => (($('#' + id) || {}).value || '').trim();
@@ -897,7 +909,7 @@ Object.assign(ACT, {
   rqRowPick: el => {
     const x = RSL.list[Number(el.dataset.i)]; if (!x) return; readForm();
     const it = x.it, cur = ED.items[RSL.row] || {}, last = x.st ? x.st.last : '';
-    const row = {n: it.n, q: cur.q || 1, u: it.u || cur.u || 'unit', r: cur.r !== '' && cur.r != null ? cur.r : last, w: it.w || cur.w || '', sp: (cur.sp && cur.sp.length) ? cur.sp : (it.sp || [])};
+    const row = {n: it.n, bn: it.bn && it.bn !== it.n ? it.bn : (cur.bn || ''), q: cur.q || 1, u: it.u || cur.u || 'unit', r: cur.r !== '' && cur.r != null ? cur.r : last, w: it.w || cur.w || '', sp: (cur.sp && cur.sp.length) ? cur.sp : (it.sp || [])};
     const subs = (it.sub || []).map(sb => ({n: sb.n, q: sb.q || 1, u: sb.u || 'unit', r: lastRate(ED.cat, sb.n), w: '', sp: []}));
     ED.items.splice(RSL.row, 1, row, ...subs); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync();
     const nr = $$('#rqItems .rq-it')[RSL.row]; HELP.row = -1; if (nr) { const rf = nr.querySelector('[data-f=r]'); if (rf) rf.focus(); }
