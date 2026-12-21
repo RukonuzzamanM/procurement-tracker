@@ -5,7 +5,7 @@ import {bnTk} from './bn.js';
 import {loadSet} from './docset.js';
 import {calcCase} from './rfqdocs.js';
 import {budLookup} from './budget.js';
-import {findPlace, parentOf} from './places.js';
+import {findPlace, parentOf, isUnder} from './places.js';
 
 const P = {
   printer: 'M17 17h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M17 9V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v4M7 15a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z',
@@ -39,10 +39,10 @@ const PL = {ho: ['blue', 'প্রধান কার্যালয়'], bran
 // বাজেট কার্ড কার? উপশাখা/কালেকশন বুথের বাজেট নিয়ন্ত্রক শাখার; এটিএম ও বিভাগের প্রধান কার্যালয়ের; মূলধনী সবার জন্য একটি
 const gn = n => (/[ার]$/.test(n) && /শাখা$|শাখার$/.test(n) ? n.replace(/র$/, '') + 'র' : n + (/া$/.test(n) ? 'র' : 'ের'));
 function budOwner(c, cap) {
-  const pl = findPlace(c.placeBn), pr = pl && (pl.t === 'sb' || pl.t === 'bth' || pl.t === 'atm') ? parentOf(pl) : null;
+  const pl = findPlace(c.placeBn), pr = pl && (pl.t === 'sb' || pl.t === 'bth' || pl.t === 'atm' || isUnder(pl.t)) ? parentOf(pl) : null;
   if (cap) return {t: 'মূলধনী বাজেট (সব কার্যালয়/শাখার জন্য একটি)', ctrl: pr ? pr.bn : ''};
   if (pl && pl.t === 'atm') return {t: 'প্রধান কার্যালয়ের বাজেট', ctrl: pr ? pr.bn : ''};
-  if (pl && (pl.t === 'sb' || pl.t === 'bth')) return {t: gn(pr ? pr.bn : 'নিয়ন্ত্রক শাখা') + ' বাজেট', ctrl: pr ? pr.bn : ''};
+  if (pl && (pl.t === 'sb' || pl.t === 'bth' || isUnder(pl.t))) return {t: gn(pr ? pr.bn : 'নিয়ন্ত্রক শাখা') + ' বাজেট', ctrl: pr ? pr.bn : ''};
   return {t: c.placeKind === 'branch' ? gn(String(c.placeBn || 'শাখা').replace(/(শাখা)(র|ের)$/, '$1')) + ' বাজেট' : 'প্রধান কার্যালয়ের বাজেট', ctrl: ''};
 }
 const chip = (h, t, tt) => `<span class="cc-p cc-${h}"${tt ? ` title="${esc(tt)}"` : ''}>${esc(t)}</span>`;

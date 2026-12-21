@@ -3,7 +3,7 @@
 import {S, ACT, $, esc, dig, money, toast, openDrawer, closeDrawer} from './state.js';
 import {loadSet} from './docset.js';
 import {calcCase} from './rfqdocs.js';
-import {findPlace, loadPlaces} from './places.js';
+import {findPlace, loadPlaces, customTypes} from './places.js';
 import {ico} from './casecard.js';
 import {icon} from './xport.js';
 import {catName} from './catalog2.js';
@@ -12,16 +12,25 @@ const MN = {cash: ['green', 'ডিপিএম'], dc: ['yellow', 'ডিসি'
 // স্থানের ধরন-গুচ্ছ: [কী, নাম, আইকন, হিউ]
 export const PG = [['br', 'শাখা', 'bank', 'green'], ['sb', 'উপশাখা', 'store', 'yellow'], ['atm', 'এটিএম বুথ', 'card', 'violet'], ['bth', 'কালেকশন বুথ', 'store', 'orange'], ['ho', 'প্রধান কার্যালয়', 'building', 'blue']];
 const PGN = {}; PG.forEach(g => { PGN[g[0]] = g; });
+const PGB = PG.slice(), PGH = ['teal', 'pink', 'cyan', 'lime', 'coral', 'amber'];
+// admin-যোগ করা নিজস্ব স্থানের ধরনগুলো কার্ডে যোগ (প্রধান কার্যালয়ের আগে); প্রতিবার নতুন করে সাজানো
+function pgSync() {
+  PG.length = 0; PGB.slice(0, -1).forEach(g => PG.push(g));
+  Object.keys(PGN).forEach(k => { if (!PGB.some(g => g[0] === k)) delete PGN[k]; });
+  customTypes().forEach((x, i) => { const g = [x.k, x.bn, 'store', PGH[i % PGH.length]]; PG.push(g); PGN[x.k] = g; });
+  PG.push(PGB[PGB.length - 1]);
+}
 const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const iso = v => (/^\d{4}-\d\d-\d\d/.test(String(v || '')) ? String(v).slice(0, 10) : '');
 const dfmt = d => (d ? dig(d.split('-').reverse().join('-')) : '—');
-const grpOf = c => { const p = findPlace(c.placeBn), t = p ? p.t : (c.placeKind === 'branch' ? 'br' : 'ho'); return t === 'br' || t === 'sb' || t === 'atm' || t === 'bth' ? t : 'ho'; };
+const grpOf = c => { const p = findPlace(c.placeBn), t = p ? p.t : (c.placeKind === 'branch' ? 'br' : 'ho'); return PGN[t] ? t : 'ho'; };
 const baseP = n => String(n || '').trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|বুথ)(র|ের|\s*এর)$/, '$1');
 let ROWS = [], CUR = null, FL = {y: '', q: ''};
 
 async function load() {
   const Rq = await import('./rfq.js');
   try { await loadPlaces(); } catch (e) { /* স্থান ছাড়াই */ }
+  pgSync();
   const cs = await Rq.allCases(), st = loadSet(), out = [];
   Object.keys(cs).forEach(id => {
     const c = cs[id]; if (!c || c._new) return;

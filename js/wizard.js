@@ -3,7 +3,7 @@
 import {S, $, $$, esc, toast, openModal, closeModal} from './state.js';
 import {bnDig, isoDate} from './bn.js';
 import {fold} from './vpick.js';
-import {loadPlaces, places, findPlace, parentOf} from './places.js';
+import {loadPlaces, places, findPlace, parentOf, customTypes, isUnder} from './places.js';
 import {loadSet, approver} from './docset.js';
 import {loadBud, budLookup} from './budget.js';
 import {CATS0, allItems, histOf} from './catalog2.js';
@@ -32,18 +32,19 @@ const I = {
   hist: SVG('<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2"/>'),
   check: SVG('<path d="M5 12l5 5 9-10"/>')
 };
-const TYPES = [['br', 'শাখা', ['br']], ['sb', 'উপশাখা', ['sb']], ['ho', 'প্রধান কার্যালয়', ['ho', 'div', 'bld']], ['atm', 'এটিএম বুথ', ['atm']], ['bth', 'কালেকশন বুথ', ['bth']]];
+const TYPES0 = [['br', 'শাখা', ['br']], ['sb', 'উপশাখা', ['sb']], ['ho', 'প্রধান কার্যালয়', ['ho', 'div', 'bld']], ['atm', 'এটিএম বুথ', ['atm']], ['bth', 'কালেকশন বুথ', ['bth']]];
 const WSUB = {ac: 'ক্রয় / মেরামত', cctv: 'ক্যামেরা, ডিভিআর', copier: 'টোনার, যন্ত্রাংশ, মেশিন', pabx: 'টেলিফোন', works: 'পূর্ত / মেরামত', decor: 'সজ্জা', car: 'সেবা / যন্ত্রাংশ', other: ''};
 const DRK = 'pt_wz_draft';
 let W = null;   // উইজার্ডের অবস্থা
 
 const tk = n => bnDig(Math.round(Number(n) || 0).toLocaleString('en-IN'));
-const typeOf = p => { for (let i = 0; i < TYPES.length; i++) if (TYPES[i][2].indexOf(p.t) >= 0) return TYPES[i][0]; return 'ho'; };
+const TY = () => TYPES0.concat(customTypes().map(x => [x.k, x.bn, [x.k]]));
+const typeOf = p => { const T = TY(); for (let i = 0; i < T.length; i++) if (T[i][2].indexOf(p.t) >= 0) return T[i][0]; return 'ho'; };
 const gen = n => (/া$/.test(n) ? n + 'র' : n + 'ের');
 // চাহিদাপত্র কে দেয়: এটিএম → কার্ড বিভাগ; উপশাখা ও কালেকশন বুথ → নিয়ন্ত্রক শাখা; বাকিরা নিজে
-function letterBy(p) { if (!p) return ''; if (p.t === 'atm') return 'কার্ড বিভাগ'; if (p.t === 'sb' || p.t === 'bth') { const pr = parentOf(p); return pr ? pr.bn : p.bn; } return p.t === 'ho' ? 'সংশ্লিষ্ট বিভাগ' : p.bn; }
-function budOf(p) { if (!p) return ''; if (p.t === 'atm' || p.t === 'ho' || p.t === 'div' || p.t === 'bld') return 'প্রধান কার্যালয়ের রাজস্ব বাজেট'; const pr = p.t === 'sb' || p.t === 'bth' ? parentOf(p) : null; return gen(pr ? pr.bn : p.bn) + ' রাজস্ব বাজেট'; }
-const kindOf = p => (p && (p.t === 'div' || p.t === 'ho' || p.t === 'bld' || p.t === 'atm') ? 'ho' : 'branch');
+function letterBy(p) { if (!p) return ''; if (p.t === 'atm') return 'কার্ড বিভাগ'; if (p.t === 'sb' || p.t === 'bth' || isUnder(p.t)) { const pr = parentOf(p); return pr ? pr.bn : p.bn; } return p.t === 'ho' ? 'সংশ্লিষ্ট বিভাগ' : p.bn; }
+function budOf(p) { if (!p) return ''; if (p.t === 'atm' || p.t === 'ho' || p.t === 'div' || p.t === 'bld' || (customTypes().some(x => x.k === p.t) && !isUnder(p.t))) return 'প্রধান কার্যালয়ের রাজস্ব বাজেট'; const pr = p.t === 'sb' || p.t === 'bth' || isUnder(p.t) ? parentOf(p) : null; return gen(pr ? pr.bn : p.bn) + ' রাজস্ব বাজেট'; }
+const kindOf = p => (p && (p.t === 'div' || p.t === 'ho' || p.t === 'bld' || p.t === 'atm' || (customTypes().some(x => x.k === p.t) && !isUnder(p.t))) ? 'ho' : 'branch');
 const methods = st => [['cash', 'নগদ / ডিপিএম', 0, Number(st.dpmMax) || 75000, 'একটি অফিস নোট (বিলসহ)'], ['rfq', 'আরএফকিউ', (Number(st.dpmMax) || 75000) + 1, Number(st.rfqMax) || 500000, 'প্রাক্কলন → কোটেশন → কার্যাদেশ'], ['otm', 'উন্মুক্ত দরপত্র (OTM)', (Number(st.rfqMax) || 500000) + 1, 1e13, 'e-GP তে দরপত্র']];
 const EXTRA = [['dc', 'সরাসরি ক্রয় (DC)'], ['ltm', 'সীমিত দরপত্র (LTM)']];
 const MNAME = {cash: 'নগদ / ডিপিএম', rfq: 'আরএফকিউ', otm: 'উন্মুক্ত দরপত্র (OTM)', dc: 'সরাসরি ক্রয় (DC)', ltm: 'সীমিত দরপত্র (LTM)'};
@@ -75,7 +76,7 @@ function shell(dr) {
     </section>
     <section class="wz-pane r" data-p="1">
       <h3 class="wz-q">কোথায় কাজ হবে?</h3><p class="wz-sub">ধরন বেছে নাম লিখুন — বাছলে চাহিদাপত্রের ঘর খুলবে</p>
-      <div class="wz-tabs" id="wzType">${TYPES.map(x => `<button class="wz-tab${x[0] === 'br' ? ' on' : ''}" data-t="${x[0]}">${I[x[0]]}<span>${x[1]}</span></button>`).join('')}</div>
+      <div class="wz-tabs" id="wzType">${TY().map(x => `<button class="wz-tab${x[0] === 'br' ? ' on' : ''}" data-t="${x[0]}">${I[x[0]] || I.sb}<span>${esc(x[1])}</span></button>`).join('')}</div>
       <input class="inp" id="wzQ" placeholder="" autocomplete="off" aria-label="স্থানের নাম">
       <div class="wz-rec" id="wzRec"></div>
       <div class="wz-sug" id="wzSug" role="listbox"></div>
@@ -116,12 +117,12 @@ function drawRec() {
 }
 const PH = {br: 'শাখার নাম বা কোড — যেমন নাটোর, mirpur, 55', sb: 'উপশাখার নাম লিখুন', ho: 'বিভাগের নাম বা সংক্ষেপ — যেমন CSD, FAD, কার্ড', atm: 'এটিএম বুথের নাম', bth: 'কালেকশন বুথের নাম'};
 function drawP() {
-  const q = fold($('#wzQ').value.trim()), ty = TYPES.filter(x => x[0] === W.pt)[0][2];
+  const q = fold($('#wzQ').value.trim()), ty = (TY().filter(x => x[0] === W.pt)[0] || TYPES0[0])[2];
   let L = places().filter(p => ty.indexOf(p.t) >= 0);
   if (q) L = L.filter(p => fold([p.bn, p.en, p.ab, p.c].join(' ')).indexOf(q) >= 0);
   if (W.pt === 'ho') L.sort((a, b) => ty.indexOf(a.t) - ty.indexOf(b.t));
   const meta = p => (p.t === 'br' ? 'কোড ' + bnDig(p.c || '') : p.t === 'div' ? (p.ab || 'বিভাগ') : p.t === 'ho' ? 'সাধারণ / একাধিক বিভাগ' : p.t === 'bld' ? 'ভবন' : ((parentOf(p) || {}).bn || '') + (p.t === 'bth' ? ' · কালেকশন বুথ' : ''));
-  $('#wzQ').placeholder = PH[W.pt];
+  $('#wzQ').placeholder = PH[W.pt] || 'নাম লিখুন';
   $('#wzSug').innerHTML = L.slice(0, 40).map((p, i) => `<div class="wz-opt${W.s.pid === p.id ? ' on' : ''}" data-pid="${esc(p.id)}" style="animation-delay:${Math.min(i, 10) * 25}ms" role="option"><span>${esc(p.bn)}</span><small>${esc(meta(p))}</small></div>`).join('') || '<div class="wz-opt"><small>মেলেনি — বানান দেখুন বা অন্য ধরন বাছুন</small></div>';
 }
 function dupHtml(p) {
