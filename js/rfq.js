@@ -18,7 +18,7 @@ import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
 import {carOpn, setCarOpn} from './cars.js';
-import {cardHtml} from './casecard.js';
+import {cardHtml, stripHtml, caseBudState} from './casecard.js';
 import './drill.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
 import {DEFT as DEFT0, isDefT, useWork, effTitle, autoBn} from './wording.js';
@@ -414,7 +414,7 @@ function drawEditor() {
     + `<div class="mut sm" style="margin-top:6px">${nx ? 'পরের কাজ: <b>' + esc(nx[1].replace(/^[০-৯]+\.\s*/, '')) + '</b>' : '<b style="color:#6ee7b7">সব ধাপ শেষ ✓</b>'} · <span class="mut3">Ctrl+S সংরক্ষণ · Alt+১–৯ ধাপ বদল</span></div>`;
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${RO ? '' : barHtml(ED)} <button class="btn" data-act="rqSaveClose">${RO ? 'বন্ধ' : 'সংরক্ষণ ও বন্ধ'}</button></div>
     ${RO ? `<div class="hint" style="margin:6px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08)">🔒 এই কেস <b>${esc(whoOf(ED))}</b>-এর — শুধু দেখা ও ছাপা যাবে। বদল দরকার হলে তাঁকে বা অ্যাডমিনকে বলুন।</div>` : ''}
-    <div class="rq-wrap"><div class="rq-main"><div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div></div><aside class="rq-side" id="rqSide"><div id="rqCard" data-cat="${esc(ED.cat || '')}">${cardHtml(ED)}</div><div id="rqHelp" class="rq-help" hidden role="region" aria-label="আইটেম সাহায্য"><div class="rq-help-h"><b id="rqHelpT"></b><button class="btn sm" data-act="rqHelpX" aria-label="সাহায্য প্যানেল বন্ধ">✕</button></div><div id="rqHelpB"></div><div id="rqHelpC" class="sm"></div><div class="mut3 sm" style="margin-top:8px">↑↓ বাছাই · Enter বসান · Esc বন্ধ</div></div></aside></div>
+    <div class="rq-wrap${DOCK ? ' dock' : ''}"><div class="rq-main"><div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div></div><aside class="rq-side" id="rqSide"><div id="rqStrip" class="rq-strip">${stripHtml(ED)}</div><div id="rqCardP" class="rq-pop" hidden><div class="rq-pop-h"><span>কেসের সারাংশ</span><span><button class="btn sm" data-act="rqPin" aria-pressed="${DOCK}" title="পাশে স্থায়ী করুন / ভাসমান">📌 পিন</button><button class="btn sm" data-act="rqPopX" aria-label="বন্ধ">✕</button></span></div><div id="rqCard" data-cat="${esc(ED.cat || '')}">${cardHtml(ED)}</div></div><div id="rqHelp" class="rq-help" hidden role="region" aria-label="আইটেম সাহায্য"><div class="rq-help-h"><b id="rqHelpT"></b><button class="btn sm" data-act="rqHelpX" aria-label="সাহায্য প্যানেল বন্ধ">✕</button></div><div id="rqHelpB"></div><div id="rqHelpC" class="sm"></div><div class="mut3 sm" style="margin-top:8px">↑↓ বাছাই · Enter বসান · Esc বন্ধ</div></div></aside></div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ownerPick()}${ED._new || RO ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
@@ -555,6 +555,7 @@ function sync() {
   readForm(); if (!ED) return;
   const h = $('#rqHint'); if (h && (TAB === 'req' || TAB === 'quote')) h.innerHTML = hintEst(ED).replace(/<br>স্বাক্ষর.*/, '');
   const s = $('#rqSum'); if (s) s.innerHTML = summary(ED);
+  { const sp = $('#rqStrip'); if (sp) sp.innerHTML = stripHtml(ED); const bsn = caseBudState(ED); if (bsn === 'over' && RQOVER !== 'over' && !DOCK) popSet(true); RQOVER = bsn; }
   const cd = $('#rqCard'); if (cd) { const pv = cd.dataset.cat; cd.dataset.cat = ED.cat || ''; cd.classList.toggle('cc-anim', pv !== undefined && pv !== (ED.cat || '')); cd.innerHTML = cardHtml(ED); }
   if (TAB === 'award' && !$('#rq_win')) awardPane(ED);
 }
@@ -616,8 +617,24 @@ function histLines(it) {
 function rowOf(el) { const row = el.closest('.rq-it'); return row ? {row, i: $$('#rqItems .rq-it').indexOf(row)} : null; }
 // আইটেমের সাহায্য (সাজেশন, আগের দর, তুলনা) ডান পাশের প্যানেলে — সারির নিচে নয়, তাই আইটেমগুলো টানা থাকে
 let HELP = {row: -1, hi: -1};
+let DOCK = false; try { DOCK = localStorage.getItem('pt_rq_dock') === '1'; } catch (e) { DOCK = false; }
+let RQOVER = '';
+// কেস-কার্ডের ভাসমান প্যানেল (পিন করলে পাশে স্থায়ী)
+function popSet(open) { const p = $('#rqCardP'); if (!p) return; p.hidden = !open; }
+if (!window.__rqPopBound) {
+  window.__rqPopBound = 1;
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && !DOCK) { const p = $('#rqCardP'); if (p && !p.hidden) { p.hidden = true; ev.stopImmediatePropagation(); ev.preventDefault(); } }
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.classList && ev.target.classList.contains('rs-open')) { ev.preventDefault(); popSet(true); }
+  }, true);
+  document.addEventListener('mousedown', ev => {
+    const p = $('#rqCardP'); if (!p || p.hidden || DOCK) return;
+    if (!ev.target.closest('#rqCardP') && !ev.target.closest('.rs-open')) p.hidden = true;
+  });
+}
 function helpOpen(row) {
   const P = $('#rqHelp'), C = $('#rqCard'); if (!P) return null;
+  if (!DOCK) popSet(false);
   const i = $$('#rqItems .rq-it').indexOf(row); HELP.row = i;
   $$('#rqItems .rq-it').forEach((x, j) => x.classList.toggle('rq-on', j === i));
   $('#rqHelpT').textContent = bnDig(i + 1) + ' নং আইটেম'; P.hidden = false; if (C) C.hidden = true; return P;
@@ -894,6 +911,13 @@ Object.assign(ACT, {
         if (f.cat === 'copier') { ED.titleBn = ''; ED.ckind = f.cap ? 'machine' : 'parts'; { const fp = findPlace(f.placeBn), md = divisions().filter(d => d.bn === f.placeBn || (fp && findPlace(d.bn) === fp) || (d.en && d.en === f.placeEn))[0]; ED.cdiv = md ? md.bn : f.placeBn; } try { copAuto('rq_cmachT', ''); } catch (e) { /* — */ } }
         TAB = 'req'; drawEditor(); setTimeout(() => { const r = $('#rq_reason'); if (r) r.focus(); }, 60);
       }});
+  },
+  rqPop: () => { const p = $('#rqCardP'); popSet(p ? p.hidden : false); },
+  rqPopX: () => { if (!DOCK) popSet(false); },
+  rqPin: () => {
+    DOCK = !DOCK; try { localStorage.setItem('pt_rq_dock', DOCK ? '1' : '0'); } catch (e) { /* — */ }
+    const w = $('.rq-wrap'); if (w) w.classList.toggle('dock', DOCK); if (!DOCK) popSet(false);
+    $$('[data-act="rqPin"][aria-pressed]').forEach(b => b.setAttribute('aria-pressed', DOCK ? 'true' : 'false'));
   },
   rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); ED._base = c.t || 0; cashFix(ED); TAB = 'req'; drawEditor(); },
   rqMeth: el => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true); readForm(); ED.method = el.dataset.m; TAB = 'req'; drawEditor(); },

@@ -8,6 +8,7 @@ import {budLookup} from './budget.js';
 import {findPlace, parentOf, isUnder} from './places.js';
 
 const P = {
+  pin: 'M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5-1.5l1.5-4l4-4M9 15l-4.5 4.5M14.5 4l5.5 5.5',
   printer: 'M17 17h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M17 9V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v4M7 15a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z',
   snow: 'M12 2v20M4.9 7l14.2 10M19.1 7L4.9 17M9.5 3.5L12 5l2.5-1.5M9.5 20.5L12 19l2.5 1.5M3 9.5l2.2 1.1-.2 2.4M21 14.5l-2.2-1.1.2-2.4M3 14.5l2.2-1.1-.2-2.4M21 9.5l-2.2 1.1.2 2.4',
   cam: 'M5 7h1a2 2 0 0 0 2-2 1 1 0 0 1 1-1h6a1 1 0 0 1 1 1 2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2M9 13a3 3 0 1 0 6 0 3 3 0 0 0-6 0',
@@ -47,6 +48,30 @@ function budOwner(c, cap) {
 }
 const chip = (h, t, tt) => `<span class="cc-p cc-${h}"${tt ? ` title="${esc(tt)}"` : ''}>${esc(t)}</span>`;
 const none = () => '<span class="cc-p cc-n">বাছা হয়নি</span>';
+// বাজেটের অবস্থা: over = ছাড়িয়ে যাচ্ছে, near = ১০%-এর কম বাকি, ok, none = বরাদ্দ নেই
+function bs(c) {
+  try {
+    const k = calcCase(c, loadSet()), cap = !!(k ? k.cap : c.cap), amt = k ? (k.bill || k.woAmt || k.est || 0) : 0;
+    const lk = budLookup(c, cap, c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || new Date().toISOString().slice(0, 10));
+    if (!lk) return {st: 'none', pct: 0};
+    const A = lk.alloc * 100000, S = lk.spent * 100000, left = A - S - amt;
+    return {st: left < 0 ? 'over' : (A > 0 && left < A * 0.1 ? 'near' : 'ok'), pct: A > 0 ? (S + amt) / A * 100 : 0};
+  } catch (e) { return {st: 'none', pct: 0}; }
+}
+export const caseBudState = c => (c ? bs(c).st : 'none');
+// ডান ধারের সরু স্ট্রিপ: কাজের ছবি, পদ্ধতি, চাহিদাকারী (গাড়ির কাজে গাড়ির নম্বর ও চালক), বাজেটের রিং; চাপলে পূর্ণ কার্ড ভেসে আসে
+export function stripHtml(c) {
+  if (!c) return '';
+  const w = W[c.cat] || ['dots', 'gray', 'অন্যান্য', ''], m = M[c.method], b = bs(c), plc = String(c.placeBn || '').trim();
+  const col = b.st === 'over' ? '#ef4444' : b.st === 'near' ? '#e0a83a' : '#2fbf84', car = c.cat === 'car' && c.carReg;
+  const dash = (Math.min(Math.max(b.pct, 0), 100) / 100 * 88).toFixed(1);
+  return `<button class="rs-pin" data-act="rqPin" title="পাশে স্থায়ী করুন" aria-label="পাশে স্থায়ী করুন">${ico('pin', 16)}</button>
+    <div class="rs-open rs-${b.st}" role="button" tabindex="0" data-act="rqPop" aria-label="কেসের সারাংশ খুলুন">
+    <img class="rs-pic" src="img/w-${W[c.cat] ? esc(c.cat) : 'other'}.jpg" alt="" width="40" height="40">
+    <div class="rs-nm">${esc(w[2])}</div>${m ? chip(m[0], m[1]) : ''}
+    ${car ? `<div class="rs-vt rs-b">${esc(c.carReg)}</div>${c.drvName ? `<div class="rs-vt">চালক: ${esc(c.drvName)}</div>` : ''}` : (plc ? `<div class="rs-vt rs-b">${esc(plc)}</div>` : '')}
+    ${b.st !== 'none' ? `<svg class="rs-ring" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(127,127,127,.3)" stroke-width="5"/><circle cx="18" cy="18" r="14" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="${dash} 88" transform="rotate(-90 18 18)"/></svg><div class="rs-pc">${esc(dig(Math.round(b.pct)))}%</div><i class="rs-dot" style="background:${col}"></i>` : ''}</div>`;
+}
 export function cardHtml(c) {
   if (!c) return '';
   let k = null; try { k = calcCase(c, loadSet()); } catch (e) { k = null; }
@@ -74,6 +99,7 @@ export function cardHtml(c) {
     <div class="cc-t">${esc(w[2])}</div>${w[3] ? `<div class="cc-s">${esc(w[3])}</div>` : ''}
     <div class="cc-r"><span class="cc-k">পদ্ধতি</span>${m ? chip(m[0], m[1]) : none()}</div>
     <div class="cc-r"><span class="cc-k">চাহিদাকারী</span>${plc ? chip(pp ? pp[0] : 'gray', plc) : none()}</div>
+    ${c.cat === 'car' && c.carReg ? `<div class="cc-r"><span class="cc-k">গাড়ির নম্বর</span>${chip('orange', c.carReg)}</div>${c.drvName ? `<div class="cc-r"><span class="cc-k">চালক</span>${chip('blue', c.drvName)}</div>` : ''}${c.cmpNo ? `<div class="cc-r"><span class="cc-k">অভিযোগ নং</span>${chip('yellow', c.cmpNo)}</div>` : ''}` : ''}
     ${(() => { const bo = budOwner(c, cap); return bo.ctrl ? `<div class="cc-r"><span class="cc-k">নিয়ন্ত্রক</span>${chip('green', bo.ctrl)}</div>` : ''; })()}
     ${bud}<div class="cc-tot"><span>এই কেসের মোট</span><b>${amt > 0 ? bnTk(Math.round(amt)) : '—'}</b></div>`;
 }
