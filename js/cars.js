@@ -51,10 +51,32 @@ async function persist(msg) {
 }
 const nav = async () => (await import('./nav.js')).refresh();
 const tabBtn = (k, l) => `<button class="btn sm${FL.tab === k ? ' pri' : ''}" data-act="cvTab" data-t="${k}">${esc(l)}</button>`;
+async function dashPage() {
+  const RF = await import('./rfq.js'), RD = await import('./rfqdocs.js'), DS = await import('./docset.js');
+  const cases = await RF.allCases(), st = DS.loadSet(), lim = Number(st.carLimit) || 200000, Y0 = new Date().getFullYear(), Y = FL.dy || Y0;
+  const sp = {}, cnt = {};
+  Object.keys(cases || {}).map(k => cases[k]).filter(x => x && x.cat === 'car' && x.car && (x.noteDone || x.billDone || x.fadDone || x.arch) && Number(String(x.billNoteDate || '').slice(0, 4)) === Y).forEach(x => {
+    let k = null; try { k = RD.calcCase(x, st); } catch (e) { return; }
+    sp[x.car] = (sp[x.car] || 0) + Number(k.bill || k.est || 0); cnt[x.car] = (cnt[x.car] || 0) + 1;
+  });
+  const act = ((V && V.vehicles) || []).filter(x => x.on !== false);
+  const R = act.map(v => { const o = (v.opn && v.opn.start && Number(v.opn.start[Y])) || 0, t = (sp[v.no] || 0) + o; return {v, t, n: cnt[v.no] || 0, pct: lim > 0 ? Math.round(t * 100 / lim) : 0}; }).sort((a, b) => b.t - a.t);
+  const tot = R.reduce((a, r) => a + r.t, 0), hot = R.filter(r => r.pct >= 80).length;
+  const m = n => '৳ ' + bn(Math.round(n).toLocaleString('en-IN'));
+  const box = (l, v, c) => `<div class="ec-t3x"><small>${l}</small><b${c ? ' style="color:' + c + '"' : ''}>${v}</b></div>`;
+  const yc = y => `<button class="btn sm${Y === y ? ' pri' : ''}" data-act="cvDashY" data-y="${y}">${bn(y)}</button>`;
+  const rows = R.map(r => { const c = r.pct >= 100 ? '#E24B4A' : r.pct >= 80 ? '#BA7517' : '#1D9E75';
+    return `<div class="cdr" data-act="cvDashGo" data-id="${esc(r.v.id)}" tabindex="0" role="button"><div class="row" style="justify-content:space-between;gap:8px"><span>${esc(r.v.reg || r.v.no)}${r.v.type ? ' <span class="mut3 sm">' + esc(r.v.type) + '</span>' : ''}${r.v.att ? ' <span class="mut3 sm">· ' + esc(r.v.att) + '</span>' : ''}</span><span class="sm">${m(r.t)} / ${m(lim)} · <b style="color:${c};font-weight:500">${bn(r.pct)}%</b>${r.n ? ' · ' + bn(r.n) + 'টি কাজ' : ''}</span></div><div class="cdb"><i style="width:${Math.min(100, r.pct)}%;background:${c}"></i></div></div>`; }).join('');
+  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="crNoteSet">নোটের সেটিং</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('dash', 'ড্যাশবোর্ড')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}<span style="margin-left:auto">${yc(Y0)}${yc(Y0 - 1)}</span></div>
+    <div class="cdg">${box('মোট গাড়ি (সক্রিয়)', bn(act.length))}${box(bn(Y) + ' সালে মোট খরচ', m(tot))}${box('সীমার ৮০%+ গাড়ি', bn(hot), hot ? '#BA7517' : '')}</div>
+    <div class="hint" style="margin:8px 0">প্রতি গাড়ির বার্ষিক সীমা ${m(lim)} (নোটের সেটিং থেকে বদলানো যায়)। হিসাবে আপনার হাতে-দেওয়া শুরুর খরচও ধরা আছে। গাড়িতে চাপলে তার তথ্য খুলবে।</div>
+    ${rows || '<div class="mut3">গাড়ির তালিকা খালি</div>'}</div>`;
+}
 async function cmpPage() {
   const C = await import('./complaint.js'), rows = await C.listHtml();
   return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="crNoteSet" title="গাড়ির নোটের অনুমোদন-সীমা, বার্ষিক সীমা ও প্রথম স্বাক্ষরকারী">নোটের সেটিংস</button><button class="btn" data-act="cmInfoNew" title="অভিযোগ ছাড়াই আরএফকিউ/এলটিএম/ওটিএম-এর খরচের তথ্য">+ আরএফকিউ/টেন্ডারের তথ্য</button><button class="btn pri" data-act="cmNew">+ নতুন অভিযোগ</button></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('dash', 'ড্যাশবোর্ড')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}</div>
     <div class="hint" style="margin-bottom:8px">অভিযোগ খুলুন → ছাপুন → চালক হাতে লিখে সই করবেন → ফেরত এলে “বিবরণ”-এ তুলুন → নগদ ক্রয় হলে “নগদ ক্রয়ে যান”; আরএফকিউ/এলটিএম/ওটিএম হলে “আরএফকিউ/টেন্ডার” থেকে শুধু তথ্য দিন।</div>
     <div class="tw" style="overflow:auto"><table class="tbl"><thead><tr><th>নং</th><th>তারিখ</th><th>গাড়ি</th><th>সংযুক্ত</th><th>চালক</th><th>অবস্থা</th><th></th></tr></thead><tbody id="cmBody">${rows}</tbody></table></div></div>`;
 }
@@ -122,6 +144,7 @@ function rightPane() {
 export async function render() {
   await loadVehicles(true);
   if (FL.tab === 'cmp') return cmpPage();
+  if (FL.tab === 'dash') return dashPage();
   const L = (V && V.vehicles) || [], act = L.filter(x => x.on !== false), adm = isAdmin();
   const byT = TYPES.map(t => [t, act.filter(x => x.type === t).length]).filter(x => x[1]);
   const tab = tabBtn;
@@ -130,7 +153,7 @@ export async function render() {
       ${bar('c:list')}<button class="btn sm" data-act="cvExport">JSON নামান (ব্যাকআপ)</button>${adm ? '<button class="btn sm" data-act="cvImport">আমদানি</button>' + (FL.tab === 'drv' ? '<button class="btn sm" data-act="cdNew">+ নতুন চালক</button>' : '<button class="btn sm" data-act="cvNew">+ নতুন গাড়ি</button>') : ''}</div>
     ${ERR ? `<div class="note" style="margin:10px 0">তালিকা পড়া যায়নি (${esc(ERR)})</div>` : ''}
     ${carCards(L, act)}
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tab('cmp', 'অভিযোগ ও ক্রয়')}${tab('car', 'গাড়ি')}${tab('drv', 'চালক')}<input class="inp" id="cvQ" placeholder="খুঁজুন: ১৭৬৬, ডিএমডি, পুল, চালকের নাম…" value="${esc(FL.q)}" style="width:240px">
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tab('cmp', 'অভিযোগ ও ক্রয়')}${tab('dash', 'ড্যাশবোর্ড')}${tab('car', 'গাড়ি')}${tab('drv', 'চালক')}<input class="inp" id="cvQ" placeholder="খুঁজুন: ১৭৬৬, ডিএমডি, পুল, চালকের নাম…" value="${esc(FL.q)}" style="width:240px">
       ${FL.tab === 'car' ? tchip('', 'সব ধরন') + TYPES.filter(t => L.some(x => x.type === t)).map(t => tchip(t, t)).join('') : ''}</div>
     <div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px" class="cp-grid">
       <div class="tw" style="max-height:600px;overflow:auto"><table class="tbl">${FL.tab === 'drv'
@@ -179,6 +202,8 @@ Object.assign(ACT, {
     p.carMemo = v('ns_carMemo'); p.carFirst = {name: v('ns_fn'), desig: v('ns_fd'), id: v('ns_fi')};
     saveSetPatch(p); closeModal(); toast('গাড়ির নোটের সেটিংস সংরক্ষিত');
   },
+  cvDashY: el => { FL.dy = Number(el.dataset.y); nav(); },
+  cvDashGo: el => { FL.tab = 'car'; FL.sel = el.dataset.id; FL._newV = null; FL._newD = null; nav(); },
   cvTab: el => { FL.tab = el.dataset.t; FL.sel = ''; FL._newV = null; FL._newD = null; nav(); },
   cvType: el => { FL.type = el.dataset.t; nav(); },
   cvSel: el => { FL.sel = el.dataset.id; FL._newV = null; redraw(); },
