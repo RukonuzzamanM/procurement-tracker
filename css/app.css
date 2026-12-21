@@ -514,3 +514,15 @@ tr.sel td{background:rgba(74,91,212,.10)}
 @media print{.rq-help{display:none!important}}
 .rq-it{position:relative}.rq-dd{position:absolute;left:0;right:0;z-index:40;max-height:300px;overflow:auto;background:var(--card,#fff);border:1px solid var(--line2,#bbb);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28);padding:4px;margin-top:2px}
 .rq-dd .vpi{padding:7px 10px;border-radius:7px;cursor:pointer}.rq-dd .vpi:hover{background:rgba(109,140,255,.14)}
+/* আইকন-কার্ড, বিবরণ উইন্ডো, এক্সপোর্ট বোতাম */
+.xcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin:12px 0}
+.xc{display:flex;gap:10px;align-items:center;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);min-width:0}
+.xc:hover{border-color:var(--line2);background:var(--card2)}.xc.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.xc:disabled{cursor:default;opacity:.85}
+.xc-t{display:block;min-width:0}.xc small{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xc b{font-size:19px;font-weight:600;line-height:1.2}
+.xi-b{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
+.xt-blue{background:rgba(74,91,212,.14);color:#4A5BD4}.xt-teal{background:rgba(21,127,75,.14);color:#157F4B}.xt-amber{background:rgba(186,117,23,.16);color:#9A5B07}
+.xt-purple{background:rgba(127,119,221,.18);color:#534AB7}.xt-coral{background:rgba(216,90,48,.14);color:#B24A25}.xt-pink{background:rgba(212,83,126,.14);color:#A8416A}
+[data-theme=dark] .xt-blue{color:#A9B3FF}[data-theme=dark] .xt-teal{color:#6FDCA6}[data-theme=dark] .xt-amber{color:#F2BF6A}[data-theme=dark] .xt-purple{color:#C3BEFF}[data-theme=dark] .xt-coral{color:#FFA283}[data-theme=dark] .xt-pink{color:#FF9DBF}
+.xbar{display:inline-flex;gap:6px;flex-wrap:wrap}.xb{display:inline-flex;align-items:center;gap:5px}.xb svg{flex:none}
+.xw-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.xw-h h3{margin:0}.xw-h .sp{flex:1}
+@media print{.xbar,.xcs{display:none!important}}

@@ -7,6 +7,7 @@ import {F, dref, stamp} from './fb.js';
 import {fold} from './vpick.js';
 import {num} from './bn.js';
 import {refresh} from './nav.js';
+import {reg, card, cards, bar, iconFor} from './xport.js';
 
 const LK = 'pt_cat2', MAXH = 14;
 export const CATS0 = [['ac', 'এসি'], ['cctv', 'সিসিটিভি / DVR'], ['copier', 'ফটোকপিয়ার'], ['pabx', 'PABX / টেলিফোন'], ['works', 'ওয়ার্কস (পূর্ত/মেরামত)'], ['decor', 'ডেকোরেশন / সজ্জা'], ['car', 'গাড়ি'], ['other', 'অন্যান্য']];
@@ -175,14 +176,21 @@ function rowsHtml() {
 export async function render() {
   await loadCat();
   const cs = catsOf(), cnt = {}; allItems().forEach(it => { cnt[it.c] = (cnt[it.c] || 0) + 1; });
-  const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm${FL.cat === c[0] ? ' pri' : ''}" data-act="catFilter" data-c="${esc(c[0])}">${esc(c[1])}${c[0] ? ' (' + dig(cnt[c[0]] || 0) + ')' : ' (' + dig(allItems().length) + ')'}</button>`).join(' ');
-  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips} <button class="btn sm" data-act="catCatAdd">+ ক্যাটাগরি</button></div><div id="catSync">${statusHtml()}</div></div>
-    <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="catQ" placeholder="আইটেম খুঁজুন (নাম, ব্র্যান্ড, মডেল)" value="${esc(FL.q)}" style="flex:1;min-width:200px">
-      <button class="btn pri" data-act="catNew">+ নতুন আইটেম</button><button class="btn" data-act="catImport">ইম্পোর্ট</button><button class="btn" data-act="catExport">এক্সপোর্ট</button><input type="file" id="catFile" accept=".json,application/json" hidden></div>
+  const catTable = (title, L) => ({title, sub: 'আইটেম ক্যাটালগ', cols: ['আইটেম', 'অন্য নাম', 'ক্যাটাগরি', 'একক', 'শেষ দর', 'সর্বনিম্ন', 'সর্বোচ্চ', 'দরের সংখ্যা', 'শেষ সরবরাহকারী'],
+    rows: L.slice().sort((x, y) => x.c === y.c ? fold(x.n).localeCompare(fold(y.n)) : x.c.localeCompare(y.c)).map(it => { const st = stats(it), last = histOf(it, 1)[0]; return [it.n, it.bn || '', catName(it.c), it.u || '', st ? {t: money(st.last), n: 1} : '', st ? {t: money(st.min), n: 1} : '', st ? {t: money(st.max), n: 1} : '', st ? dig(st.n) : '', last ? (last.v || SRC[last.s] || '') : '']; })});
+  const defs = [['k:', 'সব আইটেম', allItems()]].concat(cs.map(c => ['k:' + c[0], c[1], allItems(c[0])]));
+  defs.forEach(d => reg(d[0], () => catTable(d[1] + ' — আইটেম ক্যাটালগ', d[2])));
+  reg('k:list', () => { const q = fold(FL.q); return catTable('আইটেম ক্যাটালগ', allItems(FL.cat).filter(it => !q || q.split(' ').every(x => fold(it.n + ' ' + (it.sp || []).join(' ')).indexOf(x) >= 0))); });
+  const chips = cards(defs.map((d, i) => card({key: d[0], label: d[1], value: dig(d[2].length), icon: iconFor(d[1]), tone: i === 0 ? 'blue' : undefined})));
+  const sel = `<select class="sel" id="catSel" aria-label="ক্যাটাগরি"><option value="">সব ক্যাটাগরি</option>${cs.map(c => `<option value="${esc(c[0])}"${FL.cat === c[0] ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select>`;
+  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div><button class="btn sm" data-act="catCatAdd">+ ক্যাটাগরি</button></div><div id="catSync">${statusHtml()}</div></div>
+    ${chips}<div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0">${sel}<input class="inp" id="catQ" placeholder="আইটেম খুঁজুন (নাম, ব্র্যান্ড, মডেল)" value="${esc(FL.q)}" style="flex:1;min-width:200px">
+      <button class="btn pri" data-act="catNew">+ নতুন আইটেম</button>${bar('k:list')}<button class="btn" data-act="catImport">ইম্পোর্ট</button><button class="btn" data-act="catExport">এক্সপোর্ট</button><input type="file" id="catFile" accept=".json,application/json" hidden></div>
     <div style="overflow:auto"><table class="tbl"><thead><tr><th>আইটেম</th><th>ক্যাটাগরি</th><th>একক</th><th class="num">শেষ দর</th><th class="num">সর্বনিম্ন – সর্বোচ্চ (বার)</th><th>শেষ সরবরাহকারী</th><th>ধারা</th></tr></thead><tbody id="catRows">${rowsHtml()}</tbody></table></div>
     <div class="hint" style="margin-top:8px">আইটেমে ক্লিক করলে স্পেসিফিকেশন, সংযুক্ত আইটেম, ওয়ারেন্টি ও দামের ইতিহাস দেখা ও বদলানো যায়। নতুন ক্রয়ের নথি ছাপলে নতুন আইটেম ও দর এখানে নিজে জমা হবে।</div></div>`;
 }
 export function after() {
+  const cs2 = $('#catSel'); if (cs2) cs2.addEventListener('change', () => { FL.cat = cs2.value; refresh(); });
   const q = $('#catQ'); let tm = 0;
   if (q) q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { FL.q = q.value; $('#catRows').innerHTML = rowsHtml(); }, 120); });
   const f = $('#catFile');

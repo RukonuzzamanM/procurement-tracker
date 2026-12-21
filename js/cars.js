@@ -4,6 +4,7 @@
 // পড়া সবাই; লেখা শুধু admin। আসল তালিকা কোডে নেই — JSON ফাইল থেকে আমদানি হয়।
 import {S, ACT, $, esc, toast, openModal, closeModal, ask, isAdmin} from './state.js';
 import {F, dref, stamp} from './fb.js';
+import {reg, card, cards, bar} from './xport.js';
 
 let V = null, ERR = '';
 const FL = {tab: 'cmp', q: '', sel: '', type: ''};
@@ -62,6 +63,19 @@ function drvRows() {
   if (!L.length) return `<tr><td colspan="3" class="empty">${(V && V.drivers.length) ? 'মেলেনি' : 'চালকের তালিকা খালি'}</td></tr>`;
   return L.map(x => { const cs = carsOfDriver(x.id); return `<tr class="click${FL.sel === 'd:' + x.id ? ' sel' : ''}" data-act="cdSel" data-id="${esc(x.id)}"${x.on === false ? ' style="opacity:.5"' : ''}><td class="mono"><b>${esc(bn(x.id))}</b></td><td>${esc(x.name)}</td><td class="sm">${cs.length ? cs.map(v => esc(bn(v.no))).join(', ') : '<span class="mut3">পুল / নির্দিষ্ট নয়</span>'}</td></tr>`; }).join('');
 }
+const carTable = (title, L) => ({title, sub: 'গাড়ির তালিকা', cols: ['নং', 'রেজিস্ট্রেশন', 'ধরন', 'ব্র্যান্ড/মডেল', 'সাল', 'সিসি', 'সংযুক্ত', 'অবস্থান', 'চালক', 'অবস্থা'],
+  rows: L.slice().sort((a, b) => String(a.no).localeCompare(String(b.no))).map(x => [bn(x.no), x.reg || '', x.type || '', ((x.brand || '') + ' ' + (x.model || '')).trim(), bn(x.year || ''), bn(x.cc || ''), x.att || '', x.place || '', drvName(x.drv), x.on === false ? 'নিষ্ক্রিয়' : 'সক্রিয়'])});
+const drvTable = (title, L) => ({title, sub: 'চালকের তালিকা', cols: ['আইডি', 'নাম', 'নিয়মিত গাড়ি', 'অবস্থা'],
+  rows: L.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))).map(x => [bn(x.id), x.name || '', carsOfDriver(x.id).map(v => bn(v.no)).join(', '), x.on === false ? 'নিষ্ক্রিয়' : 'সক্রিয়'])});
+function carCards(L, act) {
+  const TI = {'কার': 'car', 'জিপ': 'jeep', 'মাইক্রো': 'bus', 'পিকআপ': 'truck', 'কাভার্ড ভ্যান': 'truck'}, TN = ['teal', 'amber', 'purple', 'coral', 'pink'];
+  const defs = [['c:all', 'মোট গাড়ি (সক্রিয়)', 'car', 'blue', carTable('সক্রিয় গাড়ির তালিকা', act)]];
+  TYPES.forEach((t, i) => { const l = act.filter(x => x.type === t); if (l.length) defs.push(['c:t' + i, t, TI[t] || 'car', TN[i % TN.length], carTable(t + ' — গাড়ির তালিকা', l)]); });
+  const dl = drivers(); defs.push(['c:drv', 'চালক', 'user', 'blue', drvTable('চালকের তালিকা', dl)]);
+  defs.forEach(d => reg(d[0], () => d[4]));
+  reg('c:list', () => FL.tab === 'drv' ? drvTable('চালকের তালিকা', ((V && V.drivers) || []).filter(x => !FL.q || fold([x.id, x.name].join(' ')).indexOf(fold(FL.q)) >= 0)) : carTable('গাড়ির তালিকা', ((V && V.vehicles) || []).filter(x => (!FL.type || x.type === FL.type) && (!FL.q || fold([x.no, x.reg, x.regEn, x.type, x.brand, x.model, x.att, x.place, x.drv, drvName(x.drv)].join(' ')).indexOf(fold(FL.q)) >= 0))));
+  return cards(defs.map(d => card({key: d[0], label: d[1], value: bn(d[4].rows.length), icon: d[2], tone: d[3]})));
+}
 const g = id => ((($('#' + id) || {}).value) || '').trim();
 function carForm(x) {
   if (!x) return '<div class="mut sm">বাঁয়ের তালিকা থেকে একটি গাড়িতে ক্লিক করুন, অথবা “+ নতুন গাড়ি” চাপুন।</div>';
@@ -100,14 +114,13 @@ export async function render() {
   await loadVehicles(true);
   if (FL.tab === 'cmp') return cmpPage();
   const L = (V && V.vehicles) || [], act = L.filter(x => x.on !== false), adm = isAdmin();
-  const kpi = (l, v) => `<div class="kpi"><div class="mut sm">${esc(l)}</div><div style="font-size:20px;font-weight:600">${v}</div></div>`;
   const byT = TYPES.map(t => [t, act.filter(x => x.type === t).length]).filter(x => x[1]);
   const tab = tabBtn;
   const tchip = (k, l) => `<button class="btn sm${FL.type === k ? ' pri' : ''}" data-act="cvType" data-t="${esc(k)}">${esc(l)}</button>`;
   return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3>
-      <button class="btn sm" data-act="cvExport">JSON নামান (ব্যাকআপ)</button>${adm ? '<button class="btn sm" data-act="cvImport">আমদানি</button>' + (FL.tab === 'drv' ? '<button class="btn sm" data-act="cdNew">+ নতুন চালক</button>' : '<button class="btn sm" data-act="cvNew">+ নতুন গাড়ি</button>') : ''}</div>
+      ${bar('c:list')}<button class="btn sm" data-act="cvExport">JSON নামান (ব্যাকআপ)</button>${adm ? '<button class="btn sm" data-act="cvImport">আমদানি</button>' + (FL.tab === 'drv' ? '<button class="btn sm" data-act="cdNew">+ নতুন চালক</button>' : '<button class="btn sm" data-act="cvNew">+ নতুন গাড়ি</button>') : ''}</div>
     ${ERR ? `<div class="note" style="margin:10px 0">তালিকা পড়া যায়নি (${esc(ERR)})</div>` : ''}
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0">${kpi('মোট গাড়ি (সক্রিয়)', bn(act.length))}${byT.map(x => kpi(x[0], bn(x[1]))).join('')}${kpi('চালক', bn(drivers().length))}</div>
+    ${carCards(L, act)}
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tab('cmp', 'অভিযোগ ও ক্রয়')}${tab('car', 'গাড়ি')}${tab('drv', 'চালক')}<input class="inp" id="cvQ" placeholder="খুঁজুন: ১৭৬৬, ডিএমডি, পুল, চালকের নাম…" value="${esc(FL.q)}" style="width:240px">
       ${FL.tab === 'car' ? tchip('', 'সব ধরন') + TYPES.filter(t => L.some(x => x.type === t)).map(t => tchip(t, t)).join('') : ''}</div>
     <div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px" class="cp-grid">

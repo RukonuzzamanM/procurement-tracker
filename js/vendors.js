@@ -4,6 +4,7 @@ import {F, cref, dref, stamp, audit} from './fb.js';
 import {loadVendors, loadVcats} from './data.js';
 import {refresh} from './nav.js';
 import {fold} from './vpick.js';
+import {reg, card, cards, bar, icon} from './xport.js';
 
 const FL = {q: '', cat: '', status: '', woman: false};
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '');
@@ -22,27 +23,38 @@ function filtered() {
 
 function rows() {
   const list = filtered();
-  if (!list.length) return `<tr><td colspan="6" class="empty">${esc(t('empty'))}</td></tr>`;
+  if (!list.length) return `<tr><td colspan="7" class="empty">${esc(t('empty'))}</td></tr>`;
   return list.map(v => `<tr class="click" data-act="vOpen" data-p="${esc(v.id)}"><td class="mut3">${esc(v.code || '—')}</td>
     <td><b>${esc(pick(v.nameBn, v.name))}</b>${v.woman ? ` <span class="chip warn" title="${esc(t('v.woman'))}">♀</span>` : ''}${v.nameBn && v.name && S.lang === 'bn' ? `<div class="mut3 sm">${esc(v.name)}</div>` : ''}</td>
     <td>${esc(v.area || '—')}</td><td class="sm">${esc(v.phone)}</td>
     <td>${(v.categories || []).slice(0, 2).map(c => `<span class="chip">${esc(catName(c))}</span>`).join(' ')}${(v.categories || []).length > 2 ? ` <span class="mut3 sm">+${dig(v.categories.length - 2)}</span>` : ''}</td>
-    <td>${v.status === 'pending' ? `<span class="chip warn">${esc(t('st.pending'))}</span>` : v.active ? '' : `<span class="chip bad">${esc(t('st.inactive'))}</span>`}</td></tr>`).join('');
+    <td>${v.status === 'pending' ? `<span class="chip warn">${esc(t('st.pending'))}</span>` : v.active ? '' : `<span class="chip bad">${esc(t('st.inactive'))}</span>`}</td>${isAdmin() ? `<td style="text-align:right"><button class="btn sm dng xb" data-act="vDel" data-p="${esc(v.id)}" title="মুছুন" aria-label="মুছুন">${icon('trash', 15)}</button></td>` : ''}</tr>`).join('');
 }
 
+const stName = v => v.status === 'pending' ? 'অপেক্ষমাণ' : v.active === false ? 'নিষ্ক্রিয়' : 'সক্রিয়';
+const vTable = (title, list) => ({title, sub: 'ভেন্ডর তালিকা', cols: ['কোড', 'নাম', 'এলাকা', 'যোগাযোগ', 'ফোন', 'ইমেইল', 'ক্যাটাগরি', 'অবস্থা'],
+  rows: list.map(v => [v.code || '', pick(v.nameBn, v.name), v.area || '', v.contact || '', v.phone || '', v.email || '', (v.categories || []).map(catName).join('; '), stName(v)])});
+function vCards() {
+  const L = S.vendors || [], ok = L.filter(v => v.status !== 'pending' && v.active !== false), pend = L.filter(v => v.status === 'pending'), off = L.filter(v => v.status !== 'pending' && v.active === false), wm = L.filter(v => v.woman);
+  const defs = [['v:all', 'মোট ভেন্ডর', L, 'store'], ['v:ok', 'সক্রিয়', ok, 'check'], ['v:pend', 'অপেক্ষমাণ', pend, 'clock'], ['v:off', 'নিষ্ক্রিয়', off, 'alert'], ['v:wm', 'নারী উদ্যোক্তা', wm, 'woman']];
+  defs.forEach(d => reg(d[0], () => vTable(d[1] + ' — ভেন্ডর', d[2])));
+  reg('v:list', () => vTable('ভেন্ডর তালিকা', filtered()));
+  const tn = {'v:all': 'blue', 'v:ok': 'teal', 'v:pend': 'amber', 'v:off': 'coral', 'v:wm': 'pink'};
+  return cards(defs.filter(d => d[0] !== 'v:pend' || isAdmin()).map(d => card({key: d[0], label: d[1], value: dig(d[2].length), icon: d[3], tone: tn[d[0]]})));
+}
 export async function render() {
   await Promise.all([loadVendors(true), loadVcats()]);
   const adm = isAdmin();
   const cats = S.vcats;
-  return `<div class="row" style="margin-bottom:12px">
+  return `${vCards()}<div class="row" style="margin-bottom:12px">
     <input class="inp" id="vQ" style="max-width:260px" placeholder="${esc(t('v.search'))}" value="${esc(FL.q)}">
     <select class="sel" id="vCat" style="max-width:240px"><option value="">${esc(t('v.allcats'))}</option>${cats.map(c => `<option value="${c.no}" ${String(c.no) === String(FL.cat) ? 'selected' : ''}>${esc(pick(c.nameBn, c.name))}</option>`).join('')}</select>
     ${adm ? `<select class="sel" id="vSt" style="max-width:150px"><option value="">${esc(t('v.allst'))}</option><option value="pending" ${FL.status === 'pending' ? 'selected' : ''}>${esc(t('st.pending'))}</option><option value="approved" ${FL.status === 'approved' ? 'selected' : ''}>${esc(t('st.approved'))}</option></select>` : ''}
     <label class="chk"><input type="checkbox" id="vW" ${FL.woman ? 'checked' : ''}> ${esc(t('v.woman'))}</label>
     <div class="sp"></div><span class="mut sm" id="vCnt"></span>
-    ${adm ? `<button class="btn" data-act="vImport">${esc(t('v.import'))}</button>` : ''}
+    ${bar('v:list')}${adm ? `<button class="btn" data-act="vImport">${esc(t('v.import'))}</button>` : ''}
     <button class="btn pri" data-act="vNew">+ ${esc(t('v.add'))}</button></div>
-    <div class="tw"><table class="tbl"><thead><tr><th>${esc(t('v.code'))}</th><th>${esc(t('f.name'))}</th><th>${esc(t('v.area'))}</th><th>${esc(t('f.phone'))}</th><th>${esc(t('v.cats'))}</th><th></th></tr></thead><tbody id="vBody">${rows()}</tbody></table></div>
+    <div class="tw"><table class="tbl"><thead><tr><th>${esc(t('v.code'))}</th><th>${esc(t('f.name'))}</th><th>${esc(t('v.area'))}</th><th>${esc(t('f.phone'))}</th><th>${esc(t('v.cats'))}</th><th></th>${adm ? '<th></th>' : ''}</tr></thead><tbody id="vBody">${rows()}</tbody></table></div>
     ${!S.vendors.length ? `<div class="info" style="margin-top:12px">${esc(adm ? t('v.empty.admin') : t('v.empty.user'))}</div>` : ''}`;
 }
 
@@ -145,6 +157,13 @@ Object.assign(ACT, {
       const stats = `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('v.stats'))}</h4><div class="sumbar">${stat('v.st.sel', dig(won.length))}${stat('v.st.award', esc(money(won.reduce((a, r) => a + (Number(r.awardAmount) || 0), 0))))}${stat('v.st.disc', disc.length ? dig(Math.round(disc.reduce((a, x) => a + x, 0) / disc.length * 10) / 10) + '%' : '—')}${stat('v.st.days', dd.length ? dig(Math.round(dd.reduce((a, x) => a + x, 0) / dd.length * 10) / 10) : '—')}${stat('v.st.unpaid', dig(unp))}</div>`;
       body.insertAdjacentHTML('beforeend', stats + `<h4 style="margin:18px 0 8px;font-size:13px">${esc(t('v.hist'))}</h4>${rows.length ? `<div class="mut sm" style="margin-bottom:6px">${esc(t('v.hist.sum', {n: dig(rows.length), sum: money(sum)}))}</div>` + rows.map(r => `<div class="sm click" data-act="pOpen" data-p="${esc(r.code)}" style="padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer"><b class="mono">${esc(r.code)}</b> · ${esc(r.title)}<br><span class="mut">${esc(money(r.awardAmount))}</span> ${stChip(r.status)}</div>`).join('') : `<div class="mut3 sm">${esc(t('v.hist.none'))}</div>`}`);
     }).catch(() => {});
+  },
+  vDel: async el => {
+    if (!isAdmin()) return toast('ভেন্ডর মুছতে পারবেন শুধু অ্যাডমিন', true);
+    const v = S.vendors.find(x => x.id === el.dataset.p); if (!v) return;
+    if (!await ask(`“${pick(v.nameBn, v.name)}” ভেন্ডরটি তালিকা থেকে মুছে ফেলবেন? মুছলে ফেরানো যাবে না। আগের ক্রয়ের নথিতে ভেন্ডরের নাম যেমন আছে তেমনই থাকবে।`, t('btn.delete'), true)) return;
+    try { await F.D.deleteDoc(dref('vendors', v.id)); } catch (e) { return toast((e && e.code === 'permission-denied') ? 'ডেটাবেসের নিয়মে ভেন্ডর মোছার অনুমতি নেই — নিয়ম বদলাতে হবে' : 'মোছা যায়নি: ' + (e.code || e.message), true); }
+    audit('vendorDel', v.name, v.code || ''); closeDrawer(); S.vendors = null; await loadVendors(true); toast('ভেন্ডর মোছা হয়েছে'); refresh();
   },
   vNew: () => openModal(form(null), true),
   vRate: el => {

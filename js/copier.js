@@ -7,6 +7,7 @@ import {fold} from './vpick.js';
 import {divBn, divEnClean} from './docset.js';
 import {num, isoDate, bnTk} from './bn.js';
 import {loadPlaces, placeDatalists, findPlace} from './places.js';
+import {reg, card, cards, bar} from './xport.js';
 import {share, loadMach, allMachines, addMachine, updateMachine, divisions, modelName, compatFor, bnName} from './copiermach.js';
 
 const KEY = 'pt_copier';
@@ -100,17 +101,23 @@ function panel(D) {
     <div class="sm"><b>${esc(R.y.replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]))} সালে মোট: ${esc(money(tot))}</b></div>
     <table class="tbl" style="margin-top:6px"><tbody>${H.length ? H.slice(0, 40).map(x => `<tr${x.c.arch ? '' : ` class="click" data-act="rqOpen" data-id="${esc(x.c.id)}"`}><td class="sm" style="white-space:nowrap">${esc(x.d.split('-').reverse().join('-'))}</td><td class="sm">${esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.v ? ' · ' + esc(x.v) : ''}${x.c.arch ? ' <span class="mut3">(আর্কাইভ)</span>' : x.live ? ' <span class="mut3">(চলমান কেস)</span>' : ''}${inWar(m, x.d) ? ' <span class="chip warn" title="এই বিল মেশিনের ওয়ারেন্টির সময়ের মধ্যে">ওয়ারেন্টিতে</span>' : ''}</td><td class="r mono sm">${esc(money(x.amt))}</td></tr>`).join('') : '<tr><td class="mut3 sm">এখনো কোনো খরচ নেই</td></tr>'}</tbody></table>`;
 }
+const mTable = (title, D, L, y) => ({title, sub: 'ফটোকপিয়ার মেশিন রেজিস্টার', cols: ['বিভাগ / শাখা', 'মেশিন', 'লেভেল', 'সিরিয়াল', 'অ্যাসেট', 'অবস্থা', 'এ বছর খরচ'],
+  rows: L.map(m => [lab(m), modelName(m), m.floor ? dig(m.floor) : '', m.serial || '', m.asset || '', m.status || '', {t: money(D.sp[m.id] || 0), n: 1}])});
 export async function render() {
   const D = await data(), adm = S.profile && S.profile.role === 'admin';
   const yrs = [...new Set([R.y, String(new Date().getFullYear())].concat(Object.keys(D.by).reduce((a, k) => a.concat(D.by[k].map(x => x.y)), [])))].filter(Boolean).sort().reverse();
   const tot = Object.keys(D.sp).reduce((a, k) => a + D.sp[k], 0), ty = Object.keys(D.by).reduce((a, k) => a + D.by[k].filter(x => x.y === R.y && x.kind === 'toner').reduce((s2, x) => s2 + x.amt, 0), 0);
   const hot = D.ms.filter(m => D.avg > 0 && D.sp[m.id] > D.avg * 2).length;
+  const hotL = D.ms.filter(m => D.avg > 0 && D.sp[m.id] > D.avg * 2), ordered = D.ms.slice().sort((a, b) => (D.sp[b.id] - D.sp[a.id]) || String(lab(a)).localeCompare(String(lab(b))));
+  reg('m:all', () => mTable('সব ফটোকপিয়ার মেশিন', D, ordered)); reg('m:hot', () => mTable('বেশি খরচের মেশিন', D, hotL));
+  reg('m:list', () => { const q = fold(R.q); return mTable('ফটোকপিয়ার মেশিন রেজিস্টার', D, ordered.filter(m => !q || fold([m.bn, m.en, m.brand, m.model, m.floor].join(' ')).indexOf(q) >= 0)); });
+  const kpiCards = cards([card({key: 'm:all', label: 'মোট মেশিন', value: dig(D.ms.length), icon: 'printer', tone: 'blue'}), card({key: '', label: 'এ বছর মোট খরচ', value: money(tot), icon: 'box', tone: 'teal'}), card({key: '', label: 'টোনার / যন্ত্রাংশ', value: money(ty) + ' / ' + money(tot - ty), icon: 'tool', tone: 'amber'}), card({key: 'm:hot', label: 'বেশি খরচের মেশিন', value: dig(hot), icon: 'alert', tone: 'coral'})]);
   const kpi = (l, v, c) => `<div class="kpi"><div class="mut sm">${esc(l)}</div><div style="font-size:20px;font-weight:600${c ? ';color:' + c : ''}">${v}</div></div>`;
   const empty = !D.ms.length ? `<div class="note" style="margin-bottom:12px">এখনো কোনো মেশিন নেই। ${adm ? 'নিচের “পুরনো ব্যাকআপ থেকে তুলুন” দিয়ে ফটোকপিয়ার সফটওয়্যারের ব্যাকআপ ফাইল দিন, অথবা “+ নতুন মেশিন” যোগ করুন।' : 'admin-কে মেশিনের তালিকা তুলতে বলুন।'}</div>` : '';
   return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">ফটোকপিয়ার মেশিন রেজিস্টার</h3>
       <input class="inp" id="cpQ" placeholder="খুঁজুন: Treasury, Toshiba, 2523…" value="${esc(R.q)}" style="width:230px"><select class="sel" id="cpY">${yrs.map(y => `<option value="${y}"${y === R.y ? ' selected' : ''}>${esc(y.replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]))}</option>`).join('')}</select>
-      <button class="btn" data-act="cpAddM">+ নতুন মেশিন</button></div>
-    <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">${kpi('মোট মেশিন', dig(D.ms.length))}${kpi('এ বছর মোট খরচ', esc(money(tot)))}${kpi('টোনার / যন্ত্রাংশ', esc(money(ty)) + ' / ' + esc(money(tot - ty)))}${kpi('বেশি খরচের মেশিন', dig(hot), hot ? 'var(--bad)' : '')}</div>
+      ${bar('m:list')}<button class="btn" data-act="cpAddM">+ নতুন মেশিন</button></div>
+    ${kpiCards}
     ${empty}<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px" class="cp-grid">
       <div class="tw"><table class="tbl"><thead><tr><th>বিভাগ / শাখা</th><th>মেশিন</th><th class="r">এ বছর</th><th></th></tr></thead><tbody id="cpBody">${rowsReg(D)}</tbody></table><div class="mut3 sm" style="margin-top:6px">⚠ = এ বছর খরচ গড়ের দ্বিগুণের বেশি · সারিতে ক্লিক করলে ডানে বিস্তারিত</div></div>
       <div class="card" id="cpPanel" style="margin:0">${panel(D)}</div></div></div>
