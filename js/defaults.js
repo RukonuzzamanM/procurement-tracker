@@ -10,6 +10,7 @@ export const DEFAULT_ITEM_CODES = [
   {c: 'UPS', bn: 'ইউপিএস ও ব্যাটারি', en: 'UPS and battery', on: true},
   {c: 'FUR', bn: 'আসবাব', en: 'Furniture', on: true},
   {c: 'IT', bn: 'কম্পিউটার ও আইটি সামগ্রী', en: 'Computer and IT items', on: true},
+  {c: 'PHC', bn: 'ফটোকপিয়ার ও যন্ত্রাংশ', en: 'Photocopier and parts', on: true},
   {c: 'STN', bn: 'স্টেশনারি', en: 'Stationery', on: true},
   {c: 'PRN', bn: 'মুদ্রণ', en: 'Printing', on: true},
   {c: 'VEH', bn: 'যানবাহন', en: 'Vehicle', on: true},

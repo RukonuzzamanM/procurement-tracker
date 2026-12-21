@@ -16,6 +16,7 @@ const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slic
 const brKey = n => String(n || '').trim().replace(/\s+/g, ' ').replace(/শাখার$/, 'শাখা');
 const has = v => v !== '' && v != null && !isNaN(Number(v));
 // ধরন → কোন খাত (নাম-মিলিয়ে ডিফল্ট)
+const STN_RE = /স্টেশনার|ষ্টেশনার|প্রিন্টিং|মুদ্রণ|stationer|printing/i;
 const KW = {ac: 'যন্ত্র', cctv: 'যন্ত্র', copier: 'যন্ত্র', pabx: 'যন্ত্র', car: 'যান', furniture: 'আসবাব', works: 'অলংকরণ', decor: 'অলংকরণ', other: 'মেরামত'};
 
 export async function loadBud(force) {
@@ -66,8 +67,18 @@ export function budLookup(c, cap, dateISO) {
   const y = /^\d{4}/.test(dateISO || '') ? dateISO.slice(0, 4) : String(new Date().getFullYear());
   const list = headsFor(c, cap, y); if (!list.length) return null;
   let h = c.bhead && list.filter(x => x.id === c.bhead)[0];
-  if (!h) { const kw = (c.cat === 'copier' && c.ckind && c.ckind !== 'machine') ? 'মেরামত' : (KW[c.cat] || ''); h = (kw && list.filter(x => String(x.n).indexOf(kw) >= 0)[0]) || list[0]; }
   const warn = [];
+  if (!h) {
+    const toner = c.cat === 'copier' && c.ckind === 'toner';
+    if (toner) {
+      // টোনার: “স্টেশনারি, প্রিন্টিং ও বিজ্ঞাপন” খাত থেকে
+      h = list.filter(x => STN_RE.test(String(x.n)))[0];
+      if (!h) { h = list[0]; warn.push('বাজেটে স্টেশনারি/প্রিন্টিং খাত পাওয়া যায়নি — টোনারের জন্য “' + h.n + '” ধরা হলো (বাজেট পাতায় খাতটি যোগ করুন বা কেসে খাত বেছে দিন)'); }
+    } else {
+      const kw = (c.cat === 'copier' && c.ckind && c.ckind !== 'machine') ? 'মেরামত' : (KW[c.cat] || '');
+      h = (kw && list.filter(x => String(x.n).indexOf(kw) >= 0)[0]) || list[0];
+    }
+  }
   const dd = /^\d{4}-\d\d/.test(dateISO || '') ? dateISO : isoToday();
   const M = Number(dd.slice(5, 7)), pe = prevEnd(y, M);
   let spent = 0, asOf = pe;

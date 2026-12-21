@@ -14,7 +14,7 @@ import {fold} from './vpick.js';
 import {rfqMake, rfqPatch, rfqStage} from './purchases.js';
 
 // ক্যাটাগরি → মূল ক্রয়ের আইটেম কোডের প্রার্থী (তালিকায় যেটা চালু আছে সেটা; না থাকলে প্রথমটা নতুন কোড হিসেবে)
-const CAND = {ac: ['AC'], cctv: ['CCTV'], copier: ['COPIER', 'PHC', 'IT'], pabx: ['PABX', 'TEL'], works: ['WORKS', 'REN'], decor: ['DECOR', 'REN'], car: ['VEH', 'CAR'], other: ['OTH']};
+const CAND = {ac: ['AC'], cctv: ['CCTV'], copier: ['PHC', 'COPIER'], pabx: ['PABX', 'TEL'], works: ['WORKS', 'REN'], decor: ['DECOR', 'REN'], car: ['VEH', 'CAR'], other: ['OTH']};
 const TYPE = {works: 'works', decor: 'works'};
 const isDc = isDirect;
 export const methodOf = c => (isDc(c) ? 'direct' : c.method === 'ltm' ? 'ltm' : c.method === 'otm' ? 'otm' : 'rfq');

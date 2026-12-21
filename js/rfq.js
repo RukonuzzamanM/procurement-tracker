@@ -87,7 +87,14 @@ export async function loadCases(force) {
   jset(LK, loc);
   if (ids.length && ok) await flush();
   if (ok && SPLIT) migrate(legacy, split);
+  if (ok) ensurePhc();
   return CASES;
+}
+// ফটোকপিয়ারের কেস থাকলে আইটেম কোড PHC তালিকায় রাখা (অ্যাডমিন; আগে ভুলে IT বসত)
+function ensurePhc() {
+  if (!isAdm() || !S.settings || !S.settings.itemCodes || S.settings.itemCodes.some(x => x.c === 'PHC')) return;
+  if (!Object.keys(CASES).some(k => CASES[k] && CASES[k].cat === 'copier')) return;
+  import('./items.js').then(m => m.addItemCode('PHC', 'ফটোকপিয়ার ও যন্ত্রাংশ')).catch(() => {});
 }
 // পুরনো ডকুমেন্টের কেস নতুন জায়গায় সরানো (পটভূমিতে, ব্যর্থ হলে পরের বার আবার)
 async function migrate(legacy, split) {
@@ -268,7 +275,7 @@ function cashItems(c) {
   const its = c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'Nos.', r: '', sp: [], w: ''}];
   return `<div class="fld" style="margin-top:10px"><label class="lbl">আইটেম ও একক দর — নাম লিখতে শুরু করলে আগের বিল থেকে প্রস্তাব আসবে (ডানের ▾ চেপে পুরো তালিকাও দেখা যায়)</label><div id="rqItems">${its.map(cashRow).join('')}</div><div style="margin-top:6px"><button class="btn sm" data-act="rqItAdd">+ আরও আইটেম</button></div></div><div class="hint" id="rqHint"></div>`;
 }
-const CK_KINDS = [['parts', 'Spare parts (incl. toner) — যন্ত্রাংশ, টোনারসহ'], ['toner', 'Toner only — শুধু টোনার'], ['machine', 'New machine — নতুন মেশিন ক্রয়']];
+const CK_KINDS = [['parts', 'Spare parts — যন্ত্রাংশ (টোনার আলাদা কেসে)'], ['toner', 'Toner only — শুধু টোনার'], ['machine', 'New machine — নতুন মেশিন ক্রয়']];
 const mLabel = m => modelName(m) + (m.floor ? ' (Level-' + m.floor + ')' : '');
 // ফটোকপিয়ার: কাজের ধরন → বিভাগ → মেশিন (ইংরেজিতে লিখে খোঁজা যায় বা ▾ চেপে বাছা যায়) → উপযোগী টোনার/ড্রাম/ডেভেলপার
 function copBlock(c) {
