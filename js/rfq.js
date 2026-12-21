@@ -17,6 +17,7 @@ import {resolveDoc, makeSaved, workSig} from './docedit.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
+import {carOpn, setCarOpn} from './cars.js';
 import {cardHtml} from './casecard.js';
 import './drill.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
@@ -763,6 +764,10 @@ function carBlock(c) {
   return `<div class="ec-car"><div class="ec-row"><span class="gi xt-blue">${icon('car', 26)}</span><div class="ec-h"><div class="ec-plate">${esc(c.carReg)}</div><div>${c.carType ? cn(c.carType) : ''}${c.carAtt ? cn(c.carAtt) : ''}${c.cmpNo ? '<span class="ec-ch am">অভিযোগ ' + esc(c.cmpNo) + '</span>' : ''}${c.drvName ? cn('চালক ' + c.drvName) : ''}</div></div></div>
     <div class="ec-t3"><div><small>এ বছর খরচ</small><b>${esc(money(h.spent))}</b></div><div><small>বার্ষিক সীমা</small><b>${esc(money(h.lim))}</b></div><div><small>অবশিষ্ট</small><b style="color:${rem < 0 ? '#f87171' : '#6ee7b7'}">${esc(money(rem))}</b></div></div>
     <div class="ec-bar"><i style="width:${pct}%${tone ? ';background:' + tone : ''}"></i></div>
+    <div class="ec-opn"><b>হাতে দেওয়া খরচ (ঐচ্ছিক)</b>
+      <label>${esc(bnDig(h.Y - 1))} সালের মোট খরচ ৳ <input class="inp" id="opnP" inputmode="numeric" value="${h.pm ? esc(String(h.pm)) : ''}" placeholder="ফাঁকা"></label>${h.appPrev ? '<small>এই বছরের কেস অ্যাপে আছে (' + esc(money(h.appPrev)) + ') — অ্যাপের হিসাবই ধরা হচ্ছে</small>' : ''}
+      <label>${esc(bnDig(h.Y))} সালে ${esc(bnDig(h.first.split('-').reverse().join('/')))} তারিখের আগে পর্যন্ত খরচ ৳ <input class="inp" id="opnS" inputmode="numeric" value="${h.sm ? esc(String(h.sm)) : ''}" placeholder="ফাঁকা"></label>
+      <button class="btn sm" data-act="opnSave" data-car="${esc(c.car)}" data-y="${h.Y}">সংরক্ষণ</button></div>
     ${probs.length ? '<div class="ec-pr"><b>অভিযোগে লেখা সমস্যা</b>' + probs.map(esc).join('<br>') + '</div>' : ''}</div>
     ${fld('carAttTxt', 'নোটে সংযুক্তির ভাষা — “ব্যাংকের … এর সাথে সংযুক্ত গাড়ি নং …” (ফাঁকা রাখলে নিজে বসবে: ' + carAttTxt(c) + ')', c.carAttTxt || '')}`;
 }
@@ -772,15 +777,17 @@ function docCase(c) {
 }
 // একই গাড়ির আগের খরচ: আগের বছরের মোট, এ বছরে এই নোটের তারিখের আগ পর্যন্ত
 export function carHist(c) {
-  const st = loadSet(), d = /^\d{4}-\d\d-\d\d$/.test(c.billNoteDate || '') ? c.billNoteDate : today(), Y = Number(d.slice(0, 4));
-  let prev = 0, spent = 0;
+  const st = loadSet(), d = /^\d{4}-\d\d-\d\d$/.test(c.billNoteDate || '') ? c.billNoteDate : today(), Y = Number(d.slice(0, 4)), o = carOpn(c.car);
+  let prev = 0, spent = 0, first = d;
   Object.keys(CASES || {}).map(k => CASES[k]).filter(x => x && x.id !== c.id && x.cat === 'car' && x.car === c.car && (x.noteDone || x.billDone || x.fadDone || x.arch)).forEach(x => {
     let k = null; try { k = calcCase(x, st); } catch (e) { return; }
     const a = Number(k.bill || k.est || 0), xd = String(x.billNoteDate || ''), y = Number(xd.slice(0, 4));
-    if (y === Y - 1) prev += a; else if (y === Y && xd < d) spent += a;
+    if (y === Y - 1) prev += a; else if (y === Y) { if (xd < first) first = xd; if (xd < d) spent += a; }
   });
+  const pm = Number((o.prev || {})[Y - 1]) || 0, sm = Number((o.start || {})[Y]) || 0, appPrev = prev;
+  if (!prev) prev = pm; spent += sm;
   const p = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)) - 1);
-  return {lim: Number(st.carLimit) || 200000, prev: Math.round(prev * 100) / 100, spent: Math.round(spent * 100) / 100, asOf: isoDate(p)};
+  return {lim: Number(st.carLimit) || 200000, prev: Math.round(prev * 100) / 100, spent: Math.round(spent * 100) / 100, asOf: isoDate(p), Y, first, pm, sm, appPrev};
 }
 function rowBn(row) {
   const bn = row.querySelector('[data-f=bn]'); if (!bn || bn.dataset.ed) return;
@@ -887,6 +894,13 @@ Object.assign(ACT, {
   },
   rqOpen: async el => { const c = CASES[el.dataset.id]; if (!c) return; await loadCat(); try { await loadVendors(); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } ED = JSON.parse(JSON.stringify(c)); ED._base = c.t || 0; cashFix(ED); TAB = 'req'; drawEditor(); },
   rqMeth: el => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true); readForm(); ED.method = el.dataset.m; TAB = 'req'; drawEditor(); },
+  opnSave: async el => {
+    const rd = id => { const v = String(($('#' + id) || {}).value || '').replace(/[,\s]/g, ''), n = num(v); return v === '' ? null : (isNaN(n) || n < 0 ? NaN : n); };
+    const p = rd('opnP'), q = rd('opnS'), Y = Number(el.dataset.y);
+    if (p !== p || q !== q) return toast('টাকা সংখ্যায় দিন', true);
+    readForm();
+    if (await setCarOpn(el.dataset.car, 'prev', Y - 1, p) && await setCarOpn(el.dataset.car, 'start', Y, q)) drawEditor();
+  },
   rqTab: el => { readForm(); TAB = el.dataset.t; drawEditor(); },
   rqSuggT: () => { if (!ED || !ED.sugg) return; ED.titleBn = ED.sugg; ED.autoT = ED.sugg; ED.sugg = ''; const el = $('#rq_titleBn'); if (el) el.value = ED.titleBn; autoTitle(); sync(); },
   rqPick: el => { const x = CSL[Number(el.dataset.i)]; if (x) pickItem(x); },

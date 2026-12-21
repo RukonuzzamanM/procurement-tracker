@@ -571,3 +571,5 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .ec-cd>h4 .gi{width:26px;height:26px;border-radius:8px}.ec-cd>h4 .gi svg{width:16px;height:16px}
 .rq-body .lbl{color:#c3cdee}
 .rq-body .hint,.rq-side .hint{color:#c3cdee}
+.ec-opn{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:6px;font-size:13px}
+.ec-opn b{font-weight:500}.ec-opn label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ec-opn .inp{width:130px;padding:4px 8px}.ec-opn small{color:#c3cdee;font-size:11.5px}.ec-opn .btn{justify-self:start}

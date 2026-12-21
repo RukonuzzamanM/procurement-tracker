@@ -20,6 +20,15 @@ export async function loadVehicles(force) {
   catch (e) { ERR = e.code || e.message || ''; V = V || {vehicles: [], drivers: []}; }
   return V;
 }
+export const carOpn = no => { const v = ((V && V.vehicles) || []).filter(x => x.no === no)[0]; return (v && v.opn) || {}; };
+// গাড়ীর হাতে-দেওয়া খরচ: kind 'prev' (বছর→টাকা) বা 'start' (বছর→অ্যাপে প্রথম কেসের আগের খরচ)
+export async function setCarOpn(no, kind, yr, val) {
+  await loadVehicles(true);
+  const v = ((V && V.vehicles) || []).filter(x => x.no === no)[0]; if (!v) { toast('এই নম্বরের গাড়ি গাড়ির তালিকায় নেই', true); return false; }
+  v.opn = v.opn || {}; v.opn[kind] = v.opn[kind] || {};
+  if (val === null) delete v.opn[kind][yr]; else v.opn[kind][yr] = val;
+  return persist('গাড়ীর খরচ সংরক্ষিত');
+}
 export const vehicles = () => ((V && V.vehicles) || []).filter(x => x.on !== false);
 export const drivers = () => ((V && V.drivers) || []).filter(x => x.on !== false);
 // নম্বরের যেকোনো রূপ (৪৩৩৯, 4339, ঢাকা মেট্রো-চ-৫৩-৪৩৩৯, DM-CA-53-4339) থেকে গাড়ি
