@@ -22,6 +22,7 @@ import * as reports from './reports.js';
 import * as purchases from './purchases.js';
 import './search.js';
 import './ux.js';
+import './ribbon.js';
 
 const VIEWS = {
   dash: {k: 'nav.dash', ic: 'dash', m: dash},
