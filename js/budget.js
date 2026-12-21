@@ -6,6 +6,7 @@ import {F, dref, stamp} from './fb.js';
 import {refresh} from './nav.js';
 import {askName} from './extras.js';
 import {loadPlaces, places, findPlace, parentOf} from './places.js';
+import {icon} from './xport.js';
 
 let BUD = null, LOADERR = '', YR = String(new Date().getFullYear());
 const MON = ['জানু.', 'ফেব্রু.', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে.', 'অক্টো.', 'নভে.', 'ডিসে.'];
@@ -116,7 +117,7 @@ function budWarn(y) {
   const late = String(y) === cy && pm >= 1 ? L.filter(x => !(x.h.m && has(x.h.m[pm]))) : [];
   if (!over.length && !near.length && !late.length) return '';
   const li = (cls, x, why) => `<li><span class="chip ${cls}">${why}</span> ${esc(x.label)}</li>`;
-  return `<div class="note" style="margin-bottom:12px"><b>বাজেট সতর্কতা</b><ul style="margin:4px 0 0 18px;padding:0">${over.map(x => li('bad', x, 'ছাড়িয়েছে ' + bn(x.pct) + '%')).join('')}${near.map(x => li('warn', x, bn(x.pct) + '% খরচ')).join('')}${late.length ? `<li>${esc(MON[pm - 1])} মাসের শেষ পর্যন্ত খরচ বসানো হয়নি: ${late.map(x => esc(x.label)).join(', ')} — না বসালে নোটে আগের মাসের সংখ্যা যাবে।</li>` : ''}</ul></div>`;
+  return `<div class="note bw" style="margin-bottom:12px"><b>বাজেট সতর্কতা</b><ul style="margin:4px 0 0 18px;padding:0">${over.map(x => li('bad', x, 'ছাড়িয়েছে ' + bn(x.pct) + '%')).join('')}${near.map(x => li('warn', x, bn(x.pct) + '% খরচ')).join('')}${late.length ? `<li>${esc(MON[pm - 1])} মাসের শেষ পর্যন্ত খরচ বসানো হয়নি: ${late.map(x => esc(x.label)).join(', ')} — না বসালে নোটে আগের মাসের সংখ্যা যাবে।</li>` : ''}</ul></div>`;
 }
 
 // নতুন ক্রয়ের "স্থান" তালিকার জন্য: বাজেট পাতার শাখাগুলো {bn, en}
@@ -126,49 +127,109 @@ export function budPlaces() {
 }
 
 // ---------- পাতা ----------
-const FL = {pl: 'ho'};
+const FL = {pl: 'ho', tab: 'cap', all: false, m: 'p', f: 'all', q: '', sk: null, sd: 1, open: {}};
+const pctOf = (a, s) => (has(a) && Number(a) > 0 ? s / Number(a) * 100 : -1);
+const toneOf = p => (p < 0 ? '' : p > 100 ? 'bad' : p >= 85 ? 'warn' : 'ok');
+const COL = {bad: '#ef5b5b', warn: '#e8a93a', ok: '#2fbf84', '': '#8b91a3'};
+const HEADICO = n => /মেরামত|সংরক্ষণ/.test(n) ? ['tool', 'amber'] : /স্টেশনার|ষ্টেশনার|প্রিন্ট|মুদ্রণ/.test(n) ? ['doc', 'coral'] : /যাতায়াত|যান|গাড়ি|ভ্রমণ/.test(n) ? ['car', 'cyan'] : /আসবাব/.test(n) ? ['box', 'purple'] : /কম্পিউটার|আইটি|যন্ত্র|সফটওয়্যার/.test(n) ? ['monitor', 'blue'] : /এসি|শীতাতপ/.test(n) ? ['snow', 'cyan'] : /ভাড়া|ভবন|বাড়ি|নির্মাণ|অলংকরণ/.test(n) ? ['building', 'teal'] : /ইউটিলিটি|বিদ্যুৎ|পানি|গ্যাস/.test(n) ? ['bank', 'green'] : ['list', 'slate'];
+const HO_N = 'প্রধান কার্যালয়';
+const sums = (map, y) => { let a = 0, s = 0; Object.keys(map || {}).forEach(i => { a += Number(map[i].a) || 0; s += spentOf(map[i], y).spent; }); return {a, s}; };
+function curMap() {
+  const o = yearOf(YR, true);
+  if (FL.tab === 'cap') return o.cap;
+  if (FL.pl === 'ho') return o.ho;
+  const b = o.br[FL.pl]; return b ? (b.h = b.h || {}) : {};
+}
+const curSec = () => (FL.tab === 'cap' ? 'cap' : FL.pl === 'ho' ? 'ho' : 'br:' + FL.pl);
+// স্থানের তালিকা: প্রধান কার্যালয় + স্থান-তালিকার শাখা + বাজেটে থাকা শাখা
+function placeChoices() {
+  const o = yearOf(YR, true), out = [{k: 'ho', n: HO_N}], seen = {};
+  Object.keys(o.br).forEach(i => { const n = brKey(o.br[i].name); seen[n.replace(/\s+/g, '')] = 1; out.push({k: i, n: n}); });
+  try { places().filter(x => x.t === 'br').forEach(x => { const n = brKey(x.bn); const kk = n.replace(/\s+/g, ''); if (n && !seen[kk]) { seen[kk] = 1; out.push({k: 'p:' + n, n: n}); } }); } catch (e) { /* — */ }
+  return out.slice(0, 1).concat(out.slice(1).sort((a, b) => a.n.localeCompare(b.n)));
+}
+const brTitle = n => (/শাখা$/.test(n) ? n : n + ' শাখা');
+function curName() { const o = yearOf(YR, true); return FL.pl === 'ho' ? HO_N : (o.br[FL.pl] ? brTitle(brKey(o.br[FL.pl].name)) : ''); }
+function kpiInner(map) {
+  const t = sums(map, YR), p = t.a > 0 ? Math.round(t.s / t.a * 100) : 0, tn = toneOf(t.a > 0 ? p : -1), c = COL[tn], rem = t.a - t.s;
+  return `<div class="bk"><small>মোট বরাদ্দ</small><b>${fx(t.a)}</b></div><div class="bk"><small>এ পর্যন্ত খরচ</small><b>${fx(t.s)}</b></div>
+    <div class="bk"><small>অবশিষ্ট</small><b style="color:${rem < 0 ? COL.bad : COL.ok}">${rem < 0 ? '-' + fx(-rem) : fx(rem)}</b></div>
+    <div class="bk bk-r"><svg width="52" height="52" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(127,127,127,.25)" stroke-width="4.5"/><circle cx="18" cy="18" r="14" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${(Math.min(p, 100) * 0.88).toFixed(1)} 88" transform="rotate(-90 18 18)"/></svg><div><small>ব্যবহার</small><b>${bn(p)}%</b></div></div>`;
+}
+function cardBody(h) {
+  const sp = spentOf(h, YR), a = has(h.a) ? Number(h.a) : 0, rem = a - sp.spent, p = pctOf(h.a, sp.spent), tn = toneOf(p);
+  return {sp, a, rem, p, tn, w: p < 0 ? 0 : Math.min(p, 100)};
+}
+function headCard(sec, id, h) {
+  const b = cardBody(h), ic = HEADICO(h.n || '');
+  return `<div class="bh${FL.open[id] ? ' open' : ''}" data-sec="${esc(sec)}" data-h="${esc(id)}">
+    <div class="bh-h" data-act="budOpen" role="button" tabindex="0"><span class="gi xt-${ic[1]}">${icon(ic[0], 20)}</span>
+      <div class="bh-n"><b class="cx-nm">${esc(h.n)}</b><small>বরাদ্দ <span class="cx-a">${fx(b.a)}</span></small></div>
+      <div class="bh-g"><div class="bh-bar"><i class="cx-b" style="width:${b.w}%;background:${COL[b.tn]}"></i></div><div class="bh-nums"><span>খরচ <span class="cx-s">${fx(b.sp.spent)}</span></span><span class="cx-r" style="color:${b.rem < 0 ? COL.bad : COL.ok}">${b.rem < 0 ? 'ছাড়িয়েছে ' + fx(-b.rem) : 'বাকি ' + fx(b.rem)}</span></div></div>
+      <span class="cx-t">${stat(h.a, b.sp.spent)}</span><span class="bh-chv"></span></div>
+    <div class="bh-m"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="mut sm">খাতের নাম</label><input class="inp bi nm" data-f="n" value="${esc(h.n)}" style="min-width:170px;flex:1">${h.src === 'ebm' ? '<span class="chip acc" title="EBM থেকে আমদানি — পরের আমদানিতে আবার বসবে">EBM</span>' : ''}
+      <label class="mut sm">বরাদ্দ (লক্ষ)</label><input class="inp bi" data-f="a" inputmode="decimal" value="${has(h.a) ? esc(fx(h.a)) : ''}" placeholder="০.০০" style="width:110px"><button class="btn sm dng" data-act="budDelHead" data-sec="${esc(sec)}" data-h="${esc(id)}" title="খাত মুছুন">✕ মুছুন</button></div>
+      <div class="bh-mons">${MON.map((m, i) => `<div class="bh-mo"><label>${m}</label><input class="inp bi" data-f="m${i + 1}" inputmode="decimal" value="${has(h.m && h.m[i + 1]) ? esc(fx(h.m[i + 1])) : ''}" placeholder="—"></div>`).join('')}</div></div></div>`;
+}
 const stat = (a, s) => {
   if (!has(a) || Number(a) <= 0) return '<span class="chip">বরাদ্দ নেই</span>';
   const p = Math.round(s / Number(a) * 100);
-  return p > 100 ? `<span class="chip bad">ছাড়িয়েছে (${bn(p)}%)</span>` : p >= 85 ? `<span class="chip warn">${bn(p)}%</span>` : `<span class="chip ok">${bn(p)}%</span>`;
+  return p > 100 ? `<span class="chip bad">${bn(p)}%</span>` : p >= 85 ? `<span class="chip warn">${bn(p)}%</span>` : `<span class="chip ok">${bn(p)}%</span>`;
 };
-function rowHtml(sec, id, h, y) {
-  const sp = spentOf(h, y), rem = (has(h.a) ? Number(h.a) : 0) - sp.spent;
-  return `<tr data-sec="${esc(sec)}" data-h="${esc(id)}"><td><input class="inp bi nm" data-f="n" value="${esc(h.n)}" style="min-width:170px">${h.src === 'ebm' ? '<span class="chip acc" title="EBM থেকে আমদানি — পরের আমদানিতে আবার বসবে" style="margin-left:4px">EBM</span>' : ''}</td>
-    <td><input class="inp bi" data-f="a" inputmode="decimal" value="${has(h.a) ? esc(fx(h.a)) : ''}" placeholder="০.০০"></td>
-    <td class="r cx-s">${fx(sp.spent)}</td><td class="r cx-r"${rem < 0 ? ' style="color:var(--bad)"' : ''}>${rem < 0 ? '-' + fx(-rem) : fx(rem)}</td>
-    ${MON.map((_, i) => `<td><input class="inp bi" data-f="m${i + 1}" inputmode="decimal" value="${has(h.m && h.m[i + 1]) ? esc(fx(h.m[i + 1])) : ''}" placeholder="—"></td>`).join('')}
-    <td class="cx-t">${stat(h.a, sp.spent)}</td><td><button class="btn sm dng" data-act="budDelHead" data-sec="${esc(sec)}" data-h="${esc(id)}" title="খাত মুছুন">✕</button></td></tr>`;
+function fillCard(card, h) {
+  const b = cardBody(h), q = (c, v) => { const e = card.querySelector(c); if (e) e.textContent = v; };
+  q('.cx-nm', h.n); q('.cx-a', fx(b.a)); q('.cx-s', fx(b.sp.spent));
+  const r = card.querySelector('.cx-r'); if (r) { r.textContent = b.rem < 0 ? 'ছাড়িয়েছে ' + fx(-b.rem) : 'বাকি ' + fx(b.rem); r.style.color = b.rem < 0 ? COL.bad : COL.ok; }
+  const bar = card.querySelector('.cx-b'); if (bar) { bar.style.width = b.w + '%'; bar.style.background = COL[b.tn]; }
+  const t = card.querySelector('.cx-t'); if (t) t.innerHTML = stat(h.a, b.sp.spent);
 }
-function tableHtml(sec, map, y) {
-  const ids = Object.keys(map || {});
-  let ta = 0, ts = 0; ids.forEach(i => { ta += Number(map[i].a) || 0; ts += spentOf(map[i], y).spent; });
-  return `<div class="mut sm" style="margin:2px 0 6px">মোট বরাদ্দ ${fx(ta)} · খরচ ${fx(ts)} · অবশিষ্ট ${fx(ta - ts)} (লক্ষ টাকা)</div>
-  <div class="tw"><table class="tbl" style="min-width:1180px"><thead><tr><th>খাত</th><th>বরাদ্দ</th><th>খরচ</th><th>অবশিষ্ট</th>${MON.map(m => `<th>${m}</th>`).join('')}<th></th><th></th></tr></thead>
-  <tbody>${ids.length ? ids.map(i => rowHtml(sec, i, map[i], y)).join('') : `<tr><td colspan="19" class="mut3" style="padding:14px">কোনো খাত নেই — নিচের বোতামে খাত যোগ করুন।</td></tr>`}</tbody></table></div>`;
+// ---- সব শাখা একনজরে ----
+function matrixData() {
+  const o = yearOf(YR, true), rows = [{k: 'ho', n: HO_N, m: o.ho}];
+  Object.keys(o.br).sort((a, b) => String(o.br[a].name).localeCompare(String(o.br[b].name))).forEach(i => rows.push({k: i, n: brKey(o.br[i].name), m: o.br[i].h || {}}));
+  const cols = [], seen = {};
+  rows.forEach(r => { r.c = {}; Object.keys(r.m).forEach(i => { const n = String(r.m[i].n || '').trim(), sp = spentOf(r.m[i], YR); if (!n) return; if (!seen[n]) { seen[n] = 1; cols.push(n); } const c = r.c[n] || (r.c[n] = [0, 0]); c[0] += Number(r.m[i].a) || 0; c[1] += sp.spent; }); });
+  rows.forEach(r => { let a = 0, s = 0; Object.keys(r.c).forEach(n => { a += r.c[n][0]; s += r.c[n][1]; }); r.t = [a, s, a > 0 ? s / a * 100 : 0]; r.mx = 0; Object.keys(r.c).forEach(n => { if (r.c[n][0] > 0) r.mx = Math.max(r.mx, r.c[n][1] / r.c[n][0] * 100); }); });
+  return {rows, cols};
+}
+function mxCell(x) {
+  if (!x) return '<span class="mx-c mx-0">—</span>';
+  const p = x[0] > 0 ? x[1] / x[0] * 100 : -1, tn = toneOf(p), t = FL.m === 'p' ? (p < 0 ? '—' : bn(Math.round(p)) + '%') : FL.m === 's' ? fx(x[1]) : fx(x[0] - x[1]);
+  return `<span class="mx-c mx-${tn || 'n'}">${t}</span>`;
+}
+function matrixHtml() {
+  const D = matrixData(); let L = D.rows.filter(r => (!FL.q || r.n.indexOf(FL.q) >= 0) && (FL.f === 'all' || (FL.f === 'over' && r.mx > 100) || (FL.f === 'near' && r.mx >= 85) || (FL.f === 'low' && r.t[0] > 0 && r.t[2] < 40)));
+  if (FL.sk !== null) { const g = r => FL.sk === 't' ? r.t[2] : (r.c[FL.sk] && r.c[FL.sk][0] > 0 ? r.c[FL.sk][1] / r.c[FL.sk][0] : -1); L = L.slice().sort((a, b) => (g(b) - g(a)) * FL.sd); }
+  const chip = (a, k, cur, t) => `<button class="btn sm${cur === k ? ' pri' : ''}" data-act="${a}" data-v="${k}">${t}</button>`;
+  return `<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0">${chip('budMetric', 'p', FL.m, 'খরচ %')}${chip('budMetric', 's', FL.m, 'খরচ (লক্ষ)')}${chip('budMetric', 'r', FL.m, 'বাকি (লক্ষ)')}<span class="sp"></span>${chip('budFilt', 'all', FL.f, 'সব')}${chip('budFilt', 'over', FL.f, 'ছাড়িয়েছে')}${chip('budFilt', 'near', FL.f, '৮৫%+')}${chip('budFilt', 'low', FL.f, '৪০%-এর কম')}</div>
+  <div class="tw"><table class="tbl mx"><thead><tr><th>স্থান</th>${D.cols.map((c, j) => `<th class="mx-s" data-act="budSort" data-v="${j}">${esc(c)}${FL.sk === j ? (FL.sd > 0 ? ' ↓' : ' ↑') : ''}</th>`).join('')}<th class="mx-s" data-act="budSort" data-v="t">মোট${FL.sk === 't' ? (FL.sd > 0 ? ' ↓' : ' ↑') : ''}</th></tr></thead>
+  <tbody>${L.length ? L.map(r => `<tr class="click" data-act="budRow" data-k="${esc(r.k)}"><td><b>${esc(r.k === 'ho' ? r.n : brTitle(r.n))}</b></td>${D.cols.map(c => `<td>${mxCell(r.c[c])}</td>`).join('')}<td><b>${r.t[0] > 0 ? bn(Math.round(r.t[2])) + '%' : '—'}</b><div class="bh-bar sm"><i style="width:${Math.min(r.t[2], 100)}%;background:${COL[toneOf(r.t[0] > 0 ? r.t[2] : -1)]}"></i></div></td></tr>`).join('') : `<tr><td colspan="${D.cols.length + 2}" class="mut3" style="padding:16px;text-align:center">কিছু মেলেনি</td></tr>`}</tbody></table></div>
+  <div class="mx-lg"><span><i class="mx-c mx-ok"></i>৮৫%-এর নিচে</span><span><i class="mx-c mx-warn"></i>৮৫–১০০%</span><span><i class="mx-c mx-bad"></i>ছাড়িয়েছে</span><span><i class="mx-c mx-0"></i>খাত নেই</span><span class="sp"></span><span class="mut3">কলামের নামে চাপলে সাজানো হয়, সারিতে চাপলে ওই স্থানের বাজেট খোলে</span></div>`;
 }
 export async function render() {
   await loadBud(true);
-  const o = yearOf(YR, true), brIds = Object.keys(o.br);
+  const o = yearOf(YR, true);
   if (FL.pl !== 'ho' && !o.br[FL.pl]) FL.pl = 'ho';
   const yrs = Object.keys((BUD && BUD.y) || {}); if (yrs.indexOf(YR) < 0) yrs.push(YR); yrs.sort();
-  const isHo = FL.pl === 'ho', sec = isHo ? 'ho' : 'br:' + FL.pl, map = isHo ? o.ho : (o.br[FL.pl].h = o.br[FL.pl].h || {});
-  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">
-    <b>সিএসডি বাজেট</b><select class="sel" id="bYr" style="max-width:110px">${yrs.map(y => `<option value="${y}"${y === YR ? ' selected' : ''}>${bn(y)}</option>`).join('')}</select>
-    <button class="btn sm" data-act="budNewYear">নতুন বছর যোগ</button><button class="btn sm" data-act="budCopyPrev">গত বছরের খাত কপি</button>
-    <div class="sp"></div><button class="btn sm pri" data-act="budEbm" title="EBM-এর “ক্রয় ট্র্যাকারের ফাইল” দিন">EBM থেকে আমদানি</button><input type="file" id="budEbmFile" accept=".json,application/json" hidden><button class="btn sm" data-act="budImpLocal">এই ডিভাইসের পুরোনো শাখা-বাজেট আমদানি</button></div>
-  ${budWarn(YR)}
-  ${LOADERR ? `<div class="err" style="margin-bottom:10px">বাজেট লোড করা যায়নি (${esc(LOADERR)})। ইন্টারনেট/লগইন বা অনুমতি দেখুন।</div>` : ''}
-  <div class="card" style="padding:12px 14px;margin-bottom:14px"><div class="row" style="gap:8px"><b>মূলধনী বাজেট</b><span class="mut sm">সব কার্যালয় ও শাখার জন্য একটিই</span></div>
-    <div id="bCap">${tableHtml('cap', o.cap, YR)}</div><div style="margin-top:8px"><button class="btn sm" data-act="budAddHead" data-sec="cap">+ মূলধনী খাত যোগ</button></div></div>
-  <div class="card" style="padding:12px 14px"><div class="row" style="gap:8px"><b>পরিচালন (রাজস্ব) বাজেট</b><span class="mut sm">স্থান অনুযায়ী আলাদা</span></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0">
-      <button class="btn sm${isHo ? ' pri' : ''}" data-act="budPlace" data-p="ho">প্রধান কার্যালয়</button>
-      ${brIds.sort((a, b) => String(o.br[a].name).localeCompare(String(o.br[b].name))).map(i => `<button class="btn sm${FL.pl === i ? ' pri' : ''}" data-act="budPlace" data-p="${esc(i)}">${esc(o.br[i].name)}</button>`).join('')}
-      <button class="btn sm" data-act="budAddBranch">+ শাখা যোগ</button></div>
-    <div id="bOp">${tableHtml(sec, map, YR)}</div>
-    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="budAddHead" data-sec="${esc(sec)}">+ পরিচালন খাত যোগ</button>${isHo ? '' : '<button class="btn sm" data-act="budCopyHeads">প্রধান কার্যালয়ের খাতগুলো কপি</button><button class="btn sm dng" data-act="budDelBranch">এই শাখা মুছুন</button>'}</div></div>
-  <div class="hint" style="margin-top:10px">মাসের ঘরে ওই মাসের শেষ পর্যন্ত মোট খরচ (লক্ষ টাকায়) বসান। নোটে আগের মাসের শেষ পর্যন্ত খরচ আসে: ডিসেম্বরের নোটে ৩০ নভেম্বর পর্যন্ত, ফেব্রুয়ারির নোটে ৩১ জানুয়ারি পর্যন্ত; জানুয়ারির নোটে খরচ ০ (নতুন বছর)। "খরচ" ও "অবশিষ্ট" কলাম সর্বশেষ ভরা মাসের হিসাব দেখায়। নোটে খাত না মিললে ক্রয়ের সম্পাদকে "বাজেট খাত" বাছুন।</div>`;
+  const isBr = FL.tab === 'op' && FL.pl !== 'ho', map = curMap(), sec = curSec();
+  const head = `<div class="bd-top"><span class="gi xt-indigo" style="width:36px;height:36px">${icon('bank', 20)}</span><div><b style="font-size:16px">সিএসডি বাজেট</b><div class="mut3 sm">সব অঙ্ক লক্ষ টাকায়</div></div>
+    <select class="sel" id="bYr" style="max-width:100px">${yrs.map(y => `<option value="${y}"${y === YR ? ' selected' : ''}>${bn(y)}</option>`).join('')}</select><div class="sp"></div>
+    <button class="btn sm bd-all" data-act="budAll">${icon('grid', 15)} সব শাখা একনজরে</button><button class="btn sm pri" data-act="budEbm" title="EBM-এর “ক্রয় ট্র্যাকারের ফাইল” দিন">EBM থেকে আমদানি</button><input type="file" id="budEbmFile" accept=".json,application/json" hidden>
+    <details class="bd-more"><summary class="btn sm">আরও ▾</summary><div class="bd-menu"><button data-act="budNewYear">নতুন বছর যোগ</button><button data-act="budCopyPrev">গত বছরের খাত কপি</button><button data-act="budImpLocal">এই ডিভাইসের পুরোনো শাখা-বাজেট আমদানি</button>${isBr ? '<button data-act="budCopyHeads">প্রধান কার্যালয়ের খাতগুলো কপি</button><button class="dng" data-act="budDelBranch">এই শাখার বাজেট মুছুন</button>' : ''}</div></details></div>`;
+  const err = LOADERR ? `<div class="err" style="margin-bottom:10px">বাজেট লোড করা যায়নি (${esc(LOADERR)})। ইন্টারনেট/লগইন বা অনুমতি দেখুন।</div>` : '';
+  if (FL.all) return `<div class="bd">${head}${err}<div class="row" style="margin-top:12px;gap:10px"><button class="btn sm" data-act="budBack">← বাজেটে ফিরুন</button><b style="font-size:16px">সব শাখার পরিচালন বাজেট — ${bn(YR)}</b><div style="flex:1;min-width:200px;max-width:340px;margin-left:auto"><input class="inp" id="bFq" placeholder="স্থান খুঁজুন…" value="${esc(FL.q)}" autocomplete="off" style="width:100%"></div></div><div id="bMx">${matrixHtml()}</div></div>`;
+  const ttl = FL.tab === 'cap' ? 'মূলধনী বাজেট — ' + bn(YR) : (FL.pl === 'ho' ? 'প্রধান কার্যালয়ের' : curName() + '-এর') + ' রাজস্ব বাজেট — ' + bn(YR);
+  const sub = FL.tab === 'cap' ? 'প্রধান কার্যালয় ও সব শাখার জন্য একটিই বাজেট' : FL.pl === 'ho' ? 'প্রধান কার্যালয় ও বিভাগের খরচ এই বাজেট থেকে' : 'শুধু এই শাখার নিজস্ব খরচ';
+  const ids = Object.keys(map);
+  return `<div class="bd">${head}${err}
+    <div class="bd-seg"><button class="${FL.tab === 'cap' ? 'on' : ''}" data-act="budTab" data-t="cap">${icon('bank', 16)} মূলধনী বাজেট <small>· সবার জন্য একটি</small></button><button class="${FL.tab === 'op' ? 'on' : ''}" data-act="budTab" data-t="op">${icon('building', 16)} পরিচালন (রাজস্ব) বাজেট <small>· স্থান অনুযায়ী</small></button></div>
+    ${FL.tab === 'op' ? `<div class="bd-pick"><div class="mut3 sm" style="margin-bottom:4px">কোন স্থানের বাজেট দেখবেন? নামের কয়েকটি অক্ষর লিখুন</div><div class="bd-sb"><input class="inp" id="bPq" value="${esc(FL.pl === 'ho' ? HO_N : curName())}" autocomplete="off" aria-label="স্থান খুঁজুন" style="width:100%"><div class="bd-dd" id="bDd" hidden></div></div></div>` : ''}
+    <div class="bd-scope"><span class="gi xt-indigo" style="width:46px;height:46px">${icon(FL.tab === 'cap' || FL.pl === 'ho' ? 'bank' : 'store', 24)}</span><div><div class="bd-st">${esc(ttl)}</div><div class="mut sm">${sub}</div></div><span class="sp"></span><span class="chip">${FL.tab === 'cap' ? 'সব স্থান' : FL.pl === 'ho' ? 'প্রধান কার্যালয়' : 'শাখা'}</span></div>
+    <div class="bd-kpi" id="bKpi">${kpiInner(map)}</div>
+    ${budWarn(YR)}
+    <div id="bList">${ids.length ? ids.map(i => headCard(sec, i, map[i])).join('') : `<div class="mut3" style="padding:14px;text-align:center">কোনো খাত নেই — নিচের বোতামে খাত যোগ করুন।</div>`}</div>
+    <button class="btn bd-add" data-act="budAddHead" data-sec="${esc(sec)}">+ ${FL.tab === 'cap' ? 'মূলধনী' : FL.pl === 'ho' ? 'প্রধান কার্যালয়ের' : 'এই শাখার'} খাত যোগ করুন</button>
+    <div class="hint" style="margin-top:10px">খাতের সারি চাপলে মাসওয়ারি ঘর খোলে। মাসের ঘরে ওই মাসের শেষ পর্যন্ত মোট খরচ (লক্ষ টাকায়) বসান; পরিবর্তন নিজে থেকেই সংরক্ষিত হয়। নোটে আগের মাসের শেষ পর্যন্ত খরচ আসে।</div></div>`;
 }
 let ROOT = null;
 export function after(view) {
@@ -178,6 +239,20 @@ export function after(view) {
     try { const o = JSON.parse(await f.text()); if (!o || o.app !== 'ebm-pt' || !o.ho || !o.br) throw new Error('এটি EBM-এর “ক্রয় ট্র্যাকারের ফাইল” নয়'); await ebmOpen0(o); }
     catch (e) { toast(e.message || 'ফাইল পড়া যায়নি', true); }
   });
+  const pq = $('#bPq'), dd = $('#bDd');
+  if (pq && dd) {
+    const show = () => {
+      const q = brKey(pq.value).replace(/\s+/g, ''), all = placeChoices(), cur = FL.pl === 'ho' ? HO_N : curName();
+      const L = !q || pq.value === cur ? all : all.filter(x => x.n.replace(/\s+/g, '').indexOf(q) >= 0);
+      dd.hidden = false;
+      dd.innerHTML = L.length ? L.map((x, i) => { const t = esc(x.k === 'ho' ? x.n : brTitle(x.n)); return `<div class="bd-di${i === 0 ? ' hi' : ''}" data-act="budPick" data-k="${esc(x.k)}">${icon(x.k === 'ho' ? 'bank' : 'store', 16)} ${t}${x.k.indexOf('p:') === 0 ? '<small>বাজেট এখনো নেই</small>' : ''}</div>`; }).join('') : '<div class="mut3" style="padding:8px 12px">কিছু মেলেনি</div>';
+    };
+    pq.addEventListener('input', show); pq.addEventListener('focus', () => { pq.select(); show(); });
+    pq.addEventListener('blur', () => setTimeout(() => { dd.hidden = true; pq.value = FL.pl === 'ho' ? HO_N : curName(); }, 160));
+    pq.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const h = dd.querySelector('.hi'); if (h) { ev.preventDefault(); ACT.budPick(h); } } });
+  }
+  const fq = $('#bFq'); if (fq) fq.addEventListener('input', () => { FL.q = fq.value.trim(); const m = $('#bMx'); if (m) m.innerHTML = matrixHtml(); });
+  document.addEventListener('click', ev => { const d = document.querySelector('.bd-more[open]'); if (d && !ev.target.closest('.bd-more')) d.removeAttribute('open'); else if (d && ev.target.closest('.bd-menu button')) d.removeAttribute('open'); });
   if (ROOT) ROOT.removeEventListener('change', onEdit);
   ROOT = view; if (ROOT) ROOT.addEventListener('change', onEdit);
 }
@@ -189,7 +264,7 @@ function secMap(sec) {
 }
 async function onEdit(ev) {
   const el = ev.target; if (!el || !el.classList || !el.classList.contains('bi')) return;
-  const tr = el.closest('tr'); if (!tr) return;
+  const tr = el.closest('.bh'); if (!tr) return;
   const map = secMap(tr.dataset.sec), h = map && map[tr.dataset.h]; if (!h) return;
   const f = el.dataset.f;
   if (f === 'n') { const v = el.value.trim(); if (!v) { el.value = h.n; return toast('খাতের নাম খালি রাখা যায় না', true); } h.n = v; }
@@ -200,18 +275,28 @@ async function onEdit(ev) {
     if (f === 'a') h.a = val; else { h.m = h.m || {}; const m = f.slice(1); if (val === '') delete h.m[m]; else h.m[m] = val; }
     if (val !== '') el.value = fx(val);
   }
-  const sp = spentOf(h, YR), rem = (has(h.a) ? Number(h.a) : 0) - sp.spent;
-  tr.querySelector('.cx-s').textContent = fx(sp.spent);
-  const re = tr.querySelector('.cx-r'); re.textContent = rem < 0 ? '-' + fx(-rem) : fx(rem); re.style.color = rem < 0 ? 'var(--bad)' : '';
-  tr.querySelector('.cx-t').innerHTML = stat(h.a, sp.spent);
+  fillCard(tr, h); const kp = $('#bKpi'); if (kp) kp.innerHTML = kpiInner(curMap());
   try { await saveYear(YR); } catch (e) { toast('সংরক্ষণ হয়নি: ' + (e.code || e.message), true); }
 }
 Object.assign(ACT, {
   budPlace: el => { FL.pl = el.dataset.p; refresh(); },
+  budTab: el => { FL.tab = el.dataset.t === 'op' ? 'op' : 'cap'; refresh(); },
+  budAll: () => { FL.all = true; refresh(); },
+  budBack: () => { FL.all = false; refresh(); },
+  budOpen: el => { const c = el.closest('.bh'); if (!c) return; const on = c.classList.toggle('open'); FL.open[c.dataset.h] = on; },
+  budPick: el => {
+    const k = el.dataset.k, o = yearOf(YR, true);
+    if (k.indexOf('p:') === 0) { const n = k.slice(2), ex = findBranch(o, n); if (ex) FL.pl = ex; else { const id = newId('b'); o.br[id] = {name: n, h: {}}; FL.pl = id; } } else FL.pl = k;
+    FL.tab = 'op'; refresh();
+  },
+  budRow: el => { FL.pl = el.dataset.k; FL.tab = 'op'; FL.all = false; refresh(); },
+  budMetric: el => { FL.m = el.dataset.v; const m = $('#bMx'); if (m) m.innerHTML = matrixHtml(); },
+  budFilt: el => { FL.f = el.dataset.v; const m = $('#bMx'); if (m) m.innerHTML = matrixHtml(); },
+  budSort: el => { const k = el.dataset.v === 't' ? 't' : Number(el.dataset.v); FL.sd = FL.sk === k ? -FL.sd : 1; FL.sk = k; const m = $('#bMx'); if (m) m.innerHTML = matrixHtml(); },
   budAddHead: async el => {
     const sec = el.dataset.sec, map = secMap(sec); if (!map) return;
     const n = await askName('নতুন খাত', 'খাতের নাম', '') || ''; if (!n.trim()) return;
-    map[newId('h')] = {n: n.trim(), a: '', m: {}};
+    const nid = newId('h'); map[nid] = {n: n.trim(), a: '', m: {}}; FL.open[nid] = true;
     try { await saveYear(YR); refresh(); } catch (e) { toast('সংরক্ষণ হয়নি: ' + (e.code || e.message), true); }
   },
   budDelHead: async el => {
