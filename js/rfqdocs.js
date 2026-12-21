@@ -325,6 +325,16 @@ export function carAttTxt(c) {
 }
 export const carWork = c => { const n = (c.items || []).map(it => String(it.bn || it.n || '').trim()).filter(Boolean); return n.length ? joinBn(n.filter((x, i) => n.indexOf(x) === i)) : 'মেরামত কাজ'; };
 const carPhrase = c => `ব্যাংকের ${esc(carAttTxt(c))} এর সাথে সংযুক্ত গাড়ী নং ${esc(c.carReg)} এর ${esc(carWork(c))}`;
+const UBN = {'Nos.': 'টি', 'Nos': 'টি', 'Pcs': 'টি', 'Pcs.': 'টি', 'Set': 'সেট', 'Set.': 'সেট', 'Ltr': 'লিটার', 'Ltr.': 'লিটার', 'Job': 'কাজ', 'Pair': 'জোড়া'};
+function carItemsTbl(c, bill, itemsFallback) {
+  const its = (c.items || []).filter(it => String(it.bn || it.n || '').trim());
+  if (!its.length) return `<table class="ds-t"><thead><tr><th>গাড়ী নং</th><th>সংযুক্ত / বরাদ্দকৃত নির্বাহী</th><th>কাজের বিবরণ</th><th>মূসকসহ মোট মূল্য</th></tr></thead><tbody><tr><td class="c">${esc(c.carReg)}</td><td class="c">${esc(c.carAtt || '')}</td><td>${esc(carWork(c))}</td><td class="r">${bnTk(bill)}</td></tr></tbody></table>`;
+  const n = its.length, rows = its.map((it, i) => {
+    const q = Number(it.q) || 1, r = Number(it.r) || 0, u = UBN[String(it.u || '').trim()] || String(it.u || '').trim() || 'টি';
+    return `<tr><td class="c">${bnDig(i + 1)}</td>${i ? '' : `<td class="c" rowspan="${n}">${esc(c.carReg)}</td><td class="c" rowspan="${n}">${esc(c.carAtt || '')}</td>`}<td>${esc(String(it.bn || it.n).trim())}</td><td class="c">${bnDig(q)} ${esc(u)}</td><td class="r">${r ? bnTk(r) : ''}</td><td class="r">${r ? bnTk(Math.round(q * r)) : ''}</td></tr>`;
+  }).join('');
+  return `<table class="ds-t"><thead><tr><th>ক্রম</th><th>গাড়ী নং</th><th>সংযুক্ত / বরাদ্দকৃত নির্বাহী</th><th>কাজের বিবরণ</th><th>পরিমাণ</th><th>একক দর</th><th>মূল্য</th></tr></thead><tbody>${rows}<tr><td colspan="6" class="r"><b>মূসকসহ মোট মূল্য</b></td><td class="r"><b>${bnTk(bill)}</b></td></tr></tbody></table>`;
+}
 export function carNoteHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>সরবরাহকারী ও বিলের টাকা আগে দিন।</p>';
   const d = k.d('billNoteDate'), V = esc(String(w.v || '').trim()), bill = k.bill, ap = k.apC, b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear()), amtW = bnTkWords(bill), inc = esc(st.incTitle), apT = esc(ap.title);
@@ -337,8 +347,7 @@ export function carNoteHtml(c, st) {
   return `${hdr(st, 'অফিস নথি', d)}
   <p class="ds-subj">বিষয়ঃ ${carPhrase(c)} বাবদ মোট ${bnTk(bill)} টাকার অনুমোদন প্রসঙ্গে।</p>
   <p>${intro0}${why ? esc(why) + ' কারণে ' : ''}জরুরী ভিত্তিতে ${esc(carWork(c))} করার প্রয়োজন হওয়ায় এক্ষেত্রে “পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫” এর ‘সরাসরি ক্রয় পদ্ধতি’ অনুসরণ করে কাজটি করা হয়। নিম্নের আলোচ্য কাজের মূল্য হিসেবে “${V}” মোট ${amtW} টাকার বিল জমা দেয় এবং বিলটির সঠিকতা যাচাই করা হয় (বিলের কপি সংযুক্ত)।</p>
-  <table class="ds-t"><thead><tr><th>গাড়ী নং</th><th>সংযুক্ত / বরাদ্দকৃত নির্বাহী</th><th>কাজের বিবরণ</th><th>মূসকসহ মোট মূল্য</th></tr></thead>
-    <tbody><tr><td class="c">${esc(c.carReg)}</td><td class="c">${esc(c.carAtt || '')}</td><td>${items.length ? items.join('<br>') : esc(carWork(c))}</td><td class="r">${bnTk(bill)}</td></tr></tbody></table>
+  ${carItemsTbl(c, bill, items)}
   <p>এখানে উল্লেখ্য যে, ${yr} সালের বাজেটে ‘${esc(b.head)}’ খাতে বরাদ্দকৃত বাজেটের বিবরণ নিম্নরূপঃ</p>
   ${budgetTbl(b, c)}
   <p>${esc(st.carMemo || '')} প্রতিটি গাড়ীর বার্ষিক রক্ষণাবেক্ষণ ব্যয় ${bnTk(lim)} টাকা নির্ধারণ করা হয়েছে। উক্ত গাড়ীতে ${yr} সালের খরচের বিবরণ নিম্নরূপঃ</p>
