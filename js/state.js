@@ -9,7 +9,7 @@ export const S = {
   vcats: null,
   users: null,
   lang: localStorage.getItem('pt_lang') === 'en' ? 'en' : 'bn',
-  theme: localStorage.getItem('pt_theme') === 'dark' ? 'dark' : 'light',
+  theme: 'dark',
 };
 export const ACT = {};     // data-act="নাম" বোতামের কাজ
 export const isAdmin = () => !!S.profile && S.profile.role === 'admin';
@@ -52,8 +52,8 @@ export function setLang(l) {
   document.title = t('app.name') + ' · ' + (S.lang === 'bn' ? 'Procurement Tracker' : 'ক্রয় ট্র্যাকার');
 }
 export function applyTheme() {
-  document.documentElement.setAttribute('data-theme', S.theme);
-  localStorage.setItem('pt_theme', S.theme);
+  S.theme = 'dark';
+  document.documentElement.setAttribute('data-theme', 'dark');
 }
 
 // ---- বার্তা, মডাল, ড্রয়ার ----

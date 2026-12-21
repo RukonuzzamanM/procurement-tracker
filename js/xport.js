@@ -34,6 +34,12 @@ const P = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  bank: '<path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/>',
+  doc: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2zM9 13h6M9 17h4"/>',
+  gavel: '<path d="M13 10l7.4 7.4a2.1 2.1 0 0 1-3 3L10 13M14 6l4 4M9 11l4 4M6 8l4-4 5 5-4 4zM3 21h9"/>',
+  filecheck: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2zM9 14l2 2 4-4"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20v-1a5 5 0 0 0-3.5-4.7"/>',
+  barcode: '<path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M12 8v8M16 8v8"/>',
 };
 export const icon = (n, size) => `<svg class="xi" viewBox="0 0 24 24" width="${size || 20}" height="${size || 20}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.grid}</svg>`;
 // ধরন/নাম দেখে উপযুক্ত আইকন
@@ -45,7 +51,8 @@ export const iconFor = s => {
   if (/ডেকোর|সজ্জা/i.test(t)) return 'palette'; if (/আইটি|কম্পিউটার|ইলেকট্র/i.test(t)) return 'monitor'; if (/ভেন্ডর|সরবরাহকারী|বিক্রেতা/i.test(t)) return 'store';
   return 'grid';
 };
-const TONES = ['blue', 'teal', 'amber', 'purple', 'coral', 'pink'];
+const TONES = ['blue', 'teal', 'amber', 'purple', 'coral', 'pink', 'cyan', 'green', 'lime'];
+export const gi = (n, size) => `<span class="gi">${icon(n, size || 26)}</span>`;
 export const toneFor = (s, i) => TONES[(typeof i === 'number' ? i : Array.from(String(s || '')).reduce((a, c) => a + c.charCodeAt(0), 0)) % TONES.length];
 
 // ---- তালিকার নিবন্ধন ----
@@ -56,7 +63,7 @@ const get = key => { try { const f = REG[key]; return f ? f() : null; } catch (e
 // ---- কার্ড ও বোতাম ----
 export function card(o) {
   const tone = o.tone || toneFor(o.label);
-  return `<button type="button" class="xc${o.on ? ' on' : ''}" data-act="xcOpen" data-k="${esc(o.key || '')}" ${o.key ? '' : 'disabled'} aria-label="${esc(o.label)}: ${esc(o.value)}"><span class="xi-b xt-${tone}">${icon(o.icon || iconFor(o.label), 20)}</span><span class="xc-t"><small>${esc(o.label)}</small><b>${esc(o.value)}</b></span></button>`;
+  return `<button type="button" class="xc xt-${tone}${o.on ? ' on' : ''}" data-act="xcOpen" data-k="${esc(o.key || '')}" ${o.key ? '' : 'disabled'} aria-label="${esc(o.label)}: ${esc(o.value)}"><span class="xi-b">${icon(o.icon || iconFor(o.label), 26)}</span><span class="xc-t"><small>${esc(o.label)}</small><b>${esc(o.value)}</b></span></button>`;
 }
 export const cards = list => `<div class="xcs">${list.join('')}</div>`;
 export function bar(key, o) {

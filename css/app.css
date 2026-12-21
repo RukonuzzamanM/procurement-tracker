@@ -8,10 +8,10 @@
   --r:10px; --font:"Noto Sans Bengali","Nirmala UI","Segoe UI",system-ui,-apple-system,"Hind Siliguri",sans-serif;
 }
 [data-theme=dark]{
-  --bg:#14161F; --card:#1C1F2B; --card2:#222636; --ink:#E9ECF5; --ink2:#A4ABBF; --ink3:#7C839A;
-  --line:#2B3042; --line2:#3A4058; --acc:#8C99F5; --acc-bg:#2A3052; --acc-ink:#C3CBFF;
+  --bg:#0b1226; --card:#101a38; --card2:#14204a; --ink:#E8ECF8; --ink2:#A9B6DA; --ink3:#7F8DB8;
+  --line:#1d2c55; --line2:#2a3a6e; --acc:#6B9BFF; --acc-bg:#16296b; --acc-ink:#CFDCFF;
   --ok:#5FD39A; --ok-bg:#16382A; --warn:#F2BF6A; --warn-bg:#3A2D12; --bad:#FF8F8F; --bad-bg:#40191C;
-  --side:#10131C; --side2:#242B44;
+  --side:#0a1021; --side2:#16296b; --side-ink:#AAB6DA;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -520,9 +520,27 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .xc:hover{border-color:var(--line2);background:var(--card2)}.xc.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.xc:disabled{cursor:default;opacity:.85}
 .xc-t{display:block;min-width:0}.xc small{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.xc b{font-size:19px;font-weight:600;line-height:1.2}
 .xi-b{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
-.xt-blue{background:rgba(74,91,212,.14);color:#4A5BD4}.xt-teal{background:rgba(21,127,75,.14);color:#157F4B}.xt-amber{background:rgba(186,117,23,.16);color:#9A5B07}
-.xt-purple{background:rgba(127,119,221,.18);color:#534AB7}.xt-coral{background:rgba(216,90,48,.14);color:#B24A25}.xt-pink{background:rgba(212,83,126,.14);color:#A8416A}
-[data-theme=dark] .xt-blue{color:#A9B3FF}[data-theme=dark] .xt-teal{color:#6FDCA6}[data-theme=dark] .xt-amber{color:#F2BF6A}[data-theme=dark] .xt-purple{color:#C3BEFF}[data-theme=dark] .xt-coral{color:#FFA283}[data-theme=dark] .xt-pink{color:#FF9DBF}
 .xbar{display:inline-flex;gap:6px;flex-wrap:wrap}.xb{display:inline-flex;align-items:center;gap:5px}.xb svg{flex:none}
 .xw-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.xw-h h3{margin:0}.xw-h .sp{flex:1}
 @media print{.xbar,.xcs{display:none!important}}
+/* ===== v1.38: পুরো অ্যাপ গাঢ় নীল থিম, গ্রেডিয়েন্ট আইকন-কার্ড, সাইডবার ===== */
+.nav a{font-size:13.5px;padding:9px 10px;border-left:3px solid transparent;border-radius:8px}
+.nav a svg{width:20px;height:20px}
+.nav a.on{background:var(--side2);color:#fff;border-left-color:#3b82f6}
+.nav .grp{font-size:10.5px;letter-spacing:.05em;color:#6f7fae;margin:14px 10px 4px}
+.brand{border-bottom:1px solid rgba(255,255,255,.06);margin-bottom:6px}
+.stat,.xc{background:linear-gradient(135deg,var(--card) 0%,var(--card) 60%,var(--w,var(--card2)) 160%)}
+.xt-blue{--a:#2f8bff;--b:#1d4ed8;--w:#123a7a}.xt-teal{--a:#22d3a0;--b:#0f9d75;--w:#0c4a3f}.xt-purple{--a:#a77bff;--b:#6d3fe0;--w:#3a2380}
+.xt-amber{--a:#fb9a2c;--b:#d9650a;--w:#5a3410}.xt-green{--a:#6ee05a;--b:#2f9e2f;--w:#1f4a1c}.xt-cyan{--a:#22d3ee;--b:#0e8fb0;--w:#0c4455}
+.xt-pink{--a:#e879f9;--b:#a21caf;--w:#4a1d5a}.xt-lime{--a:#a3e635;--b:#65a30d;--w:#3b4a12}.xt-coral{--a:#ff7a59;--b:#d4401f;--w:#5a2014}
+.xc{border-left:4px solid var(--a,var(--line2));padding:12px 12px 12px 14px;gap:12px}
+.xi-b,.gi{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff;background:linear-gradient(145deg,var(--a,#2f8bff),var(--b,#1d4ed8))}
+.xi-b svg,.gi svg{width:26px;height:26px}
+.xc b{font-size:22px}
+.stat.sx{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;border-left:4px solid var(--a,var(--line2));padding:14px 12px 10px 14px}
+.stat.sx .gi{grid-row:1}.stat.sx .k{font-size:12px}.stat.sx .v{font-size:26px;font-weight:500}
+.stat.sx .s{grid-column:1/-1;border-top:1px solid var(--line);margin-top:9px;padding-top:6px;min-height:22px}
+@media print{
+  [data-theme=dark]{--bg:#F3F4F8;--card:#fff;--card2:#F7F8FB;--ink:#1B1F2B;--ink2:#5B6275;--ink3:#8B91A3;--line:#E4E7EF;--line2:#CDD2DF;--acc:#4A5BD4;--acc-bg:#E8EBFC;--acc-ink:#2C3A9E;--ok:#157F4B;--ok-bg:#E1F5EA;--warn:#9A5B07;--warn-bg:#FBEFD7;--bad:#B42323;--bad-bg:#FCE6E6}
+  .stat,.xc{background:#fff!important}
+}

@@ -118,7 +118,10 @@ function renderShell() {
     <aside class="side" id="side">
       <div class="brand"><div class="logo logo-img"><img src="img/mark.png" alt="" width="32" height="32"></div><div>${esc(t('app.name'))}</div></div>
       <nav class="nav">
-        ${['dash', 'purchases', 'reports', 'vendors', 'rfq', 'catalog', 'officers', 'budget', 'copier', 'cars'].map(i => link(i, VIEWS[i])).join('')}
+        ${link('dash', VIEWS.dash)}
+        <div class="grp">${esc(t('nav.g1'))}</div>${['purchases', 'rfq', 'cars', 'copier'].map(i => link(i, VIEWS[i])).join('')}
+        <div class="grp">${esc(t('nav.g2'))}</div>${['vendors', 'catalog', 'officers'].map(i => link(i, VIEWS[i])).join('')}
+        <div class="grp">${esc(t('nav.g3'))}</div>${['reports', 'budget'].map(i => link(i, VIEWS[i])).join('')}
         ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings', 'places'].map(i => link(i, VIEWS[i])).join('')}` : ''}
         <div class="grp">${esc(t('nav.more'))}</div>${link('about', VIEWS.about)}
       </nav>
@@ -128,8 +131,7 @@ function renderShell() {
     <div class="main">
       <div class="top"><button class="btn sm menu-btn" data-act="menu" aria-label="menu">${ico('menu')}</button><h2 id="ttl"></h2><div class="sp"></div>
         <button class="btn sm srch-btn" data-act="srchOpen" aria-label="${esc(t('srch.btn'))}">${ico('search')}<span>${esc(t('srch.ph'))}</span><kbd>Ctrl K</kbd></button>
-        <div class="seg"><button data-act="langShell" data-p="bn" class="${S.lang === 'bn' ? 'on' : ''}">বাংলা</button><button data-act="langShell" data-p="en" class="${S.lang === 'en' ? 'on' : ''}">EN</button></div>
-        <button class="btn sm" data-act="theme" title="${esc(t('btn.theme'))}">${ico('moon')}</button></div>
+        <div class="seg"><button data-act="langShell" data-p="bn" class="${S.lang === 'bn' ? 'on' : ''}">বাংলা</button><button data-act="langShell" data-p="en" class="${S.lang === 'en' ? 'on' : ''}">EN</button></div></div>
       <div class="page" id="view"></div>
     </div></div>`;
   route();

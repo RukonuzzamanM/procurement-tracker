@@ -15,7 +15,7 @@ export const BN = {
   'login.inactive': 'আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে।', 'login.idle': 'অনেকক্ষণ কিছু না করায় নিরাপত্তার জন্য লগআউট করা হয়েছে।',
 
   'nav.dash': 'ড্যাশবোর্ড', 'nav.purchases': 'ক্রয় ইতিহাস', 'nav.vendors': 'vendor', 'nav.audit': 'অডিট লগ', 'nav.users': 'ইউজার', 'nav.settings': 'সেটিংস',
-  'nav.about': 'সম্পর্কে', 'nav.soon': 'শীঘ্রই', 'nav.admin': 'ব্যবস্থাপনা', 'nav.more': 'আরও',
+  'nav.about': 'সম্পর্কে', 'nav.soon': 'শীঘ্রই', 'nav.g1': 'ক্রয় ও সেবা', 'nav.g2': 'তালিকা', 'nav.g3': 'রিপোর্ট ও হিসাব', 'nav.admin': 'ব্যবস্থাপনা', 'nav.more': 'আরও',
   'role.admin': 'Master admin', 'role.user': 'এন্ট্রি ইউজার',
   'type.works': 'কাজ', 'type.goods': 'পণ্য', 'type.physical': 'ভৌতসেবা',
   'st.active': 'সক্রিয়', 'st.inactive': 'নিষ্ক্রিয়', 'st.pending': 'অপেক্ষমাণ', 'st.approved': 'অনুমোদিত',
@@ -95,7 +95,7 @@ export const EN = {
   'login.inactive': 'Your account has been turned off.', 'login.idle': 'You were signed out for safety after a long time without activity.',
 
   'nav.dash': 'Dashboard', 'nav.purchases': 'Purchase history', 'nav.vendors': 'Vendors', 'nav.audit': 'Audit log', 'nav.users': 'Users', 'nav.settings': 'Settings',
-  'nav.about': 'About', 'nav.soon': 'soon', 'nav.admin': 'ADMIN', 'nav.more': 'MORE',
+  'nav.about': 'About', 'nav.soon': 'soon', 'nav.g1': 'PURCHASE & SERVICE', 'nav.g2': 'LISTS', 'nav.g3': 'REPORTS & ACCOUNTS', 'nav.admin': 'ADMIN', 'nav.more': 'MORE',
   'role.admin': 'Master admin', 'role.user': 'Entry user',
   'type.works': 'Works', 'type.goods': 'Goods', 'type.physical': 'Physical service',
   'st.active': 'Active', 'st.inactive': 'Inactive', 'st.pending': 'Pending', 'st.approved': 'Approved',
