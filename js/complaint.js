@@ -80,8 +80,8 @@ Object.assign(ACT, {
     const open = CS.filter(c => c.car === v.no && !c.fadDone)[0];
     if (open && !window.confirm('এই গাড়ির একটি অভিযোগ (' + open.cmpNo + ') এখনো শেষ হয়নি। তবুও নতুন অভিযোগ খুলবেন?')) return;
     const f = {car: v.no, carReg: v.reg, carType: v.type || '', carBrand: v.brand || '', carModel: v.model || '', carYear: v.year || '', carCc: v.cc || '', carAtt: v.att || '', carPlace: v.place || '',
-      drv: d ? d.id : '', drvName: d ? d.name : '', cmpNo: nextNo(date.slice(0, 4)), cmpDate: date, titleBn: 'গাড়ি নং ' + v.reg + ' মেরামত'};
-    const r = await newCarCase(f); closeModal();
+      drv: d ? d.id : '', drvName: d ? d.name : '', cmpNo: nextNo(date.slice(0, 4)), cmpDate: date, reqSrc: 'cmp', reqDate: date, titleBn: 'গাড়ি নং ' + v.reg + ' মেরামত'};
+    f.reqRef = f.cmpNo; const r = await newCarCase(f); closeModal();
     toast(r.ok ? 'অভিযোগ ' + f.cmpNo + ' সংরক্ষিত' : 'এই ডিভাইসে রাখা হলো — অনলাইনে গেলে পাঠানো হবে', !r.ok);
     if (el.dataset.p === '1') await ACT.cmPrint({dataset: {id: r.c.id}});
     refresh();

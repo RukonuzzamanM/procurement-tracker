@@ -340,10 +340,10 @@ function tabHtml(c) {
     ${copBlock(c)}${carBlock(c)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — তালিকা থেকে বাছুন বা লিখুন', c.placeBn, {w: 200, list: 'dlPlBn'})}${fld('placeEn', 'Branch/Division (English) — type to search', c.placeEn, {w: 200, list: 'dlPlEn'})}${placeLists()}</div>
     ${fld('titleBn', 'বিষয় (বাংলা) — নতুন যন্ত্রে ধরনের নাম, রাজস্বে আইটেম থেকে নিজে বসে; হাতে লিখলে আর বদলাবে না', c.titleBn)}<div id="rqSugg" style="margin:-4px 0 6px">${c.sugg ? `<span class="mut3 sm">প্রস্তাবিত: <b>${esc(c.sugg)}</b></span> <button class="btn sm" data-act="rqSuggT">বসান</button>` : ''}</div>
-    <div class="row" style="gap:8px;flex-wrap:wrap">${sel('reqSrc', 'চাহিদা এসেছে', c.reqSrc || 'letter', [['letter', 'পত্রের মাধ্যমে'], ['mail', 'ই-মেইলে'], ['oral', 'মৌখিকভাবে']])}${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${carDemand(c) ? `<div class="note" style="margin:0;flex:1">চাহিদা: <b>অভিযোগপত্রের মাধ্যমে (চালক)</b> · সূত্র <b>${esc(c.cmpNo)}</b> · তারিখ <b>${esc(bnDig((c.cmpDate || '').split('-').reverse().join('/')))}</b> <span class="mut3 sm">— অভিযোগ থেকে নিজে বসেছে</span></div>` : `${sel('reqSrc', 'চাহিদা এসেছে', c.reqSrc || 'letter', [['letter', 'পত্রের মাধ্যমে'], ['mail', 'ই-মেইলে'], ['oral', 'মৌখিকভাবে']])}${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}`}${needComm(c, st) ? fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'}) : ''}</div>
     ${fld('reason', 'প্রেক্ষাপট — "… এর মাধ্যমে" এর পর থেকে লিখুন। যেমন: জানান যে, ২টি এসির কমপ্রেসর নষ্ট এবং মেরামতযোগ্য নয়। …', c.reason, {ta: 4})}
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('offK', 'নোট প্রস্তুতকারী অফিসার', c.offK || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী): ' + officerFor({cat: c.cat}, st).name], ['officer', st.officer.name], ['offSol', st.offSol.name], ['offMat', st.offMat.name]])}</div>
-    <div class="row" style="gap:8px;flex-wrap:wrap">${[0, 1, 2].map(i => fld('cm' + i, ['কমিটি — আহবায়ক', 'কমিটি — সদস্য', 'কমিটি — সদস্য সচিব (ফাঁকা = নোট প্রস্তুতকারী)'][i], (c.comm || [])[i], {w: 190})).join('')}</div>
+    ${needComm(c, st) ? `<div class="row" style="gap:8px;flex-wrap:wrap">${[0, 1, 2].map(i => fld('cm' + i, ['কমিটি — আহবায়ক', 'কমিটি — সদস্য', 'কমিটি — সদস্য সচিব (ফাঁকা = নোট প্রস্তুতকারী)'][i], (c.comm || [])[i], {w: 190})).join('')}</div>` : ''}
     ${c.method === 'cash' ? '<div class="hint">নগদ ক্রয় (ডিপিএম): প্রাক্কলন লাগে না। আইটেমের নাম ও দর পরের ধাপে সরবরাহকারীর সাথে দেবেন।</div>' : `    <div class="fld"><label class="lbl">ক্যাটালগ থেকে আইটেম যোগ (নাম লিখে খুঁজুন)</label><input class="inp" id="rqCs" placeholder="যেমন: 5 ton, DVR, camera" autocomplete="off"><div id="rqCsr"></div></div>
     <div class="fld"><label class="lbl">আইটেম ও প্রাক্কলিত দর</label><div id="rqItems">${its.map(itemRow).join('')}</div><div style="margin-top:6px"><button class="btn sm" data-act="rqItAdd">+ নতুন আইটেম (হাতে)</button></div></div>
     <div class="hint" id="rqHint">${hintEst(c)}</div>`}`;
@@ -687,6 +687,18 @@ export async function saveArchive(list, onStep) {
     const ok = await saveCase(c); if (ok) n++; if (onStep) onStep(i + 1, list.length);
   }
   return {n, skip};
+}
+// নগদ ক্রয়ে সীমা (সেটিংসের সরাসরি ক্রয়ের সীমা, ৭৫,০০০) পর্যন্ত কমিটি লাগে না
+function needComm(c, st) {
+  if (c.method !== 'cash') return true;
+  let a = 0; try { const k = calcCase(c, st || loadSet()); a = Number(k.bill || k.est || 0); } catch (e) { a = 0; }
+  return a > (Number((st || loadSet()).dpmMax) || 75000);
+}
+// গাড়ির অভিযোগই চাহিদা: সূত্র = অভিযোগ নং, তারিখ = অভিযোগের তারিখ
+function carDemand(c) {
+  if (c.cat !== 'car' || !c.cmpNo) return false;
+  c.reqSrc = 'cmp'; c.reqRef = c.cmpNo; if (c.cmpDate) c.reqDate = c.cmpDate;
+  return true;
 }
 function carBlock(c) {
   if (c.cat !== 'car' || !c.carReg) return '';
