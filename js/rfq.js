@@ -156,6 +156,13 @@ export const allCases = async () => { await loadCases(); return CASES; };
 
 // ---- নতুন কেস ----
 const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+// গাড়ির অভিযোগ থেকে নতুন নগদ ক্রয়ের কেস (অভিযোগই কেসের প্রথম ধাপ)
+export async function newCarCase(f) {
+  await loadCases();
+  const c = blank('car'); Object.assign(c, {method: 'cash', cap: false, placeKind: 'ho', placeBn: 'সাধারণ সেবা বিভাগ', placeEn: 'Common Services Division', reqDate: f.cmpDate || today()}, f);
+  CASES[c.id] = c; const ok = await saveCase(c); return {c, ok};
+}
+export async function saveCaseById(id, patch) { await loadCases(); const c = CASES[id]; if (!c) return false; Object.assign(c, patch); return saveCase(c); }
 function blank(cat) { const o = blank0(cat), u = sigDef(); if (u) o.sigs = u; return o; }
 function blank0(cat) {
   const st = loadSet(), d = CATD[cat] || ['', ''];
@@ -216,6 +223,9 @@ export async function render() {
     <div style="overflow:auto"><table class="tbl"><thead><tr><th>শাখা/বিভাগ ও বিষয়</th><th>ধরন</th><th class="num">প্রাক্কলন</th><th class="num">কার্যাদেশ</th><th>বিজয়ী</th><th>করেছেন</th><th>ধাপ</th><th></th></tr></thead><tbody id="rqRows">${rowsHtml()}</tbody></table></div></div>`;
 }
 export function after() {
+  // কিউআর/লিংক: #/rfq/<কেস-আইডি> → সেই কেস খোলা
+  const dl = (location.hash.match(/^#\/rfq\/([\w-]+)/) || [])[1];
+  if (dl) { try { history.replaceState(null, '', '#/rfq'); } catch (e) { /* — */ } if (CASES && CASES[dl]) setTimeout(() => ACT.rqOpen({dataset: {id: dl}}), 0); else toast('কেসটি পাওয়া যায়নি (মুছে গেছে বা অনুমতি নেই)', true); }
   const q = $('#rqQ'); let tm = 0;
   if (q) q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { FL.q = q.value; $('#rqRows').innerHTML = rowsHtml(); }, 120); });
 }
