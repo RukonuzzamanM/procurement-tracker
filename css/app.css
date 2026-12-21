@@ -626,3 +626,7 @@ tr.sel td{background:rgba(74,91,212,.10)}
 @media(min-width:901px){.rq-wrap:not(.dock) .rq-help:not([hidden]){position:absolute;right:0;top:0;width:300px;z-index:33;max-height:calc(100vh - 120px);overflow:auto;background:var(--card,#101d38);border:1px solid var(--border,#2d4a82);border-radius:14px;padding:12px;box-shadow:0 12px 34px rgba(0,0,0,.45)}}
 @media(max-width:900px){.rq-wrap,.rq-wrap.dock{grid-template-columns:1fr}.rq-strip{flex-direction:row;flex-wrap:wrap;justify-content:center}.rs-open{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:10px}.rs-vt{writing-mode:horizontal-tb;max-height:none}.rq-pop{position:static;width:auto}.rq-wrap:not(.dock) .rq-pop:not([hidden]){margin-top:8px}}
 @media print{.rq-strip,.rq-pop{display:none!important}}
+/* v1.54 ধরন-ফিল্টার চিপে কাজের আইকন */
+.rq-fc{display:inline-flex;align-items:center;gap:7px;margin:0 3px 6px 0;border-radius:999px}
+.rq-fi{width:22px;height:22px;border-radius:7px;object-fit:cover;display:block;margin-left:-6px}
+.rq-fn{font-size:11px;opacity:.65}
