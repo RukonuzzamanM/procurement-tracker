@@ -280,6 +280,7 @@ export function billNoteHtml(c, st) {
 
 // ---- নগদ ক্রয় (ডিপিএম): ফটোকপি টেমপ্লেটের মতো একটিই নোট (বিলসহ); প্রাক-নিরীক্ষার সীমার বেশি হলে প্রাক-নিরীক্ষা ফুটার ----
 export function cashNoteHtml(c, st) {
+  if (isCar(c)) return carNoteHtml(c, st);
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>সরবরাহকারী ও দর আগে দিন।</p>';
   const d = k.d('billNoteDate'), V = esc(w.v), msv = 'M/s. ' + V, bill = k.bill, gross = w.tot, disc = gross > bill ? gross - bill : 0;
   const ap = k.apC, b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear()), amtW = bnTkWords(bill), inc = esc(st.incTitle), apT = esc(ap.title);
@@ -304,6 +305,46 @@ export function cashNoteHtml(c, st) {
   ${sigRow(sgs, k.pre ? '' : 'অনুগ্রহপূর্বক অনুমোদনের জন্য।', k.pre ? '<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক-নিরীক্ষা সেলে উপস্থাপন করা হলো।</b></u></div>' : '')}`;
 }
 
+
+// ---- গাড়ি (নগদ ক্রয়): নথির ভাষা ----
+export const isCar = c => c.cat === 'car' && !!c.carReg;
+const joinBn = a => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' ও ' + a[a.length - 1]);
+export function carAttTxt(c) {
+  if (String(c.carAttTxt || '').trim()) return String(c.carAttTxt).trim();
+  const a = String(c.carAtt || '').trim(), pl = String(c.carPlace || '').trim(), m = /^(.+?),\s*(.+)$/.exec(a);
+  const plG = pl && !/প্রধান কার্যালয়/.test(pl) ? gen(pl) : 'প্রধান কার্যালয়ের';
+  if (/পুল/.test(a)) return 'প্রধান কার্যালয়ের ' + a.replace(/^প্রধান কার্যালয়,?\s*/, '');
+  if (m) return /শাখা/.test(pl) ? gen(pl) + ' ' + m[2].trim() : 'প্রধান কার্যালয়ের ' + m[2].trim() + (pl && !/প্রধান কার্যালয়/.test(pl) ? ' (' + pl + ')' : '');
+  return a ? (/মহোদয়|ডিএমডি|পরিচালক/.test(a) ? a : plG + ' ' + a) : 'প্রধান কার্যালয়ের পরিবহন পুল';
+}
+export const carWork = c => { const n = (c.items || []).map(it => String(it.bn || it.n || '').trim()).filter(Boolean); return n.length ? joinBn(n.filter((x, i) => n.indexOf(x) === i)) : 'মেরামত কাজ'; };
+const carPhrase = c => `ব্যাংকের ${esc(carAttTxt(c))} এর সাথে সংযুক্ত গাড়ী নং ${esc(c.carReg)} এর ${esc(carWork(c))}`;
+export function carNoteHtml(c, st) {
+  const k = calcCase(c, st), w = k.w; if (!w) return '<p>সরবরাহকারী ও বিলের টাকা আগে দিন।</p>';
+  const d = k.d('billNoteDate'), V = esc(String(w.v || '').trim()), bill = k.bill, ap = k.apC, b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear()), amtW = bnTkWords(bill), inc = esc(st.incTitle), apT = esc(ap.title);
+  const H = c._carH || {lim: Number(st.carLimit) || 200000, prev: 0, spent: 0, asOf: ''}, lim = H.lim, rem = lim - H.spent, after = rem - bill;
+  const why = String(c.reason || '').trim(), lD = Number(st.carDgm) || 25000, lG = Number(st.carGm) || 100000;
+  const apr = bill <= lD ? {t: esc(st.incTitle) + ', সাধারণ সেবা বিভাগ', lim: bnDig(grp(lD)) + '/- টাকা', who: esc(st.incTitle) + ', সাধারণ সেবা বিভাগের'} : bill <= lG ? {t: 'মহাব্যবস্থাপক, সাধারণ সেবা বিভাগ', lim: bnDig((lG / 100000).toFixed(2)) + ' লক্ষ টাকা', who: 'মহাব্যবস্থাপক, সাধারণ সেবা বিভাগের'} : null;
+  const intro0 = `ব্যাংকের ${esc(carAttTxt(c))} এর সাথে সংযুক্ত গাড়ী নং ${esc(c.carReg)} এর `;
+  const items = (c.items || []).map(it => esc(String(it.bn || it.n || '').trim())).filter(Boolean);
+  const sg = baseSigs(c, st);
+  return `${hdr(st, 'অফিস নথি', d)}
+  <p class="ds-subj">বিষয়ঃ ${carPhrase(c)} বাবদ মোট ${bnTk(bill)} টাকার অনুমোদন প্রসঙ্গে।</p>
+  <p>${intro0}${why ? esc(why) + ' কারণে ' : ''}জরুরী ভিত্তিতে ${esc(carWork(c))} করার প্রয়োজন হওয়ায় এক্ষেত্রে “পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫” এর ‘সরাসরি ক্রয় পদ্ধতি’ অনুসরণ করে কাজটি করা হয়। নিম্নের আলোচ্য কাজের মূল্য হিসেবে “${V}” মোট ${amtW} টাকার বিল জমা দেয় এবং বিলটির সঠিকতা যাচাই করা হয় (বিলের কপি সংযুক্ত)।</p>
+  <table class="ds-t"><thead><tr><th>গাড়ী নং</th><th>সংযুক্ত / বরাদ্দকৃত নির্বাহী</th><th>কাজের বিবরণ</th><th>মূসকসহ মোট মূল্য</th></tr></thead>
+    <tbody><tr><td class="c">${esc(c.carReg)}</td><td class="c">${esc(c.carAtt || '')}</td><td>${items.length ? items.join('<br>') : esc(carWork(c))}</td><td class="r">${bnTk(bill)}</td></tr></tbody></table>
+  <p>এখানে উল্লেখ্য যে, ${yr} সালের বাজেটে ‘${esc(b.head)}’ খাতে বরাদ্দকৃত বাজেটের বিবরণ নিম্নরূপঃ</p>
+  ${budgetTbl(b, c)}
+  <p>${esc(st.carMemo || '')} প্রতিটি গাড়ীর বার্ষিক রক্ষণাবেক্ষণ ব্যয় ${bnTk(lim)} টাকা নির্ধারণ করা হয়েছে। উক্ত গাড়ীতে ${yr} সালের খরচের বিবরণ নিম্নরূপঃ</p>
+  <table class="ds-t"><thead><tr><th>গাড়ী প্রতি বাজেট</th><th>${bnDig(d.getFullYear() - 1)} সালে অত্র গাড়ীতে মোট ব্যয়</th><th>${H.asOf ? bnSlash(H.asOf) + ' পর্যন্ত ব্যয়' : 'এ পর্যন্ত ব্যয়'}</th><th>অবশিষ্ট রয়েছে</th><th>অত্র নথিতে উল্লিখিত খরচের পরিমাণ</th><th>অবশিষ্ট থাকবে</th></tr></thead>
+    <tbody><tr><td class="r">${bnTk(lim)}</td><td class="r">${bnTk(H.prev)}</td><td class="r">${bnTk(H.spent)}</td><td class="r">${bnTk(rem)}</td><td class="r">${bnTk(bill)}</td><td class="r">${after < 0 ? '(−) ' + bnTk(-after) : bnTk(after)}</td></tr></tbody></table>
+  <p>${apr ? `প্রসঙ্গত উল্লেখ্য যে, এই মেরামত সংক্রান্ত কাজের এবং বিল প্রদানের অনুমোদন ব্যাংকের অর্পিত আর্থিক ক্ষমতা-২০২১ (সংযুক্তি-১, পৃষ্ঠা-০২, ক্রমিক নং রাজস্ব ব্যয়-১১) অনুযায়ী ${apr.lim} পর্যন্ত সকল ধরনের সাধারণ মেরামত কাজ ${apr.who} ক্ষমতার আওতাভুক্ত।` : apPara(ap, st, k.cap, 'ব্যয়ের')}</p>
+  <p class="ds-atob"><b>অতএব, ব্যাংকের ${apr ? apr.t : ap.lv === 'dgm' ? inc + ', সাধারণ সেবা বিভাগ' : apT} এর সদয় অনুমোদনের জন্য নিম্নের বিষয়গুলো উপস্থাপন করা হলোঃ</b></p>
+  <p class="ds-li">১. ${carPhrase(c)} কাজটি “${V}” এর মাধ্যমে সম্পন্ন করা হয়েছে; এবং</p>
+  <p class="ds-li">২. উক্ত কাজের মূল্য হিসেবে “${V}” কে মোট ${amtW} টাকা মূসক ও আয়কর ইত্যাদি যথানিয়মে কর্তন পূর্বক অর্থ ও হিসাব বিভাগের মাধ্যমে পরিশোধ করা।</p>
+  ${sigRow(sg, k.pre ? '' : 'অনুগ্রহপূর্বক অনুমোদনের জন্য।', k.pre ? '<div class="ds-foot ds-pre"><u><b>প্রাক নিরীক্ষা সম্পাদনের জন্য প্রাক নিরীক্ষা সেলে দাখিলকৃতঃ</b></u></div>' : '')}`;
+}
+
 // ---- ৬. FAD ফরওয়ার্ডিং পত্র (ইংরেজি, A4) ----
 export function fadRfqHtml(c, st) {
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>দরদাতার দর আগে দিন।</p>';
@@ -312,7 +353,7 @@ export function fadRfqHtml(c, st) {
   return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
   <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.fadRef || '')}</p>
   <p class="ds-en">উপ-মহাব্যবস্থাপক<br>অর্থ ও হিসাব বিভাগ<br>বেসিক ব্যাংক পিএলসি<br>প্রধান কার্যালয়, ঢাকা।</p>
-  <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী M/s. ${V} এর অনুকূলে ব্যাংকের ${place(c)} ${BAB(c)} মোট ${bnTk(k.bill)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
+  <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী M/s. ${V} এর অনুকূলে ${isCar(c) ? carPhrase(c) + ' বাবদ' : 'ব্যাংকের ' + place(c) + ' ' + BAB(c)} মোট ${bnTk(k.bill)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
   <p class="ds-en">জনাব,</p>
   <p class="ds-en">${line} অনুগ্রহপূর্বক ${sp > 0 ? bnDig(sp) + '% সিকিউরিটি মানি, ' : ''}মূসক, আয়কর ও অন্যান্য প্রযোজ্য কর্তন (যদি থাকে) সাপেক্ষে সংশ্লিষ্ট খাত ডেবিট করে M/s. ${V} এর অনুকূলে বিলটি পরিশোধের ব্যবস্থা গ্রহণের জন্য অনুরোধ করা হলো।</p>
   <p class="ds-en">ধন্যবাদান্তে,</p><div style="height:42px"></div>

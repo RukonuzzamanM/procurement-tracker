@@ -10,7 +10,7 @@ import {divBn} from './docset.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
-import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs} from './rfqdocs.js';
+import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs, carAttTxt} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {resolveDoc, makeSaved, workSig} from './docedit.js';
 import {loadPurchases, loadUsers} from './data.js';
@@ -232,7 +232,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'bmap', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'bmap', 'carAttTxt', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -337,7 +337,7 @@ function tabHtml(c) {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
     return `${c._new ? copyFromHtml(c) : ''}<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত)'], ['dc', 'সরাসরি ক্রয় (Direct Contracting)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>
     ${c.estHint && k.est > 0 && (k.est > c.estHint * 1.5 || k.est < c.estHint * 0.5) ? `<div class="note" style="margin:6px 0">শুরুতে আনুমানিক খরচ দিয়েছিলেন ${esc(money(c.estHint))}, আইটেমের দরে প্রাক্কলন ${esc(money(k.est))} — পদ্ধতি ঠিক আছে কিনা দেখে নিন।</div>` : ''}
-    ${copBlock(c)}
+    ${copBlock(c)}${carBlock(c)}
     <div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — তালিকা থেকে বাছুন বা লিখুন', c.placeBn, {w: 200, list: 'dlPlBn'})}${fld('placeEn', 'Branch/Division (English) — type to search', c.placeEn, {w: 200, list: 'dlPlEn'})}${placeLists()}</div>
     ${fld('titleBn', 'বিষয় (বাংলা) — নতুন যন্ত্রে ধরনের নাম, রাজস্বে আইটেম থেকে নিজে বসে; হাতে লিখলে আর বদলাবে না', c.titleBn)}<div id="rqSugg" style="margin:-4px 0 6px">${c.sugg ? `<span class="mut3 sm">প্রস্তাবিত: <b>${esc(c.sugg)}</b></span> <button class="btn sm" data-act="rqSuggT">বসান</button>` : ''}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('reqSrc', 'চাহিদা এসেছে', c.reqSrc || 'letter', [['letter', 'পত্রের মাধ্যমে'], ['mail', 'ই-মেইলে'], ['oral', 'মৌখিকভাবে']])}${fld('reqRef', 'চাহিদাপত্রের সূত্র নং', c.reqRef, {w: 220})}${fld('reqDate', 'চাহিদাপত্রের তারিখ', c.reqDate, {type: 'date'})}${fld('estDate', 'কমিটির সভা/রিপোর্টের তারিখ', c.estDate, {type: 'date'})}</div>
@@ -678,7 +678,29 @@ export async function saveArchive(list, onStep) {
   }
   return {n, skip};
 }
-function docCase(c) { return c.cat === 'copier' ? Object.assign({}, c, {items: (c.items || []).map(it => Object.assign({}, it, {n: it.bn || bnName(it.n)}))}) : c; }
+function carBlock(c) {
+  if (c.cat !== 'car' || !c.carReg) return '';
+  const h = carHist(c), rem = h.lim - h.spent, probs = String(c.cmpProbs || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  return `<div class="note" style="margin:8px 0;background:rgba(55,138,221,.08)"><b>গাড়ি: ${esc(c.carReg)}</b> · ${esc(c.carType || '')} · ${esc(c.carAtt || '')}${c.cmpNo ? ' · অভিযোগ ' + esc(c.cmpNo) : ''}${c.drvName ? ' · চালক ' + esc(c.drvName) : ''}
+    <br>এ বছর এই গাড়িতে খরচ ${esc(money(h.spent))} — বার্ষিক সীমা ${esc(money(h.lim))}, অবশিষ্ট <b${rem < 0 ? ' style="color:#c0392b"' : ''}>${esc(money(rem))}</b>${probs.length ? '<br>অভিযোগে লেখা সমস্যা: ' + probs.map(esc).join('; ') : ''}</div>
+    ${fld('carAttTxt', 'নোটে সংযুক্তির ভাষা — “ব্যাংকের … এর সাথে সংযুক্ত গাড়ী নং …” (ফাঁকা রাখলে নিজে বসবে: ' + carAttTxt(c) + ')', c.carAttTxt || '')}`;
+}
+function docCase(c) {
+  if (c.cat === 'car' && c.car) return Object.assign({}, c, {_carH: carHist(c)});
+  return c.cat === 'copier' ? Object.assign({}, c, {items: (c.items || []).map(it => Object.assign({}, it, {n: it.bn || bnName(it.n)}))}) : c;
+}
+// একই গাড়ির আগের খরচ: আগের বছরের মোট, এ বছরে এই নোটের তারিখের আগ পর্যন্ত
+export function carHist(c) {
+  const st = loadSet(), d = /^\d{4}-\d\d-\d\d$/.test(c.billNoteDate || '') ? c.billNoteDate : today(), Y = Number(d.slice(0, 4));
+  let prev = 0, spent = 0;
+  Object.keys(CASES || {}).map(k => CASES[k]).filter(x => x && x.id !== c.id && x.cat === 'car' && x.car === c.car && (x.noteDone || x.billDone || x.fadDone || x.arch)).forEach(x => {
+    let k = null; try { k = calcCase(x, st); } catch (e) { return; }
+    const a = Number(k.bill || k.est || 0), xd = String(x.billNoteDate || ''), y = Number(xd.slice(0, 4));
+    if (y === Y - 1) prev += a; else if (y === Y && xd < d) spent += a;
+  });
+  const p = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)) - 1);
+  return {lim: Number(st.carLimit) || 200000, prev: Math.round(prev * 100) / 100, spent: Math.round(spent * 100) / 100, asOf: isoDate(p)};
+}
 function rowBn(row) {
   const bn = row.querySelector('[data-f=bn]'); if (!bn || bn.dataset.ed) return;
   const a = bnAuto(row.querySelector('[data-f=n]').value); bn.value = a; bn.dataset.auto = a;
