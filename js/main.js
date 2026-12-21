@@ -23,6 +23,7 @@ import * as purchases from './purchases.js';
 import './search.js';
 import './ux.js';
 import './ribbon.js';
+import {hasNavIcon, navIcon} from './navicons.js';
 
 const VIEWS = {
   dash: {k: 'nav.dash', ic: 'dash', m: dash},
@@ -113,7 +114,7 @@ function stopIdle() { clearTimeout(idleTimer); ['click', 'keydown', 'mousemove',
 function renderShell() {
   const root = $('#app'); root.hidden = false;
   const p = S.profile;
-  const link = (id, v) => `<a href="#/${id}" data-nav="${id}">${ico(v.ic)}<span>${esc(t(v.k))}</span>${v.soon ? `<span class="soon">${esc(t('nav.soon'))}</span>` : ''}</a>`;
+  const link = (id, v) => `<a href="#/${id}" data-nav="${id}">${hasNavIcon(id) ? navIcon(id) : ico(v.ic)}<span>${esc(t(v.k))}</span>${v.soon ? `<span class="soon">${esc(t('nav.soon'))}</span>` : ''}</a>`;
   const adm = isAdmin();
   root.innerHTML = `<div class="shell">
     <aside class="side" id="side">

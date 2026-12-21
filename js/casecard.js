@@ -70,7 +70,7 @@ export function cardHtml(c) {
       bud = '<div class="cc-bg"><div class="cc-own">' + esc(budOwner(c, cap).t) + '</div><div class="cc-nb">বাজেট পাতায় এই খাতের বরাদ্দ নেই</div></div>';
     }
   } catch (e) { bud = ''; }
-  return `<div class="cc-hero cc-bgt-${w[1]}">${ico(w[0], 46, 'var(--cc-' + w[1] + 'f)')}<span class="cc-kb ${cap ? 'cc-cap' : 'cc-rev'}"><i>${ico(cap ? 'bank' : 'tool', 13)}</i>${cap ? 'মূলধনী' : 'রাজস্ব'}</span></div>
+  return `<div class="cc-hero cc-bgt-${w[1]}"><img class="cc-pic" src="img/w-${W[c.cat] ? esc(c.cat) : 'other'}.jpg" alt="" width="76" height="76"><span class="cc-kb ${cap ? 'cc-cap' : 'cc-rev'}"><i>${ico(cap ? 'bank' : 'tool', 13)}</i>${cap ? 'মূলধনী' : 'রাজস্ব'}</span></div>
     <div class="cc-t">${esc(w[2])}</div>${w[3] ? `<div class="cc-s">${esc(w[3])}</div>` : ''}
     <div class="cc-r"><span class="cc-k">পদ্ধতি</span>${m ? chip(m[0], m[1]) : none()}</div>
     <div class="cc-r"><span class="cc-k">চাহিদাকারী</span>${plc ? chip(pp ? pp[0] : 'gray', plc) : none()}</div>

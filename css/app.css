@@ -600,3 +600,7 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .wz-card.wz-kd{flex-direction:row;align-items:center;gap:12px}.wz-card.wz-kd .wi{margin:0}.wz-kt{display:flex;flex-direction:column;gap:2px}
 .wz-tab .xi-b{width:34px;height:34px;border-radius:10px}.wz-tab .xi-b svg{width:19px;height:19px;color:#fff;margin:0}
 .wz-card .xi-b{width:40px;height:40px;border-radius:12px;margin-bottom:4px}.wz-card .xi-b svg{width:22px;height:22px;color:#fff;margin:0}
+.xt-slate{--a:#8392ad;--b:#4d5b76;--w:#2a3447}.xt-red{--a:#ff6b6b;--b:#d92d2d;--w:#5a1a1a}.xt-indigo{--a:#8b8cf8;--b:#4338ca;--w:#25235f}
+.nav a{gap:12px;padding:7px 10px}
+.nav a .xi-b{width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,255,255,.2)}.nav a .xi-b svg{width:18px;height:18px}
+.cc-hero .cc-pic{width:76px;height:76px;border-radius:20px;object-fit:cover;box-shadow:0 4px 14px rgba(0,0,0,.35)}
