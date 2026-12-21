@@ -544,3 +544,30 @@ tr.sel td{background:rgba(74,91,212,.10)}
   [data-theme=dark]{--bg:#F3F4F8;--card:#fff;--card2:#F7F8FB;--ink:#1B1F2B;--ink2:#5B6275;--ink3:#8B91A3;--line:#E4E7EF;--line2:#CDD2DF;--acc:#4A5BD4;--acc-bg:#E8EBFC;--acc-ink:#2C3A9E;--ok:#157F4B;--ok-bg:#E1F5EA;--warn:#9A5B07;--warn-bg:#FBEFD7;--bad:#B42323;--bad-bg:#FCE6E6}
   .stat,.xc{background:#fff!important}
 }
+/* ===== v1.39: ক্রয়-এডিটরের ধাপ-রেখা ও কার্ড ===== */
+.rq-tabs{display:block}
+.rq-tabs .rq-fav{margin-bottom:8px}
+.stp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:6px}
+.stp-i{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line2);background:var(--card2);border-radius:12px;padding:9px 11px;min-width:0;cursor:pointer;color:#fff;font:inherit}
+.stp-n{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:500;background:var(--line);color:var(--ink)}
+.stp-t{min-width:0;display:block}.stp-t b{display:block;font-size:14px;font-weight:500;color:#fff;line-height:1.3}.stp-t small{display:block;font-size:11.5px;color:#c3cdee;line-height:1.35}
+.stp-i:hover{border-color:var(--acc)}
+.stp-i.dn{border-color:#1f7a5c;background:#0c2a2a}.stp-i.dn .stp-n{background:#22c58b;color:#04281c}.stp-i.dn small{color:#9fe8c6}
+.stp-i.on{border-color:#6B9BFF;background:linear-gradient(135deg,#1a3a9c,#16296b);box-shadow:0 0 0 1px #6B9BFF inset}.stp-i.on .stp-n{background:#fff;color:#1a47d8}.stp-i.on small{color:#dbe6ff}
+.stp-sg{border-style:dashed}
+@media(max-width:640px){.stp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.stp{display:none}}
+.ec-car{border:1px solid var(--line);border-left:4px solid #3b82f6;border-radius:12px;background:linear-gradient(135deg,#111c3d,#0e1733 65%,#123a7a 170%);padding:12px 14px;display:flex;flex-direction:column;gap:10px;margin:8px 0}
+.ec-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ec-h{flex:1;min-width:170px}
+.ec-plate{font-size:18px;font-weight:500;color:#fff;margin-bottom:3px}
+.ec-ch{display:inline-block;border-radius:8px;padding:2px 9px;font-size:12px;margin:0 4px 3px 0;background:#16296b;color:#dbe6ff}.ec-ch.am{background:#3a2d12;color:#f2bf6a}
+.ec-t3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ec-t3 div{background:#0b1430;border:1px solid var(--line);border-radius:10px;padding:7px 10px}.ec-t3 small{display:block;color:#c3cdee;font-size:11.5px}.ec-t3 b{font-size:16px;font-weight:500;color:#fff}
+.ec-bar{height:6px;border-radius:4px;background:#16224a;overflow:hidden}.ec-bar i{display:block;height:100%;background:linear-gradient(90deg,#22d3a0,#2f8bff)}
+.ec-pr{background:#2a1d12;border:1px solid #5a3410;border-radius:10px;padding:7px 10px;color:#fbd9a8;font-size:13px}.ec-pr b{display:block;font-weight:400;font-size:11.5px;color:#d9b383;margin-bottom:2px}
+/* কার্ড-গ্রুপ */
+.ec-cd{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.ec-cd>h4{margin:0 0 8px;font-size:13px;font-weight:500;color:#dbe6ff;display:flex;gap:8px;align-items:center}
+.ec-cd>h4 .gi{width:26px;height:26px;border-radius:8px}.ec-cd>h4 .gi svg{width:16px;height:16px}
+.rq-body .lbl{color:#c3cdee}
+.rq-body .hint,.rq-side .hint{color:#c3cdee}
