@@ -437,15 +437,25 @@ function sigHtml(c) {
 }
 function attachSig() {
   const add = $('#rqSigAdd'); if (!add) return;
+  const put = (o, raw) => {
+    sigOwn();
+    if (o) { ED.sigs.push({name: o.name || o.nameEn, desig: o.desig || '', id: o.sid || ''}); if (!o.name) toast('এই কর্মকর্তার বাংলা নাম তালিকায় নেই — ইংরেজি নাম বসল; “কর্মকর্তা” পাতায় বাংলা নাম দিন', true); }
+    else { ED.sigs.push({name: raw, desig: '', id: ''}); toast('কর্মকর্তা তালিকায় নেই — নামটি যেমন লিখেছেন তেমন বসল; পদবি ঘরে লিখে দিন', true); }
+    drawEditor();
+  };
+  // সাজেশনে বাংলা নাম আগে (নোট বাংলায়), ইংরেজি নাম/আইডি দিয়েও খোঁজা যায়
+  const sigList = () => pickList().map(v => Object.assign({}, v, {name: v.nameBn ? '' : v.name, nameBn: v.nameBn || v.name, contact: v.name}));
   loadOfficers().then(() => {
     if (add.dataset.vp) return; add.dataset.vp = '1';
-    attachVendorPick(add, null, pickList, () => { add.dispatchEvent(new Event('change', {bubbles: true})); });
+    attachVendorPick(add, null, sigList, v => put(v._o));
   });
-  add.addEventListener('change', () => {
-    const v = add.value.trim(); if (!v) return; const o = findOff(v);
-    sigOwn(); ED.sigs.push(o ? {name: o.name || o.nameEn, desig: o.desig || '', id: o.sid || ''} : {name: v, desig: '', id: ''});
-    if (!o) toast('কর্মকর্তা তালিকায় মেলেনি — নামটি যেমন লেখা তেমন বসল; পদবি লিখে দিন', true);
-    drawEditor();
+  // Enter: তালিকা থেকে না বাছলে — হুবহু বা একটিমাত্র আংশিক মিল খুঁজে বসানো, নইলে লেখা নামটিই
+  add.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return; const box = add.parentNode.querySelector('.vpl'); if (box && !box.hidden && box.querySelector('.vpi.on')) return;
+    const v = add.value.trim(); if (!v) return; e.preventDefault();
+    let o = findOff(v);
+    if (!o) { const f = x => String(x || '').toLowerCase(), q = f(v), m = sigList().filter(x => f(x.nameBn).indexOf(q) >= 0 || f(x.contact).indexOf(q) >= 0 || f(x.code) === q); if (m.length === 1) o = m[0]._o; else if (m.length > 1) return toast('একাধিক মিলেছে — তালিকা থেকে একজন বাছুন', true); }
+    put(o, v);
   });
   $$('#rqBody .rq-sigd').forEach(inp => inp.addEventListener('change', () => { sigOwn(); const i = Number(inp.dataset.i); if (ED.sigs[i]) ED.sigs[i].desig = inp.value.trim(); }));
   $$('#rqBody .rq-apov').forEach(sl => sl.addEventListener('change', () => { ED.apOv = Object.assign({}, ED.apOv); if (sl.value) ED.apOv[sl.dataset.k] = sl.value; else delete ED.apOv[sl.dataset.k]; if (!Object.keys(ED.apOv).length) delete ED.apOv; drawEditor(); }));
