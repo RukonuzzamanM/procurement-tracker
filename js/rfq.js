@@ -12,6 +12,7 @@ import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, save
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
+import {resolveDoc, makeSaved} from './docedit.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
@@ -709,14 +710,27 @@ async function learn(c, what) {
 
 // ---- প্রিভিউ ও ছাপা ----
 const mgHtml = (m, k) => { const x = m[k], inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>${k === 'note' ? 'লিগ্যাল পাতার মার্জিন (মিমি)' : 'A4 পাতার মার্জিন (মিমি)'}</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">${k === 'note' ? 'স্ট্যান্ডার্ড' : 'স্ট্যান্ডার্ড ২৫'}</button></div>`; };
+let DG = null;   // ছাপার পাতা: {gen: মূল টেমপ্লেট, mode, saved: শেষ সংরক্ষিত/খোলার সময়ের লেখা}
+const docSt = (mode, note) => (note ? '<b style="color:' + (mode === 'reapplied' ? '#b7791f' : '#1f7a4d') + '">' + esc(note) + '</b> · ' : '') + 'লেখার উপর ক্লিক করে সম্পাদনা করুন, তারপর “সংরক্ষণ” চাপুন — এই কেসে থাকবে, একই কাজের পরের কেসেও বসবে।';
+const docDirty = () => { const b = $('#rqDocBody'); return !!(b && DG && b.innerHTML !== DG.saved); };
+async function docSave(quiet) {
+  const b = $('#rqDocBody'); if (!b || !DG || !ED || !canEdit(ED)) return false;
+  ED.docEd = ED.docEd || {}; ED.docEd[DOC] = makeSaved(ED, DG.gen, b.innerHTML);
+  const ok = await saveCase(ED); DG.saved = b.innerHTML; DG.mode = 'saved';
+  const st = $('#rqDocSt'); if (st) st.innerHTML = docSt('saved', 'এই কেসের সংরক্ষিত সংস্করণ');
+  if (!quiet) toast(ok ? 'সম্পাদনা সংরক্ষিত হয়েছে' : 'এই ডিভাইসে রাখা হলো — অনলাইনে গেলে পাঠানো হবে', !ok);
+  return true;
+}
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
   const en = key === 'wo' || key === 'noa', m = loadMargins(), pk = d.k;
-  const html = d.f(docCase(ED), stFor(ED, st));
-  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
-    ${mgHtml(m, pk)}<div class="hint">লেখার উপর ক্লিক করে সরাসরি সম্পাদনা করা যায়।</div>
+  const gen = d.f(docCase(ED), stFor(ED, st)), R = resolveDoc(ED, key, gen, Object.keys(CASES || {}).map(k => CASES[k])), html = R.html;
+  DG = {gen, mode: R.mode, saved: null};
+  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button>${canEdit(ED) ? '<button class="btn" data-act="rqDocSave" title="এই কেসের জন্য সম্পাদনা রাখা হবে; একই কাজের পরের কেসেও বসবে">সংরক্ষণ</button><button class="btn sm" data-act="rqDocReset" title="সম্পাদনা মুছে মূল টেমপ্লেট">মূল টেমপ্লেট</button>' : ''}<button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
+    ${mgHtml(m, pk)}<div class="hint" id="rqDocSt">${docSt(R.mode, R.note)}</div>
     <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
+  DG.saved = $('#rqDocBody').innerHTML;
   $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin(pk, i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, pk); }));
 }
 Object.assign(ACT, {
@@ -806,7 +820,20 @@ Object.assign(ACT, {
   },
   rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
   rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } { const k2 = calcCase(ED, loadSet()), ov = ED.apOv || {}, bad = Object.keys(ov).filter(x => k2.rule[x] && ov[x] !== k2.rule[x]); if (bad.length) toast('অনুমোদনকারী হাতে বদলানো — নিয়মের সাথে মেলে না (' + bad.map(x => ({quote: 'কোটেশন নোট', award: 'অনুমোদন নোট', bill: 'বিল নোট'})[x]).join(', ') + ')', true); } openDoc(el.dataset.d); },
-  rqDocBack: () => { closeModal(); drawEditor(); },
+  rqDocBack: async () => {
+    if (docDirty() && canEdit(ED)) { if (await confirmBox('সংরক্ষণ না করা সম্পাদনা আছে। সংরক্ষণ করবেন? (“বাতিল” চাপলে সম্পাদনা হারাবে)', 'সংরক্ষণ করুন')) await docSave(true); }
+    closeModal(); DG = null; drawEditor();
+  },
+  rqDocSave: async () => { await docSave(false); },
+  rqDocReset: async () => {
+    if (!ED || !canEdit(ED) || !DG) return;
+    if (!await confirmBox('মূল টেমপ্লেটে ফেরত যাবেন? এই কেসে এই নথির সব সম্পাদনা মুছে যাবে, আর আগের কেস থেকেও কিছু বসবে না। ফেরানো যাবে না।', 'হ্যাঁ, মূল টেমপ্লেট', true)) return;
+    ED.docEd = ED.docEd || {}; ED.docEd[DOC] = {plain: true, t: Date.now()};
+    const b = $('#rqDocBody'); if (b) b.innerHTML = DG.gen;
+    await saveCase(ED); DG.saved = b ? b.innerHTML : ''; DG.mode = 'plain';
+    const st = $('#rqDocSt'); if (st) st.innerHTML = docSt('plain', 'মূল টেমপ্লেট');
+    toast('মূল টেমপ্লেটে ফেরত গেছে');
+  },
   rqMkPur: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  readForm(); await autoVendors(ED); delete ED._new; await saveCase(ED); await ensureItems(ED); await makePurchase(ED, saveCase); drawEditor(); },
   rqSyncNow: async () => { readForm(); await saveCase(ED); const r = await syncCase(ED); toast(r.msg || 'মূল ক্রয় আগে থেকেই মিলে আছে', r.state === 'warn'); drawEditor(); },
   // মিলিয়ে দেখুন: নতুন ক্রয় ↔ ক্রয়ের ইতিহাস — যা analytics-এ ভুল বা অসম্পূর্ণ যাবে
@@ -842,6 +869,7 @@ Object.assign(ACT, {
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
+    if (DG && canEdit(ED) && (docDirty() || DG.mode === 'carried' || DG.mode === 'reapplied')) await docSave(true);   // যা ছাপা হলো সেটাই এই কেসে থাকবে
     printDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));
     const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' || DOC === 'wodc' || DOC === 'noa' ? 'wo' : ''; if (what) learn(ED, what);
     let ch = false;
