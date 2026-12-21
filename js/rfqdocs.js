@@ -8,7 +8,7 @@ import {budLookup} from './budget.js';
 import {findPlace, parentOf} from './places.js';
 import {effTitle, tg, tj, bab, nn, keOf, kr} from './wording.js';
 
-export const TL = {dgm: null, gm: 'মহাব্যবস্থাপক', dmd: 'উপ-ব্যবস্থাপনা পরিচালক', md: 'ব্যবস্থাপনা পরিচালক ও সিইও'};
+export const TL = {dgm: null, gm: 'মহাব্যবস্থাপক', dmd: 'উপ-ব্যবস্থাপনা পরিচালক', md: 'ব্যবস্থাপনা পরিচালক'};
 export const lvTitle = (lv, st) => (lv === 'dgm' ? st.incTitle : TL[lv]);
 const yearsTxt = m => { m = Number(m) || 0; if (!m) return ''; return m % 12 === 0 ? (m / 12) + (m / 12 === 1 ? ' year' : ' years') : m + ' months'; };
 const yearsBn = m => { m = Number(m) || 0; return m % 12 === 0 ? bnDig(m / 12) + ' বছর' : bnDig(m) + ' মাস'; };
@@ -102,7 +102,7 @@ export function carSigs(c, st, L) {
 }
 const chain = (c, st, lv) => {
   const L = baseSigs(c, st), ord = ['gm', 'dmd', 'md'], upto = lv === 'dgm' ? -1 : ord.indexOf(lv);
-  for (let i = 0; i <= upto; i++) L.push(st[ord[i]]);
+  for (let i = 0; i <= upto; i++) L.push((c && c.upSig && c.upSig[ord[i]] && c.upSig[ord[i]].name) ? c.upSig[ord[i]] : st[ord[i]]);
   return L.filter(s => s && s.name);
 };
 const enTbl = (rows, withTot) => `<table class="ds-t"><thead><tr><th>S/N</th><th>Items</th><th>Quantity</th><th>Unit Price</th><th>Total Price</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td class="c">${String(i + 1).padStart(2, '0')}</td><td>${esc(r.n)}${spHtml(r.lines)}</td><td class="c">${r.q} ${esc(r.u)}</td><td class="r">${enTk(r.r)}</td><td class="r">${enTk(r.q * r.r)}</td></tr>`).join('')}<tr><td colspan="4" class="r"><b>Total</b></td><td class="r"><b>${enTk(withTot)}</b></td></tr></tbody></table>`;

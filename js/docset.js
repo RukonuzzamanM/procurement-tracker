@@ -23,14 +23,14 @@ export const DEF = {
   dgm: {name: 'মোহাম্মদ দিদারুল আলম', desig: 'উপ-মহাব্যবস্থাপক', id: '১৪০৪', en: 'Mohammad Didarul Alam'},
   gm: {name: 'মোঃ ইছমাইল', desig: 'মহাব্যবস্থাপক', id: '১২০১'},
   dmd: {name: 'আবু মোঃ মোফাজ্জেল', desig: 'উপ-ব্যবস্থাপনা পরিচালক', id: ''},
-  md: {name: 'মোঃ কামরুজ্জামান খান', desig: 'ব্যবস্থাপনা পরিচালক ও সিইও', id: ''},
+  md: {name: 'মোঃ নুরুল হুদা', desig: 'ব্যবস্থাপনা পরিচালক', id: ''},
   incTitle: 'উপ-মহাব্যবস্থাপক (বিভাগীয় প্রধান)',
   rfqMax: 500000, billClause: 'পৃষ্ঠা নং-৪, ক্রমিক নং-৬ এর ধারা ক.৫', limit: 20000, limitC: 25000, gmLimit: 100000, dmdLimit: 200000, mdLimit: 2500000, dpmMax: 75000, warranty: 12, preAudit: 10000, ppr: '২০২৫',
   authority: '“অর্পিত আর্থিক ক্ষমতা-২০২১” (সংযুক্তি–১, পৃষ্ঠা-১, রাজস্ব ব্যয়, ক্রমিক নং-২)',
   head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '', headC: 'উপকরণ ও যন্ত্রপাতি (মূলধনী)', allocC: '', spentC: '', asOfC: '',
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
-export const loadSet = () => { const x = Object.assign({}, DEF, jget(KEY, {})); x.catOff = Object.assign({}, DEF.catOff, x.catOff || {}); ['offSol', 'offMat', 'carFirst'].forEach(k => { x[k] = Object.assign({}, DEF[k], x[k] || {}); }); return x; };
+export const loadSet = () => { const x = Object.assign({}, DEF, jget(KEY, {})); if (x.md && x.md.name === 'মোঃ কামরুজ্জামান খান') x.md = Object.assign({}, DEF.md); x.catOff = Object.assign({}, DEF.catOff, x.catOff || {}); ['offSol', 'offMat', 'carFirst'].forEach(k => { x[k] = Object.assign({}, DEF[k], x[k] || {}); }); return x; };
 // কিছু সেটিং বদলে মনে রাখা (এই কম্পিউটারের ব্রাউজারে)
 export const saveSetPatch = p => { const st = jget(KEY, {}); Object.keys(p).forEach(k => { st[k] = p[k]; }); jset(KEY, st); return loadSet(); };
 // ক্যাটাগরি/কেস অনুযায়ী নোট-প্রস্তুতকারী অফিসার (কেসে হাতে বাছা থাকলে সেটাই)

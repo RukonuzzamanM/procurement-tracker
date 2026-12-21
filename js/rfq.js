@@ -6,7 +6,7 @@ import {fold, attachVendorPick} from './vpick.js';
 import {loadVendors} from './data.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
-import {divBn} from './docset.js';
+import {divBn, saveSetPatch} from './docset.js';
 import {icon} from './xport.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, wordDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
@@ -415,6 +415,7 @@ const SDK = () => 'pt_sigdef_' + ((S.me && S.me.uid) || '');
 function sigDef() { try { const a = JSON.parse(localStorage.getItem(SDK()) || 'null'); return Array.isArray(a) && a.length ? a : null; } catch (e) { return null; } }
 const LVT = st => ({dgm: st.incTitle || 'ডিজিএম', gm: 'মহাব্যবস্থাপক (জিএম)', dmd: 'উপ-ব্যবস্থাপনা পরিচালক (ডিএমডি)', md: 'ব্যবস্থাপনা পরিচালক (এমডি)'});
 const UPS = {dgm: [], gm: ['gm'], dmd: ['gm', 'dmd'], md: ['gm', 'dmd', 'md']}, UPN = {gm: 'জিএম', dmd: 'ডিএমডি', md: 'এমডি'};
+const upOf = (c, st, l) => (c.upSig && c.upSig[l] && c.upSig[l].name) ? c.upSig[l] : (st[l] || {});
 function sigOwn() { if (!ED.sigs || !ED.sigs.length) ED.sigs = baseSigs(ED, stFor(ED, loadSet())).map(x => ({name: x.name, desig: x.desig || '', id: x.id || ''})); }
 function sigHtml(c) {
   const st = stFor(c, loadSet()), k = calcCase(c, st), L = baseSigs(c, st), own = !!(c.sigs && c.sigs.length), T = LVT(st);
@@ -427,7 +428,7 @@ function sigHtml(c) {
   const ov = c.apOv || {};
   const docs = D.map(d => {
     const [key, nm, ap, rule, kind] = d, man = !!ov[key];
-    const flow = kind === 'chain' ? `মূল ${dig(L.length)} জন${UPS[ap.lv].map(l => ' → ' + UPN[l]).join('')} · শেষজনের নিচে “অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য”`
+    const flow = kind === 'chain' ? `মূল ${dig(L.length)} জন${UPS[ap.lv].map(l => ' → ' + UPN[l] + ' (' + esc(upOf(c, st, l).name || '—') + ')').join('')} · শেষজনের নিচে “অনুগ্রহপূর্বক সদয় অনুমোদনের জন্য”`
       : k.pre ? `মূল ${dig(L.length)} জন · প্রাক-নিরীক্ষার সীমার ওপরে — অনুমোদনের লাইন নেই, নিচে প্রাক-নিরীক্ষা ফুটার` : `মূল ${dig(L.length)} জন · নোটে অনুমোদনকারী: <b>${esc(ap.title)}</b>`;
     return `<div style="padding:8px 0;border-top:1px solid var(--border,#ddd)"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">${esc(nm)}</b><span class="chip ${man ? 'warn' : 'info'}">${man ? 'হাতে বদলানো' : 'স্বয়ংক্রিয়'}</span>
       <select class="inp rq-apov" data-k="${key}" style="width:auto"><option value="">স্বয়ংক্রিয় (নিয়মে: ${esc(T[rule])})</option>${['dgm', 'gm', 'dmd', 'md'].map(l => `<option value="${l}"${ov[key] === l ? ' selected' : ''}>${esc(T[l])}</option>`).join('')}</select></div>
@@ -438,6 +439,9 @@ function sigHtml(c) {
     ${rows || '<div class="mut3">কেউ নেই — নিচে নাম যোগ করুন</div>'}
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="inp" id="rqSigAdd" placeholder="+ নাম বা আইডি লিখুন — কর্মকর্তা তালিকা থেকে সাজেশন" style="flex:1;min-width:240px">
     <button class="btn" data-act="rqSig" data-o="reset">ডিফল্টে ফেরান</button><button class="btn" data-act="rqSig" data-o="def" title="এই ক্রমটি আপনার নতুন কেসগুলোতে নিজে বসবে (এই ব্রাউজারে)">আমার ডিফল্ট রাখুন</button></div></div>
+    <div class="card" style="margin-top:12px"><b>উপরের স্তরের স্বাক্ষরকারী</b> <span class="mut sm">— টাকার অঙ্ক অনুযায়ী যে স্তর লাগবে সেই নাম নোটে বসে</span>
+    <div class="hint" style="margin:6px 0">নাম লিখতে শুরু করলে কর্মকর্তা তালিকা থেকে সাজেশন আসে। বদল শুধু এই কেসে লাগবে।<div class="row" style="gap:8px;margin-top:6px"><button class="btn sm" data-act="rqUp" data-o="def" title="এই তিনজনকে সব নতুন নোটের ডিফল্ট করে এই ব্রাউজারে রাখবে">এঁদের ডিফল্ট রাখুন</button>${c.upSig && Object.keys(c.upSig).length ? '<button class="btn sm" data-act="rqUp" data-o="reset">ডিফল্টে ফেরান</button>' : ''}</div></div>
+    ${['gm', 'dmd', 'md'].map(l => { const u = upOf(c, st, l), man = !!(c.upSig && c.upSig[l] && c.upSig[l].name); return `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b style="width:46px">${UPN[l]}</b><input class="inp rq-upn" data-l="${l}" value="${esc(u.name || '')}" placeholder="নাম" style="flex:1;min-width:200px"><input class="inp rq-upd" data-l="${l}" value="${esc(u.desig || '')}" placeholder="পদবি" style="flex:1;min-width:180px">${man ? '<span class="chip warn">এই কেসে বদলানো</span>' : ''}</div>`; }).join('')}</div>
     <div class="card" style="margin-top:12px"><b>এই কেসে নথিভিত্তিক রূপ</b> <span class="mut sm">— টাকার অঙ্ক অনুযায়ী ওপরের স্তর নিজে যোগ হয় (আগের নিয়ম)</span>${docs}</div>`;
 }
 function attachSig() {
@@ -461,6 +465,13 @@ function attachSig() {
     let o = findOff(v);
     if (!o) { const f = x => String(x || '').toLowerCase(), q = f(v), m = sigList().filter(x => f(x.nameBn).indexOf(q) >= 0 || f(x.contact).indexOf(q) >= 0 || f(x.code) === q); if (m.length === 1) o = m[0]._o; else if (m.length > 1) return toast('একাধিক মিলেছে — তালিকা থেকে একজন বাছুন', true); }
     put(o, v);
+  });
+  const setUp = (l, o) => { ED.upSig = Object.assign({}, ED.upSig); const cur = Object.assign({}, ED.upSig[l] || upOf(ED, stFor(ED, loadSet()), l)); ED.upSig[l] = Object.assign(cur, o); };
+  $$('#rqBody .rq-upd').forEach(inp => inp.addEventListener('change', () => { setUp(inp.dataset.l, {desig: inp.value.trim()}); drawEditor(); }));
+  $$('#rqBody .rq-upn').forEach(inp => {
+    const l = inp.dataset.l;
+    inp.addEventListener('change', () => { const v = inp.value.trim(); if (!v) return; const o = findOff(v); setUp(l, o ? {name: o.name || o.nameEn, desig: o.desig || '', id: o.sid || ''} : {name: v}); drawEditor(); });
+    loadOfficers().then(() => { if (inp.dataset.vp) return; inp.dataset.vp = '1'; attachVendorPick(inp, null, sigList, v => { const o = v._o; if (o) { setUp(l, {name: o.name || o.nameEn, desig: o.desig || '', id: o.sid || ''}); drawEditor(); } }); });
   });
   $$('#rqBody .rq-sigd').forEach(inp => inp.addEventListener('change', () => { sigOwn(); const i = Number(inp.dataset.i); if (ED.sigs[i]) ED.sigs[i].desig = inp.value.trim(); }));
   $$('#rqBody .rq-apov').forEach(sl => sl.addEventListener('change', () => { ED.apOv = Object.assign({}, ED.apOv); if (sl.value) ED.apOv[sl.dataset.k] = sl.value; else delete ED.apOv[sl.dataset.k]; if (!Object.keys(ED.apOv).length) delete ED.apOv; drawEditor(); }));
@@ -927,6 +938,9 @@ Object.assign(ACT, {
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
+  rqUp: el => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true); if (el.dataset.o === 'reset') delete ED.upSig;
+    else if (el.dataset.o === 'def') { const st = loadSet(), p = {}; ['gm', 'dmd', 'md'].forEach(l => { const u = upOf(ED, st, l); p[l] = {name: u.name || '', desig: u.desig || '', id: u.id || ''}; }); saveSetPatch(p); toast('এই তিনজন এখন থেকে সব নতুন নোটের ডিফল্ট (এই ব্রাউজারে)'); }
+    drawEditor(); },
   rqSig: el => {
     if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);
     const o = el.dataset.o, i = Number(el.dataset.i);
