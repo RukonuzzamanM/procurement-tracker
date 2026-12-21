@@ -5,6 +5,7 @@ import {loadSet} from './docset.js';
 import {calcCase} from './rfqdocs.js';
 import {findPlace, loadPlaces} from './places.js';
 import {ico} from './casecard.js';
+import {icon} from './xport.js';
 import {catName} from './catalog2.js';
 
 const MN = {cash: ['green', 'ডিপিএম'], dc: ['yellow', 'ডিসি'], rfq: ['blue', 'আরএফকিউ'], ltm: ['violet', 'এলটিএম'], otm: ['orange', 'ওটিএম']};
@@ -107,8 +108,9 @@ function caseHist(id) {
 }
 
 // ---- ৪. স্থান-কার্ড ও স্থান ----
+const PTONE = {green: 'green', yellow: 'amber', violet: 'purple', orange: 'coral', blue: 'blue'};
 export function placeCardsHtml(L) {
-  return `<div class="cards4">${PG.map(g => { const a = L.filter(r => r.g === g[0]); return `<div class="stat" data-act="dpType" data-g="${g[0]}" style="cursor:pointer"><div class="row" style="gap:8px;align-items:center"><span class="cc-hero cc-bgt-${g[3]}" style="width:36px;height:36px;border-radius:10px;flex:none">${ico(g[2], 20, 'var(--cc-' + g[3] + 'f)')}</span><div class="k" style="margin:0">${esc(g[1])}</div></div><div class="v">${dig(a.length)}</div><div class="s">${esc(money(sum(a)))}</div></div>`; }).join('')}</div>`;
+  return `<div class="xcs" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">${PG.map(g => { const a = L.filter(r => r.g === g[0]); return `<div class="xc xt-${PTONE[g[3]] || 'teal'}" role="button" tabindex="0" data-act="dpType" data-g="${g[0]}" aria-label="${esc(g[1])}: ${dig(a.length)}টি কাজ"><span class="xi-b">${icon(g[2], 26)}</span><span class="xc-t"><small>${esc(g[1])} · ${dig(a.length)}টি কাজ</small><b>${esc(money(sum(a)))}</b></span></div>`; }).join('')}</div>`;
 }
 function placesBody(g) {
   const L = fy(ROWS.filter(r => r.g === g)), by = {};
