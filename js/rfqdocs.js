@@ -93,7 +93,13 @@ const apPara = (ap, st, cap, what) => {
 };
 // স্বাক্ষর: নথি প্রস্তুতকারী → এসপিও → এজিএম → ডিজিএম → (জিএম → ডিএমডি → এমডি) অনুমোদনকারী পর্যন্ত
 // মূল স্বাক্ষরকারী: কেসে বাছাই করা থাকলে সেটি (ক্রমসহ), নইলে সেটিংসের ডিফল্ট
-export const baseSigs = (c, st) => ((c && c.sigs && c.sigs.length) ? c.sigs.map(x => ({name: x.name, desig: x.desig, id: x.id})) : [st.officer, st.spo, st.agm, st.dgm]).filter(s => s && s.name);
+export const baseSigs = (c, st) => ((c && c.sigs && c.sigs.length) ? c.sigs.map(x => ({name: x.name, desig: x.desig, id: x.id})) : carSigs(c, st, [st.officer, st.spo, st.agm, st.dgm])).filter(s => s && s.name);
+// গাড়ির নোট শুরু হয় নির্দিষ্ট প্রথম স্বাক্ষরকারী দিয়ে (সেটিংসে বদলানো যায়)
+export function carSigs(c, st, L) {
+  const f = st && st.carFirst; if (!c || c.cat !== 'car' || !f || !f.name) return L;
+  const k = s => String((s && s.name) || '').replace(/\s+/g, '');
+  return [{name: f.name, desig: f.desig || '', id: f.id || ''}].concat(L.filter(s => s && k(s) !== k(f)));
+}
 const chain = (c, st, lv) => {
   const L = baseSigs(c, st), ord = ['gm', 'dmd', 'md'], upto = lv === 'dgm' ? -1 : ord.indexOf(lv);
   for (let i = 0; i <= upto; i++) L.push(st[ord[i]]);

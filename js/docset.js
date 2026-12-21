@@ -12,6 +12,7 @@ const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || '
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ভরা বা নিষিদ্ধ — উপেক্ষা */ } };
 
 export const DEF = {
+  carFirst: {name: 'ফিয়েল হাসান', desig: 'অফিসার', id: '২১৯৭'},
   carLimit: 200000, carDgm: 25000, carGm: 100000, carMemo: 'ব্যাংকের পরিচালনা পর্ষদের স্মারক নম্বর-৩২০/২০২২ তারিখ জুলাই ২৫, ২০২২',
   noteOrg: 'বেসিক ব্যাংক পিএলসি', noteDept: 'সাধারণ সেবা বিভাগ, প্রধান কার্যালয়, ঢাকা',
   officer: {name: 'আশিকুর রহমান হিরা', desig: 'অফিসার (সিভিল)', id: '২১৬০'},
@@ -29,7 +30,9 @@ export const DEF = {
   head: 'মেরামত ও সংরক্ষণ', alloc: '', spent: '', asOf: '', headC: 'উপকরণ ও যন্ত্রপাতি (মূলধনী)', allocC: '', spentC: '', asOfC: '',
   ref: '53.09.0000.815.02.001.', delivery: 7,
 };
-export const loadSet = () => { const x = Object.assign({}, DEF, jget(KEY, {})); x.catOff = Object.assign({}, DEF.catOff, x.catOff || {}); ['offSol', 'offMat'].forEach(k => { x[k] = Object.assign({}, DEF[k], x[k] || {}); }); return x; };
+export const loadSet = () => { const x = Object.assign({}, DEF, jget(KEY, {})); x.catOff = Object.assign({}, DEF.catOff, x.catOff || {}); ['offSol', 'offMat', 'carFirst'].forEach(k => { x[k] = Object.assign({}, DEF[k], x[k] || {}); }); return x; };
+// কিছু সেটিং বদলে মনে রাখা (এই কম্পিউটারের ব্রাউজারে)
+export const saveSetPatch = p => { const st = jget(KEY, {}); Object.keys(p).forEach(k => { st[k] = p[k]; }); jset(KEY, st); return loadSet(); };
 // ক্যাটাগরি/কেস অনুযায়ী নোট-প্রস্তুতকারী অফিসার (কেসে হাতে বাছা থাকলে সেটাই)
 export const OFF_KEYS = ['officer', 'offSol', 'offMat'];
 export const officerFor = (c, st) => { const k = (c && c.offK && OFF_KEYS.indexOf(c.offK) >= 0) ? c.offK : ((st.catOff || {})[c && c.cat] || 'officer'); return st[k] && st[k].name ? st[k] : st.officer; };

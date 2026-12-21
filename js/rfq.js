@@ -10,7 +10,7 @@ import {divBn} from './docset.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
 import {loadSet, stFor, officerFor, printDocs, wordDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
-import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs, carAttTxt} from './rfqdocs.js';
+import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs, carSigs, carAttTxt} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {resolveDoc, makeSaved, workSig} from './docedit.js';
 import {loadPurchases, loadUsers} from './data.js';
@@ -163,7 +163,7 @@ export async function newCarCase(f) {
   CASES[c.id] = c; const ok = await saveCase(c); return {c, ok};
 }
 export async function saveCaseById(id, patch) { await loadCases(); const c = CASES[id]; if (!c) return false; Object.assign(c, patch); return saveCase(c); }
-function blank(cat) { const o = blank0(cat), u = sigDef(); if (u) o.sigs = u; return o; }
+function blank(cat) { const o = blank0(cat), u = sigDef(); if (u) o.sigs = cat === 'car' ? carSigs(o, loadSet(), u) : u; return o; }
 function blank0(cat) {
   const st = loadSet(), d = CATD[cat] || ['', ''];
   return {id: newId(), cat: cat || 'ac', method: 'rfq', cap: true, placeKind: 'branch', placeBn: '', placeEn: '', titleBn: d[0], titleEn: d[1], reqRef: '', reqDate: '', reason: '',

@@ -43,7 +43,7 @@ const nav = async () => (await import('./nav.js')).refresh();
 const tabBtn = (k, l) => `<button class="btn sm${FL.tab === k ? ' pri' : ''}" data-act="cvTab" data-t="${k}">${esc(l)}</button>`;
 async function cmpPage() {
   const C = await import('./complaint.js'), rows = await C.listHtml();
-  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="cmInfoNew" title="অভিযোগ ছাড়াই আরএফকিউ/এলটিএম/ওটিএম-এর খরচের তথ্য">+ আরএফকিউ/টেন্ডারের তথ্য</button><button class="btn pri" data-act="cmNew">+ নতুন অভিযোগ</button></div>
+  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="crNoteSet" title="গাড়ির নোটের অনুমোদন-সীমা, বার্ষিক সীমা ও প্রথম স্বাক্ষরকারী">নোটের সেটিংস</button><button class="btn" data-act="cmInfoNew" title="অভিযোগ ছাড়াই আরএফকিউ/এলটিএম/ওটিএম-এর খরচের তথ্য">+ আরএফকিউ/টেন্ডারের তথ্য</button><button class="btn pri" data-act="cmNew">+ নতুন অভিযোগ</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}</div>
     <div class="hint" style="margin-bottom:8px">অভিযোগ খুলুন → ছাপুন → চালক হাতে লিখে সই করবেন → ফেরত এলে “বিবরণ”-এ তুলুন → নগদ ক্রয় হলে “নগদ ক্রয়ে যান”; আরএফকিউ/এলটিএম/ওটিএম হলে “আরএফকিউ/টেন্ডার” থেকে শুধু তথ্য দিন।</div>
     <div class="tw" style="overflow:auto"><table class="tbl"><thead><tr><th>নং</th><th>তারিখ</th><th>গাড়ি</th><th>সংযুক্ত</th><th>চালক</th><th>অবস্থা</th><th></th></tr></thead><tbody id="cmBody">${rows}</tbody></table></div></div>`;
@@ -140,7 +140,23 @@ function mergeIn(d) {
   return {va, vu, da, du};
 }
 
+const NSF = [['carDgm', 'বিভাগীয় প্রধান (উপ-মহাব্যবস্থাপক) অনুমোদন করতে পারবেন — সর্বোচ্চ টাকা'], ['carGm', 'মহাব্যবস্থাপক (জিএম) পর্যন্ত — সর্বোচ্চ টাকা'], ['carLimit', 'প্রতি গাড়ির বার্ষিক মেরামত-রক্ষণাবেক্ষণ সীমা (টাকা)']];
 Object.assign(ACT, {
+  crNoteSet: async () => {
+    const {loadSet} = await import('./docset.js'), st = loadSet(), f = st.carFirst || {};
+    openModal(`<h3>গাড়ির নোটের সেটিংস</h3><div class="hint">এই কম্পিউটারের ব্রাউজারে মনে থাকে; নতুন গাড়ির নোটে বসবে। কোনো কেসে আলাদা স্বাক্ষরকারী লাগলে সেই কেসের “স্বাক্ষরকারী” ধাপে বদলান।</div>
+      ${NSF.map(([k, l]) => `<div class="fld"><label class="lbl" for="ns_${k}">${esc(l)}</label><input class="inp" id="ns_${k}" inputmode="numeric" value="${esc(String(st[k]))}"></div>`).join('')}
+      <div class="fld"><label class="lbl" for="ns_carMemo">বার্ষিক সীমার সূত্র (বোর্ড স্মারক)</label><input class="inp" id="ns_carMemo" value="${esc(st.carMemo || '')}"></div>
+      <div class="fld"><label class="lbl">গাড়ির নোটের প্রথম স্বাক্ষরকারী</label><div class="row" style="gap:6px"><input class="inp" id="ns_fn" value="${esc(f.name || '')}" placeholder="নাম"><input class="inp" id="ns_fd" value="${esc(f.desig || '')}" placeholder="পদবি"><input class="inp" id="ns_fi" value="${esc(f.id || '')}" placeholder="আইডি" style="max-width:90px"></div></div>
+      <div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn pri" data-act="crNoteSave">সংরক্ষণ</button></div>`);
+  },
+  crNoteSave: async () => {
+    const {saveSetPatch} = await import('./docset.js'), {num} = await import('./bn.js'), p = {}, v = id => (($('#' + id) || {}).value || '').trim();
+    for (let i = 0; i < NSF.length; i++) { const k = NSF[i][0], n = num(v('ns_' + k)); if (!(n > 0)) return toast('টাকার ঘরে সংখ্যা দিন', true); p[k] = n; }
+    if (p.carDgm > p.carGm) return toast('উপ-মহাব্যবস্থাপকের সীমা জিএম-এর সীমার বেশি হতে পারে না', true);
+    p.carMemo = v('ns_carMemo'); p.carFirst = {name: v('ns_fn'), desig: v('ns_fd'), id: v('ns_fi')};
+    saveSetPatch(p); closeModal(); toast('গাড়ির নোটের সেটিংস সংরক্ষিত');
+  },
   cvTab: el => { FL.tab = el.dataset.t; FL.sel = ''; FL._newV = null; FL._newD = null; nav(); },
   cvType: el => { FL.type = el.dataset.t; nav(); },
   cvSel: el => { FL.sel = el.dataset.id; FL._newV = null; redraw(); },
