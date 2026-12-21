@@ -12,7 +12,7 @@ import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, save
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
-import {resolveDoc, makeSaved} from './docedit.js';
+import {resolveDoc, makeSaved, workSig} from './docedit.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
@@ -70,7 +70,7 @@ function promptBox(label, def) {
 // পুরনো ডেটা settings/rfq-এর ভিতরে ছিল — পড়া হয় দুই জায়গা থেকেই, নতুনটা জেতে; সুযোগমতো নতুন জায়গায় সরিয়ে পুরনো থেকে মুছে দেওয়া হয়।
 // নতুন জায়গায় লেখার অনুমতি (Firestore Rules) না থাকলে আগের মতো পুরনো ডকুমেন্টেই লেখা হয়।
 let SPLIT = null;   // null = এখনো জানা নেই, true = rfqCases চালু, false = অনুমতি নেই
-const clean = c => { const o = JSON.parse(JSON.stringify(c)); delete o._base; delete o._nm; delete o._new; return o; };
+const clean = c => { const o = JSON.parse(JSON.stringify(c)); delete o._base; delete o._nm; delete o._new; delete o._autoB; return o; };
 export async function loadCases(force) {
   if (CASES && !force) return CASES;
   let legacy = {}, split = {}, ok = false;
@@ -133,6 +133,7 @@ export async function saveCase(c) {
     }
   }
   delete c._nm; c.t = Date.now();
+  try { if (c.bhead) { const hn = headOptions(c, calcCase(c, loadSet()).cap, new Date().getFullYear()).filter(o => o[0] === c.bhead)[0]; if (hn) c.bheadN = hn[1]; } else delete c.bheadN; } catch (e) { /* বাজেট না থাকলেও সেভ চলবে */ }
   if (!c.by && S.me) { const o = ownerUidOf(c); c.by = o || S.me.uid; c.byName = o && o !== S.me.uid ? uName(o) : ((S.profile && S.profile.name) || S.me.email || ''); }   // মালিক — একবারই বসে; পুরনো কেসে মূল ক্রয়ের মালিক
   // স্থানের নাম মূল রূপে রাখা ("…বিভাগের" → "…বিভাগ"); তালিকায় থাকলে তালিকার বানান ও ইংরেজি নাম
   if (c.placeBn) { const pl = findPlace(c.placeBn); c.placeBn = pl ? pl.bn : String(c.placeBn).trim().replace(/(শাখা|উপশাখা|বিভাগ|ইউনিট|কার্যালয়|ডিভিশন)(র|ের|\s*এর)$/, '$1'); if (pl && !c.placeEn) c.placeEn = pl.en; if (pl) c.placeKind = (pl.t === 'div' || pl.t === 'ho' || pl.t === 'bld' || pl.t === 'atm') ? 'ho' : 'branch'; } CASES[c.id] = c; if (c._base !== undefined) c._base = c.t;
@@ -221,7 +222,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'bmap', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -256,10 +257,31 @@ function hintEst(c) {
   else m = `মোট ${bnTk(e)} — ${bnTk(st.rfqMax)} এর বেশি: আরএফকিউ চলবে না (খোলা দরপত্র/e-GP)।`;
   return `${esc(m)}<br>কাজের অনুমোদন: <b>${esc(k.apQ.title)}</b>${k.apQ.over ? ' <span class="note">এমডির সীমার বেশি!</span>' : ''}`;
 }
+// ---- কাজ → বাজেট খাত (সেটিং কেসেই রাখা: bmap = 'work' | 'kind', bheadN = খাতের নাম) ----
+const kindKey = c => [c.cat || '', c.ckind || '', c.cap ? 1 : 0].join('|');
+const kindLabel = c => { const ck = c.cat === 'copier' && c.ckind ? (CK_KINDS.filter(x => x[0] === c.ckind)[0] || [, ''])[1].split(' — ').pop() : ''; return catName(c.cat) + (ck ? ' · ' + ck : '') + (c.cap ? ' · মূলধনী' : ' · রাজস্ব'); };
+function mappedHead(c) {
+  const all = Object.keys(CASES || {}).map(k => CASES[k]).filter(x => x && x.id !== c.id && x.bmap && x.bheadN).sort((a, b) => (b.t || 0) - (a.t || 0));
+  const ws = workSig(c), kk = kindKey(c);
+  const w = all.filter(x => x.bmap === 'work' && kindKey(x) === kk && workSig(x) === ws)[0];
+  if (w) return {n: w.bheadN, how: 'এই কাজের সেটিং'};
+  const d = all.filter(x => x.bmap === 'kind' && kindKey(x) === kk)[0];
+  return d ? {n: d.bheadN, how: 'এই ধরনের কাজের সেটিং'} : null;
+}
+function autoHead(c, cap) {
+  if (!c || c.bhead || c.bheadMan) return;
+  const m = mappedHead(c); if (!m) return;
+  const opts = headOptions(c, cap, new Date().getFullYear()), hit = opts.filter(o => o[1] === m.n)[0];
+  c._autoB = hit ? m.how + ' অনুযায়ী' : m.how + '-এর খাত “' + m.n + '” এই বাজেটে নেই';
+  if (hit) c.bhead = hit[0];
+}
 const brFlds = (c, k) => {
+  autoHead(c, k.cap);
   const lk = budLookup(c, k.cap, c.billNoteDate || c.awardDate || c.quoteDate || c.estDate || isoDate(new Date())), opts = headOptions(c, k.cap, new Date().getFullYear());
   if (lk || opts.length) {
-    const pick = sel('bhead', 'বাজেট খাত', c.bhead || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী)']].concat(opts));
+    const pick = sel('bhead', 'বাজেট খাত', c.bhead || '', [['', 'স্বয়ংক্রিয় (ধরন অনুযায়ী)']].concat(opts))
+      + sel('bmap', 'এই খাত কোথায় খাটবে', c.bmap || '', [['', 'শুধু এই কেসে'], ['work', 'এই কাজে সবসময় (একই আইটেম ও কাজ)'], ['kind', 'এই ধরনের সব কেসে — ' + kindLabel(c)]])
+      + (c._autoB ? `<span class="chip ${/নেই$/.test(c._autoB) ? 'warn' : 'ok'}" style="align-self:end">${esc(c._autoB)}</span>` : '');
     return `<div class="hint" style="margin-top:8px">বাজেট (${k.cap ? 'মূলধনী — সবার জন্য একটি' : c.placeKind === 'branch' ? esc(c.placeBn || 'শাখা') + '-এর রাজস্ব' : 'প্রধান কার্যালয়ের রাজস্ব'}): ${lk ? `<b>${esc(lk.head)}</b> · বরাদ্দ ${bnTk(Math.round(lk.alloc * 100000))} · এ পর্যন্ত খরচ ${bnTk(Math.round(lk.spent * 100000))}${lk.asOf ? ' (' + esc(lk.asOf) + ' পর্যন্ত)' : ''} · অবশিষ্ট ${bnTk(Math.round((lk.alloc - lk.spent) * 100000))}` : 'খাত বাছুন'}${lk && lk.warn.length ? `<br><span style="color:var(--warn)">⚠ ${lk.warn.map(esc).join(' · ')}</span>` : ''} — “বাজেট” পাতা থেকে বদলান।</div><div class="row" style="gap:8px;flex-wrap:wrap">${pick}</div>`;
   }
   const miss = budMissing(c, k.cap).map(esc).join(' ');
@@ -459,7 +481,7 @@ function bind() {
     if (el.dataset && (el.dataset.f === 'r' || el.dataset.f === 'n') && el.closest('.rq-it')) rowCmp(el.closest('.rq-it'));
     sync();
   });
-  b.addEventListener('change', ev => { const _pd = ED && ED.cdiv; readForm(); if (ED && (ev.target.id === 'rq_placeBn' || ev.target.id === 'rq_placeEn')) { const L = placeList(), bnEl = $('#rq_placeBn'), enEl = $('#rq_placeEn'); if (ev.target.id === 'rq_placeEn' && !bnEl.value.trim()) { const m = L.filter(x => x.en && x.en.toLowerCase() === enEl.value.trim().toLowerCase())[0]; if (m) bnEl.value = m.bn; } if (ev.target.id === 'rq_placeBn' && !enEl.value.trim()) { const m = L.filter(x => x.bn === bnEl.value.trim())[0]; if (m && m.en) enEl.value = m.en; } }
+  b.addEventListener('change', ev => { const _pd = ED && ED.cdiv; readForm(); if (ED && ev.target.id === 'rq_bhead') { ED.bheadMan = true; delete ED._autoB; } if (ED && (ev.target.id === 'rq_placeBn' || ev.target.id === 'rq_placeEn')) { const L = placeList(), bnEl = $('#rq_placeBn'), enEl = $('#rq_placeEn'); if (ev.target.id === 'rq_placeEn' && !bnEl.value.trim()) { const m = L.filter(x => x.en && x.en.toLowerCase() === enEl.value.trim().toLowerCase())[0]; if (m) bnEl.value = m.bn; } if (ev.target.id === 'rq_placeBn' && !enEl.value.trim()) { const m = L.filter(x => x.bn === bnEl.value.trim())[0]; if (m && m.en) enEl.value = m.en; } }
     if (ED && (ev.target.id === 'rq_placeBn' || ev.target.id === 'rq_placeEn')) { readForm(); const pk = placeKindOf(ED.placeBn); if (ED.placeBn.trim() && pk !== ED.placeKind) { ED.placeKind = pk; drawEditor(); return; } }
     if (ED && ED.cat === 'copier' && /^rq_(ckind|cdivT|cmachT)$/.test(ev.target.id)) { if (!copPick(ev.target)) return; copAuto(ev.target.id, _pd); drawEditor(); return; } if (ev.target.id === 'rq_method') { if (isDirect(ED) && String(ED.secPct) === '10') ED.secPct = 0; if (!isDirect(ED) && String(ED.secPct) === '0') ED.secPct = 10; drawEditor(); return; } if (ev.target.id === 'rq_cat') { const d = CATD[ED.cat]; if (d) { if (!$('#rq_titleBn').value || Object.keys(CATD).some(k => CATD[k][0] === $('#rq_titleBn').value)) $('#rq_titleBn').value = d[0]; if (!ED.titleEn || Object.keys(CATD).some(k => CATD[k][1] === ED.titleEn)) ED.titleEn = d[1]; readForm(); } if (ED.cat === 'copier' || $('#rq_ckind')) { drawEditor(); return; } } sync(); if (ev.target.id === 'rq_win') awardPane(ED); });
 }
@@ -722,7 +744,7 @@ async function docSave(quiet) {
   return true;
 }
 function openDoc(key) {
-  readForm(); const d = DOCS[key], st = loadSet(); DOC = key;
+  readForm(); const d = DOCS[key], st = loadSet(); DOC = key; try { autoHead(ED, calcCase(ED, st).cap); } catch (e) { /* — */ }
   const en = key === 'wo' || key === 'noa', m = loadMargins(), pk = d.k;
   const gen = d.f(docCase(ED), stFor(ED, st)), R = resolveDoc(ED, key, gen, Object.keys(CASES || {}).map(k => CASES[k])), html = R.html;
   DG = {gen, mode: R.mode, saved: null};
