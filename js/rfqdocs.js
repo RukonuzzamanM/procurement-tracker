@@ -83,7 +83,7 @@ const intro = c => {
 };
 export const isDirect = c => c.method === 'dc' || c.method === 'cash';
 export const isTender = c => c.method === 'ltm' || c.method === 'otm';
-export const methodName = c => (c.method === 'ltm' ? 'সীমিত দরপত্র পদ্ধতি (LTM)' : c.method === 'otm' ? 'উন্মুক্ত দরপত্র পদ্ধতি (OTM)' : c.method === 'cash' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : c.method === 'dc' ? 'সরাসরি ক্রয় (Direct Contracting)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
+export const methodName = c => (c.method === 'ltm' ? 'সীমিত দরপত্র পদ্ধতি (LTM)' : c.method === 'otm' ? 'উন্মুক্ত দরপত্র পদ্ধতি (OTM)' : c.method === 'cash' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : c.method === 'dc' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
 const hdr = (st, label, date) => `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">${esc(st.noteDept)}</div><div class="ds-h2"><b>${label}</b></div><div class="ds-date">${bnDate(date)}</div>`;
 const spHtml = lines => (lines || []).map(l => `<div class="ds-sp">${esc(l)}</div>`).join('');
 const apPara = (ap, st, cap, what) => {
@@ -136,7 +136,7 @@ export function quoteNoteHtml(c, st) {
   <p>${intro(c)}</p>
   <p>এতদপ্রেক্ষিতে, উক্ত ${NN(c).n === 'কাজ' ? 'কাজের' : 'আইটেম ক্রয়ের'} বিনির্দেশ ও প্রাক্কলন ব্যয় এতদসংগে সংযুক্ত করা হলো।</p>
   ${enTbl(rows, k.est)}
-  ${isTender(c) ? `<p>উল্লেখ্য যে, পিপিআর, ২০২৫ অনুযায়ী ${methodName(c)} ই-জিপি সিস্টেমের মাধ্যমে অনুসরণ করে ক্রয়কার্য নির্বাহ করা যায়।</p>` : `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>`}
+  ${isTender(c) ? `<p>উল্লেখ্য যে, পিপিআর, ২০২৫ অনুযায়ী ${methodName(c)} ই-জিপি সিস্টেমের মাধ্যমে অনুসরণ করে ক্রয়কার্য নির্বাহ করা যায়।</p>` : (c.method === 'dc' ? `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়; এক্ষেত্রে ই-জিপি সিস্টেমের প্রয়োজন নেই।</p>` : `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>`)}
   <p>উপর্যুক্ত ${NN(c).n === 'কাজ' ? 'কাজ' : 'ক্রয়ের কাজ'} পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ অনুযায়ী ${methodName(c)} অনুসরণ করে সম্পন্ন করা যেতে পারে।</p>
   <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
   <p>অতএব, ${methodName(c)} অনুসরণ করে ব্যাংকের ${place(c)} ${TG(c)} জন্য অনুমোদন করা যেতে পারে।</p>
