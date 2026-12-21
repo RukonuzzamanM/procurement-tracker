@@ -166,11 +166,11 @@ const statusHtml = () => {
 function rowsHtml() {
   const q = fold(FL.q), L = allItems(FL.cat).filter(it => !q || q.split(' ').every(x => fold(it.n + ' ' + (it.sp || []).join(' ')).indexOf(x) >= 0));
   L.sort((a, b) => (a.c === b.c ? fold(a.n).localeCompare(fold(b.n)) : a.c.localeCompare(b.c)));
-  if (!L.length) return `<tr><td colspan="7" class="mut3" style="text-align:center;padding:18px">কোনো আইটেম নেই। "+ নতুন আইটেম" দিন বা শুরুর ক্যাটালগ ফাইল ইম্পোর্ট করুন।</td></tr>`;
+  if (!L.length) return `<tr><td colspan="8" class="mut3" style="text-align:center;padding:18px">কোনো আইটেম নেই। "+ নতুন আইটেম" দিন বা শুরুর ক্যাটালগ ফাইল ইম্পোর্ট করুন।</td></tr>`;
   return L.map(it => {
     const st = stats(it), last = histOf(it, 1)[0];
     return `<tr class="click" data-act="catOpen" data-id="${esc(it.id)}"><td>${esc(it.n)}${it.bn ? `<div class="mut3 sm">নোটে: ${esc(it.bn)}</div>` : ''}${it.sub && it.sub.length ? `<div class="mut3 sm">সংযুক্ত: ${esc(it.sub.map(s => s.n).join('; '))}</div>` : ''}</td><td>${esc(catName(it.c))}</td><td>${esc(it.u || '')}</td>
-      <td class="num">${st ? esc(money(st.last)) : '—'}</td><td class="num sm">${st ? esc(money(st.min)) + ' – ' + esc(money(st.max)) + ' (' + dig(st.n) + ')' : '—'}</td><td class="sm">${last ? esc(last.v || SRC[last.s] || '') : ''}</td><td>${spark(it)}</td></tr>`;
+      <td class="num">${st ? esc(money(st.last)) : '—'}</td><td class="num sm">${st ? esc(money(st.min)) + ' – ' + esc(money(st.max)) + ' (' + dig(st.n) + ')' : '—'}</td><td class="sm">${last ? esc(last.v || SRC[last.s] || '') : ''}</td><td>${spark(it)}</td><td><button class="btn sm" data-act="catWr" data-id="${esc(it.id)}">কাজ ও দর</button></td></tr>`;
   }).join('');
 }
 export async function render() {
@@ -186,7 +186,7 @@ export async function render() {
   return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div><button class="btn sm" data-act="catCatAdd">+ ক্যাটাগরি</button></div><div id="catSync">${statusHtml()}</div></div>
     ${chips}<div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0">${sel}<input class="inp" id="catQ" placeholder="আইটেম খুঁজুন (নাম, ব্র্যান্ড, মডেল)" value="${esc(FL.q)}" style="flex:1;min-width:200px">
       <button class="btn pri" data-act="catNew">+ নতুন আইটেম</button>${bar('k:list')}<button class="btn" data-act="catImport">ইম্পোর্ট</button><button class="btn" data-act="catExport">এক্সপোর্ট</button><input type="file" id="catFile" accept=".json,application/json" hidden></div>
-    <div style="overflow:auto"><table class="tbl"><thead><tr><th>আইটেম</th><th>ক্যাটাগরি</th><th>একক</th><th class="num">শেষ দর</th><th class="num">সর্বনিম্ন – সর্বোচ্চ (বার)</th><th>শেষ সরবরাহকারী</th><th>ধারা</th></tr></thead><tbody id="catRows">${rowsHtml()}</tbody></table></div>
+    <div style="overflow:auto"><table class="tbl"><thead><tr><th>আইটেম</th><th>ক্যাটাগরি</th><th>একক</th><th class="num">শেষ দর</th><th class="num">সর্বনিম্ন – সর্বোচ্চ (বার)</th><th>শেষ সরবরাহকারী</th><th>ধারা</th><th></th></tr></thead><tbody id="catRows">${rowsHtml()}</tbody></table></div>
     <div class="hint" style="margin-top:8px">আইটেমে ক্লিক করলে স্পেসিফিকেশন, সংযুক্ত আইটেম, ওয়ারেন্টি ও দামের ইতিহাস দেখা ও বদলানো যায়। নতুন ক্রয়ের নথি ছাপলে নতুন আইটেম ও দর এখানে নিজে জমা হবে।</div></div>`;
 }
 export function after() {
@@ -233,12 +233,35 @@ function editHtml() {
     <input class="inp" id="ch_v" placeholder="কোম্পানি" style="flex:1;min-width:120px"><input class="inp" id="ch_r" inputmode="numeric" placeholder="দর" style="width:90px"><input class="inp" id="ch_q" inputmode="numeric" placeholder="সংখ্যা" style="width:70px"><input class="inp" id="ch_ref" placeholder="উপলক্ষ (শাখা/বিভাগ)" style="flex:1;min-width:120px"><button class="btn sm" data-act="catHAdd">+ দর যোগ</button></div>
   <div class="foot">${e._new ? '' : '<button class="btn" data-act="catDel" style="margin-right:auto;color:var(--danger,#b00)">আইটেম মুছুন</button>'}<button class="btn" data-act="modalClose">বন্ধ</button><button class="btn pri" data-act="catSave">সংরক্ষণ</button></div>`;
 }
+
+// ---- কাজ ও দর উইন্ডো (শুধু দেখা) ----
+let WR = {id: '', y: ''};
+function wrHtml() {
+  const it = DB.items[WR.id]; if (!it) return '';
+  const all = histOf(it), yrs = []; all.forEach(h => { const y = String(h.d || '').slice(0, 4); if (/^\d{4}$/.test(y) && yrs.indexOf(y) < 0) yrs.push(y); });
+  const L = all.filter(h => !WR.y || String(h.d || '').slice(0, 4) === WR.y), st = stats({h: L}), ageM = all[0] && /^\d{4}-/.test(all[0].d || '') ? Math.floor((Date.now() - new Date(all[0].d + 'T00:00:00').getTime()) / (30 * 864e5)) : 0;
+  const box = (l, v, c) => `<div style="background:var(--surface-1,#0b1430);border:1px solid var(--line,#1f2b52);border-radius:10px;padding:7px 10px"><small class="mut3">${l}</small><div style="font-size:16px;font-weight:500${c ? ';color:' + c : ''}">${v}</div></div>`;
+  const chip = (y, l) => `<button class="btn sm${WR.y === y ? ' pri' : ''}" data-act="catWrY" data-y="${y}">${l}</button>`;
+  const rows = L.map((h, i) => {
+    const prev = L[i + 1], r = Number(h.r), pr = prev ? Number(prev.r) : 0, df = pr > 0 && r > 0 ? Math.round((r - pr) / pr * 100) : null;
+    const cmp = df === null ? '—' : df > 0 ? `<span style="color:#f87171">▲ ${esc(dig(df))}%</span>` : df < 0 ? `<span style="color:#6ee7b7">▼ ${esc(dig(-df))}%</span>` : 'সমান';
+    return `<tr><td>${esc(dig(String(h.d || '').split('-').reverse().join('/')))}</td><td>${esc(h.ref || SRC[h.s] || '')}</td><td>${esc(h.v || '')}</td><td class="num">${esc(money(h.r))}</td><td class="num">${esc(dig(h.q || 1))}</td><td class="num">${cmp}</td></tr>`;
+  }).join('');
+  return `<div class="head"><b>${esc(it.n)} — কাজ ও দর</b></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0">${box('শেষ দর', st ? esc(money(st.last)) : '—')}${box('সর্বনিম্ন', st ? esc(money(st.min)) : '—', '#6ee7b7')}${box('সর্বোচ্চ', st ? esc(money(st.max)) : '—', '#f87171')}${box('গড় (' + (st ? esc(dig(st.n)) : '০') + ' বার)', st ? esc(money(st.avg)) : '—')}</div>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${chip('', 'সব')}${yrs.map(y => chip(y, esc(dig(y)))).join('')}<span style="margin-left:auto">${spark(it, 120, 26)}</span></div>
+  <div style="overflow:auto;max-height:46vh"><table class="tbl sm"><thead><tr><th>তারিখ</th><th>কাজ / স্থান</th><th>সরবরাহকারী</th><th class="num">দর</th><th class="num">সংখ্যা</th><th class="num">আগের দরের তুলনায়</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="mut3">এখনও কোনো দর নেই</td></tr>'}</tbody></table></div>
+  ${ageM >= 6 ? `<div class="note" style="margin-top:8px">⏳ শেষ দর ${esc(dig(ageM))} মাসের পুরনো — বাজার দর যাচাই করুন</div>` : ''}
+  <div class="foot"><button class="btn" data-act="catOpen" data-id="${esc(it.id)}" style="margin-right:auto">আইটেম সম্পাদনা</button><button class="btn" data-act="modalClose">বন্ধ</button></div>`;
+}
 function openEdit(it, isNew) { EDIT = JSON.parse(JSON.stringify(it)); EDIT._new = !!isNew; EDIT._oid = it.id; openModal(editHtml(), true); }
 const redraw = () => { const m = $('#modalBack .modal'); if (m) { m.innerHTML = editHtml(); } };
 
 Object.assign(ACT, {
   catFilter: el => { FL.cat = el.dataset.c; refresh(); },
   catNew: () => { openEdit(Object.assign(blank(FL.cat || 'other', ''), {id: ''}), true); },
+  catWr: el => { WR = {id: el.dataset.id, y: ''}; if (DB.items[WR.id]) openModal(wrHtml(), true); },
+  catWrY: el => { WR.y = el.dataset.y; const m = document.querySelector('#modalBack .modal, #modalBack > div'); if (m) m.innerHTML = wrHtml(); },
   catOpen: el => { const it = DB.items[el.dataset.id]; if (it) openEdit(it, false); },
   catHAdd: () => {
     readForm();
