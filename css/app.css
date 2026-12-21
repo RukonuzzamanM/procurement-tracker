@@ -673,3 +673,29 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .mx-lg{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--ink2);margin-top:10px;flex-wrap:wrap}.mx-lg i{display:inline-block;width:14px;height:14px;min-width:0;padding:0;vertical-align:-2px;margin-right:4px}
 @media(max-width:700px){.bd-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.bh-h{grid-template-columns:40px minmax(0,1fr) 18px}.bh-h .bh-g,.bh-h .cx-t{display:none}.bh-mons{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-seg{flex-direction:column}}
 @media print{.bd-more,.bd-all,.bd-add,.bd-seg,.bd-pick{display:none!important}.bh-m{display:block!important}}
+/* v1.56 বাজেট সতর্কতা-রিবন */
+.bd-rb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 14px;border-radius:11px;margin-bottom:12px;cursor:pointer;border:1px solid var(--warn);background:var(--warn-bg);color:var(--ink);animation:rbIn .45s ease both}
+.bd-rb.bad{border-color:var(--bad);background:linear-gradient(90deg,rgba(239,91,91,.2),rgba(232,169,58,.14))}
+.bd-rbd{width:9px;height:9px;border-radius:50%;background:var(--bad);flex:none;animation:rbPulse 2s ease-in-out infinite}
+.bd-rb.warn .bd-rbd{background:var(--warn)}
+.bd-rbo{font-weight:600;color:var(--bad)}.bd-rbw{color:var(--warn)}.bd-rbl{color:var(--ink2)}
+.bd-rbg{font-size:13px;color:var(--ink2)}
+.bd-rbx{background:transparent;border:0;color:var(--ink2);cursor:pointer;padding:2px 8px;font-size:14px}
+@keyframes rbIn{from{transform:translateY(-100%);opacity:0}to{transform:none;opacity:1}}
+@keyframes rbPulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.bd-rb,.bd-rbd{animation:none}}
+.sg-ov{position:fixed;inset:0;z-index:900;background:rgba(5,9,18,.55);display:flex;align-items:flex-start;justify-content:center;padding:60px 14px 14px}
+.sg-ov[hidden]{display:none}
+.sg-pn{width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.4)}
+.sg-top{padding:14px 16px;border-bottom:1px solid var(--line)}
+.sg-tabs{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.sg-tabs button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:4px 11px;font-size:13px;cursor:pointer}
+.sg-tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.sg-list{overflow:auto;padding:6px 10px 10px}
+.sg-h{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;cursor:pointer;margin-top:6px}
+.sg-h:hover,.sg-h:focus{background:rgba(109,140,255,.16);outline:0}
+.sg-go{color:var(--acc);font-size:12px}
+.sg-l{display:flex;justify-content:space-between;gap:10px;padding:2px 8px 2px 22px;font-size:13px;color:var(--ink2)}
+.sg-bad{color:var(--bad)}.sg-warn{color:var(--warn)}
+.sg-ft{padding:9px 16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px}
+@media print{.bd-rb,.sg-ov{display:none!important}}

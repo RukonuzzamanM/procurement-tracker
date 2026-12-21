@@ -110,15 +110,50 @@ export function budSummary(y) {
   Object.keys(o.br).forEach(b => add(o.br[b].name || 'শাখা', 'br:' + b, o.br[b].h));
   return out;
 }
-// বাজেট পাতার উপরের সতর্কতা: বরাদ্দ ৮৫%+ বা ছাড়িয়েছে, আর আগের মাসের খরচ এখনো বসানো হয়নি
-function budWarn(y) {
+// বাজেট পাতার সতর্কতা-রিবন: ৮৫%+ বা ছাড়িয়েছে, আর আগের মাসের খরচ এখনো বসানো হয়নি
+function sigData(y) {
   const now = new Date(), cy = String(now.getFullYear()), pm = now.getMonth(); // pm = আগের মাসের নম্বর (১–১২), জানুয়ারিতে ০
-  const L = budSummary(y).filter(x => x.alloc > 0), over = L.filter(x => x.pct > 100), near = L.filter(x => x.pct >= 85 && x.pct <= 100);
+  const L = budSummary(y).filter(x => x.alloc > 0), over = L.filter(x => x.pct > 100).sort((a, b) => b.pct - a.pct), near = L.filter(x => x.pct >= 85 && x.pct <= 100).sort((a, b) => b.pct - a.pct);
   const late = String(y) === cy && pm >= 1 ? L.filter(x => !(x.h.m && has(x.h.m[pm]))) : [];
-  if (!over.length && !near.length && !late.length) return '';
-  const li = (cls, x, why) => `<li><span class="chip ${cls}">${why}</span> ${esc(x.label)}</li>`;
-  return `<div class="note bw" style="margin-bottom:12px"><b>বাজেট সতর্কতা</b><ul style="margin:4px 0 0 18px;padding:0">${over.map(x => li('bad', x, 'ছাড়িয়েছে ' + bn(x.pct) + '%')).join('')}${near.map(x => li('warn', x, bn(x.pct) + '% খরচ')).join('')}${late.length ? `<li>${esc(MON[pm - 1])} মাসের শেষ পর্যন্ত খরচ বসানো হয়নি: ${late.map(x => esc(x.label)).join(', ')} — না বসালে নোটে আগের মাসের সংখ্যা যাবে।</li>` : ''}</ul></div>`;
+  return {over, near, late, pm};
 }
+let RBX = '', SG = {tab: 'over', q: ''};
+function budWarn(y) {
+  const D = sigData(y), n = D.over.length, w = D.near.length, l = D.late.length;
+  if (!n && !w && !l) return '';
+  const key = y + ':' + n + ':' + w + ':' + l; if (RBX === key) return '';
+  const parts = [n ? `<b class="bd-rbo">${bn(n)}টি খাতের বাজেট ছাড়িয়েছে</b>` : '', w ? `<span class="bd-rbw">${n ? '· ' : ''}${bn(w)}টি সতর্ক (৮৫%+)</span>` : '', l ? `<span class="bd-rbl">${n || w ? '· ' : ''}${bn(l)}টির খরচ বসানো বাকি</span>` : ''].join(' ');
+  return `<div class="bd-rb ${n ? 'bad' : 'warn'}" id="bRb" data-act="budSig" data-key="${esc(key)}" role="button" tabindex="0" aria-label="বাজেট সতর্কতা, বিস্তারিত দেখুন"><span class="bd-rbd"></span>${parts}<span class="sp"></span><span class="bd-rbg">বিস্তারিত দেখুন ›</span><button class="bd-rbx" data-act="budSigHide" data-key="${esc(key)}" aria-label="লুকান" title="লুকান">✕</button></div>`;
+}
+function sigPanel() {
+  const D = sigData(YR), q = SG.q.trim().toLowerCase(), cnt = {over: D.over.length, near: D.near.length, late: D.late.length};
+  const src = D[SG.tab] || [], G = {}, O = [];
+  src.forEach(x => {
+    const nm = secName(x.sec), hn = x.h.n || '';
+    if (q && (nm + ' ' + hn).toLowerCase().indexOf(q) < 0) return;
+    if (!G[x.sec]) { G[x.sec] = {n: nm, r: []}; O.push(x.sec); }
+    G[x.sec].r.push({hn, x});
+  });
+  const tone = SG.tab === 'over' ? 'bad' : SG.tab === 'near' ? 'warn' : '';
+  const tabs = [['over', 'ছাড়িয়েছে'], ['near', '৮৫%+'], ['late', 'খরচ বসানো বাকি']].map(t => `<button class="${SG.tab === t[0] ? 'on' : ''}" data-act="budSigTab" data-t="${t[0]}">${t[1]} · ${bn(cnt[t[0]])}</button>`).join('');
+  const rows = O.length ? O.map(k => { const g = G[k]; return `<div class="sg-g"><div class="sg-h" role="button" tabindex="0" data-act="budSigGo" data-k="${esc(k)}"><b>${esc(g.n)}</b><span class="sp"></span><span class="sg-go">বাজেট খুলুন ›</span></div>${g.r.map(r => `<div class="sg-l"><span>${esc(r.hn)}</span><span class="${tone ? 'sg-' + tone : 'mut3'}">${SG.tab === 'late' ? esc(MON[D.pm - 1]) + ' বাকি' : (SG.tab === 'over' ? 'ছাড়িয়েছে ' : '') + bn(r.x.pct) + '%'}</span></div>`).join('')}</div>`; }).join('') : '<div class="mut3" style="padding:16px;text-align:center">কিছু মেলেনি</div>';
+  return `<div class="sg-pn" role="dialog" aria-label="বাজেট সতর্কতার বিস্তারিত"><div class="sg-top"><div class="row" style="gap:8px"><b style="font-size:16px">বাজেট সতর্কতা — ${bn(YR)}</b><span class="sp"></span><button class="btn sm" data-act="budSigX" aria-label="বন্ধ">✕</button></div><div class="sg-tabs">${tabs}</div><input class="inp" id="sgQ" placeholder="শাখার নাম বা খাত লিখে খুঁজুন…" value="${esc(SG.q)}" autocomplete="off" style="width:100%;margin-top:10px"></div><div class="sg-list" id="sgList">${rows}</div><div class="sg-ft">শাখার নামে চাপলে সেই শাখার বাজেট খুলবে</div></div>`;
+}
+function secName(sec) {
+  if (sec === 'cap') return 'মূলধনী বাজেট';
+  if (sec === 'ho') return HO_N;
+  const o = yearOf(YR), id = sec.slice(3), b = o && o.br && o.br[id];
+  return b ? brTitle(b.name || 'শাখা') : 'শাখা';
+}
+function sigOpen() {
+  let ov = document.getElementById('bSig');
+  if (!ov) { ov = document.createElement('div'); ov.id = 'bSig'; ov.className = 'sg-ov'; document.body.appendChild(ov); ov.addEventListener('click', e => { if (e.target === ov) sigClose(); }); }
+  ov.innerHTML = sigPanel(); ov.hidden = false;
+  const q = document.getElementById('sgQ');
+  if (q) q.addEventListener('input', () => { SG.q = q.value; const l = document.getElementById('sgList'), t = document.createElement('div'); t.innerHTML = sigPanel(); const nl = t.querySelector('#sgList'); if (l && nl) l.innerHTML = nl.innerHTML; });
+}
+function sigClose() { const ov = document.getElementById('bSig'); if (ov) ov.hidden = true; }
+document.addEventListener('keydown', ev => { const ov = document.getElementById('bSig'); if (ov && !ov.hidden && ev.key === 'Escape') { ev.stopImmediatePropagation(); sigClose(); } else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.getAttribute && ['bRb'].indexOf(ev.target.id) >= 0) { ev.preventDefault(); sigOpen(); } else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.classList && ev.target.classList.contains('sg-h')) { ev.preventDefault(); ev.target.click(); } }, true);
 
 // নতুন ক্রয়ের "স্থান" তালিকার জন্য: বাজেট পাতার শাখাগুলো {bn, en}
 export function budPlaces() {
@@ -217,16 +252,15 @@ export async function render() {
     <button class="btn sm bd-all" data-act="budAll">${icon('grid', 15)} সব শাখা একনজরে</button><button class="btn sm pri" data-act="budEbm" title="EBM-এর “ক্রয় ট্র্যাকারের ফাইল” দিন">EBM থেকে আমদানি</button><input type="file" id="budEbmFile" accept=".json,application/json" hidden>
     <details class="bd-more"><summary class="btn sm">আরও ▾</summary><div class="bd-menu"><button data-act="budNewYear">নতুন বছর যোগ</button><button data-act="budCopyPrev">গত বছরের খাত কপি</button><button data-act="budImpLocal">এই ডিভাইসের পুরোনো শাখা-বাজেট আমদানি</button>${isBr ? '<button data-act="budCopyHeads">প্রধান কার্যালয়ের খাতগুলো কপি</button><button class="dng" data-act="budDelBranch">এই শাখার বাজেট মুছুন</button>' : ''}</div></details></div>`;
   const err = LOADERR ? `<div class="err" style="margin-bottom:10px">বাজেট লোড করা যায়নি (${esc(LOADERR)})। ইন্টারনেট/লগইন বা অনুমতি দেখুন।</div>` : '';
-  if (FL.all) return `<div class="bd">${head}${err}<div class="row" style="margin-top:12px;gap:10px"><button class="btn sm" data-act="budBack">← বাজেটে ফিরুন</button><b style="font-size:16px">সব শাখার পরিচালন বাজেট — ${bn(YR)}</b><div style="flex:1;min-width:200px;max-width:340px;margin-left:auto"><input class="inp" id="bFq" placeholder="স্থান খুঁজুন…" value="${esc(FL.q)}" autocomplete="off" style="width:100%"></div></div><div id="bMx">${matrixHtml()}</div></div>`;
+  if (FL.all) return `<div class="bd">${budWarn(YR)}${head}${err}<div class="row" style="margin-top:12px;gap:10px"><button class="btn sm" data-act="budBack">← বাজেটে ফিরুন</button><b style="font-size:16px">সব শাখার পরিচালন বাজেট — ${bn(YR)}</b><div style="flex:1;min-width:200px;max-width:340px;margin-left:auto"><input class="inp" id="bFq" placeholder="স্থান খুঁজুন…" value="${esc(FL.q)}" autocomplete="off" style="width:100%"></div></div><div id="bMx">${matrixHtml()}</div></div>`;
   const ttl = FL.tab === 'cap' ? 'মূলধনী বাজেট — ' + bn(YR) : (FL.pl === 'ho' ? 'প্রধান কার্যালয়ের' : curName() + '-এর') + ' রাজস্ব বাজেট — ' + bn(YR);
   const sub = FL.tab === 'cap' ? 'প্রধান কার্যালয় ও সব শাখার জন্য একটিই বাজেট' : FL.pl === 'ho' ? 'প্রধান কার্যালয় ও বিভাগের খরচ এই বাজেট থেকে' : 'শুধু এই শাখার নিজস্ব খরচ';
   const ids = Object.keys(map);
-  return `<div class="bd">${head}${err}
+  return `<div class="bd">${budWarn(YR)}${head}${err}
     <div class="bd-seg"><button class="${FL.tab === 'cap' ? 'on' : ''}" data-act="budTab" data-t="cap">${icon('bank', 16)} মূলধনী বাজেট <small>· সবার জন্য একটি</small></button><button class="${FL.tab === 'op' ? 'on' : ''}" data-act="budTab" data-t="op">${icon('building', 16)} পরিচালন (রাজস্ব) বাজেট <small>· স্থান অনুযায়ী</small></button></div>
     ${FL.tab === 'op' ? `<div class="bd-pick"><div class="mut3 sm" style="margin-bottom:4px">কোন স্থানের বাজেট দেখবেন? নামের কয়েকটি অক্ষর লিখুন</div><div class="bd-sb"><input class="inp" id="bPq" value="${esc(FL.pl === 'ho' ? HO_N : curName())}" autocomplete="off" aria-label="স্থান খুঁজুন" style="width:100%"><div class="bd-dd" id="bDd" hidden></div></div></div>` : ''}
     <div class="bd-scope"><span class="gi xt-indigo" style="width:46px;height:46px">${icon(FL.tab === 'cap' || FL.pl === 'ho' ? 'bank' : 'store', 24)}</span><div><div class="bd-st">${esc(ttl)}</div><div class="mut sm">${sub}</div></div><span class="sp"></span><span class="chip">${FL.tab === 'cap' ? 'সব স্থান' : FL.pl === 'ho' ? 'প্রধান কার্যালয়' : 'শাখা'}</span></div>
     <div class="bd-kpi" id="bKpi">${kpiInner(map)}</div>
-    ${budWarn(YR)}
     <div id="bList">${ids.length ? ids.map(i => headCard(sec, i, map[i])).join('') : `<div class="mut3" style="padding:14px;text-align:center">কোনো খাত নেই — নিচের বোতামে খাত যোগ করুন।</div>`}</div>
     <button class="btn bd-add" data-act="budAddHead" data-sec="${esc(sec)}">+ ${FL.tab === 'cap' ? 'মূলধনী' : FL.pl === 'ho' ? 'প্রধান কার্যালয়ের' : 'এই শাখার'} খাত যোগ করুন</button>
     <div class="hint" style="margin-top:10px">খাতের সারি চাপলে মাসওয়ারি ঘর খোলে। মাসের ঘরে ওই মাসের শেষ পর্যন্ত মোট খরচ (লক্ষ টাকায়) বসান; পরিবর্তন নিজে থেকেই সংরক্ষিত হয়। নোটে আগের মাসের শেষ পর্যন্ত খরচ আসে।</div></div>`;
@@ -283,6 +317,15 @@ Object.assign(ACT, {
   budTab: el => { FL.tab = el.dataset.t === 'op' ? 'op' : 'cap'; refresh(); },
   budAll: () => { FL.all = true; refresh(); },
   budBack: () => { FL.all = false; refresh(); },
+  budSig: () => sigOpen(),
+  budSigHide: (el, ev) => { if (ev) ev.stopPropagation(); RBX = el.dataset.key; const r = document.getElementById('bRb'); if (r) r.remove(); },
+  budSigX: () => sigClose(),
+  budSigTab: el => { SG.tab = el.dataset.t; sigOpen(); },
+  budSigGo: el => {
+    const k = el.dataset.k; sigClose(); FL.all = false;
+    if (k === 'cap') FL.tab = 'cap'; else { FL.tab = 'op'; FL.pl = k === 'ho' ? 'ho' : k.slice(3); }
+    refresh();
+  },
   budOpen: el => { const c = el.closest('.bh'); if (!c) return; const on = c.classList.toggle('open'); FL.open[c.dataset.h] = on; },
   budPick: el => {
     const k = el.dataset.k, o = yearOf(YR, true);
