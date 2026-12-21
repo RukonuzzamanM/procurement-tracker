@@ -70,9 +70,10 @@ Object.assign(ACT, {
   pDoc: async el => {
     const p = S.purchases.find(x => x.id === el.dataset.p), d = DOCS[el.dataset.k]; if (!p || !d) return;
     await loadVendors();
-    openModal(`<div class="docbar"><b>${esc(t(d[0]))}</b><span class="sp"></span><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button><button class="btn pri" data-act="docPrint">${esc(t('rep.print'))}</button></div><div class="docpage" id="docPage">${d[1](p)}</div>`, true);
+    openModal(`<div class="docbar"><b>${esc(t(d[0]))}</b><span class="sp"></span><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button><button class="btn" data-act="docWord" data-n="${esc(t(d[0]) + ' ' + (p.code || ''))}">Word (.doc)</button><button class="btn pri" data-act="docPrint">${esc(t('rep.print'))}</button></div><div class="docpage" id="docPage">${d[1](p)}</div>`, true);
     $('.modal').classList.add('docmodal');
   },
+  docWord: async el => { const b = $('#docPage'); if (!b) return; (await import('./docset.js')).wordDocs([{k: 'fad', cls: 'docpage', html: b.innerHTML}], el.dataset.n); },
   docPrint: () => {
     document.body.classList.add('print-doc');
     window.addEventListener('afterprint', () => document.body.classList.remove('print-doc'), {once: true});

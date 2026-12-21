@@ -321,7 +321,7 @@ export function openDocs(ctx, which) {
   const items = (CX.items && CX.items.length ? CX.items : [{desc: '', qty: 1, rate: ''}]);
   const title = SHOW.map(k => DOCN[k].replace(/ \(.*\)/, '')).join(' + ');
   openModal(`<div class="docbar"><b>${esc(title)}</b><span class="sp"></span><button class="btn" data-act="dsBack">← ফিরে যান</button><button class="btn" data-act="dsSet">সেটিংস (স্বাক্ষরকারী ইত্যাদি)</button><button class="btn" data-act="modalClose">${esc(t('btn.close'))}</button></div>
-    <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>${/^machine:/.test(CX.src || '') ? `<button class="btn" data-act="dsMkPur" title="ক্রয় ট্র্যাকারের মূল তালিকায় নতুন DPM ক্রয় তৈরির ফর্ম খোলে (আপনি যাচাই করে সংরক্ষণ করবেন)">মূল ক্রয় (DPM) তৈরি করুন</button>` : ''}
+    <div class="ds-form"><div class="ds-act">${SHOW.length > 1 ? `<button class="btn pri" data-act="dsPrint" data-k="all">এক ক্লিকে সব ছাপুন</button>` : ''}${SHOW.map(k => `<button class="btn ${SHOW.length === 1 ? 'pri' : ''}" data-act="dsPrint" data-k="${k}">${esc(DOCN[k])} ছাপুন</button>`).join('')}<button class="btn" data-act="dsWord" title="Word 97-2003 ফাইল (.doc)">Word (.doc)</button><button class="btn" data-act="dsLearn" title="নতুন নাম ও দর ক্যাটালগে জমা">ক্যাটালগে জমা</button>${/^machine:/.test(CX.src || '') ? `<button class="btn" data-act="dsMkPur" title="ক্রয় ট্র্যাকারের মূল তালিকায় নতুন DPM ক্রয় তৈরির ফর্ম খোলে (আপনি যাচাই করে সংরক্ষণ করবেন)">মূল ক্রয় (DPM) তৈরি করুন</button>` : ''}
         ${CX.key ? `<span class="chip ok">${SAVED ? 'সংরক্ষিত খসড়া ফিরে এসেছে' : 'নিজে থেকে সংরক্ষিত হয়'}</span><button class="btn sm" data-act="dsDraftClear" title="খসড়া মুছে ক্রয়ের মূল তথ্য থেকে নতুন করে শুরু">নতুন করে শুরু</button>` : ''}<span class="mut3 sm">প্রিন্ট ডায়ালগে "Margins: Default" রাখুন; কাগজের আকার আপনা-আপনি ঠিক হবে। ছাপলে নতুন নাম ও দর নিজে থেকে ক্যাটালগে জমা হয়।</span></div>
       <div class="ds-grid">${fld}
       <div class="fld"><label class="lbl" for="ds_kind">কাজের ধরন</label><select class="sel" id="ds_kind"><option value="parts">যন্ত্রাংশ পরিবর্তন</option><option value="toner">টোনার</option><option value="machine">ফটোকপিয়ার মেশিন ক্রয়</option></select></div>
@@ -374,6 +374,94 @@ export function printDocs(list) {
   window.addEventListener('afterprint', done, {once: true});
   window.print();
 }
+// ---- Word (.doc) ডাউনলোড: ছাপার মতোই নথি, Word 97-2003-এ খোলে (Windows 7-এর Word সহ) ----
+// list = printDocs-এর মতোই [{k, cls, html}]; প্রতিটি অংশ নিজের কাগজ (লিগ্যাল/A4) ও মার্জিনে আলাদা সেকশন
+const BN_FF = 'font-family:Vrinda;mso-bidi-font-family:Vrinda', EN_FF = 'font-family:"Times New Roman";mso-bidi-font-family:Vrinda';
+function docCss() {
+  const out = [];
+  Array.prototype.forEach.call(document.styleSheets, sh => {
+    let rules = null; try { rules = sh.cssRules; } catch (e) { rules = null; }
+    if (!rules) return;
+    Array.prototype.forEach.call(rules, r => { if (r.type === 1 && /\.ds-|\.enw|\.cmp-|\.dt\b|\.dsv|\.docpage/.test(r.selectorText || '')) out.push(r.cssText); });
+  });
+  return out.join('\n').replace(/font-family:[^;}]*(Kalpurush|Vrinda|SolaimanLipi|Noto Sans Bengali)[^;}]*/g, BN_FF).replace(/font-family:\s*"Times New Roman"[^;}]*/g, EN_FF)
+    .replace(/(zoom|outline|box-shadow|transform|user-select|cursor)\s*:[^;}]*;?/g, '');
+}
+// ছাপার CSS (grid/flex/শ্রেণি-নির্বাচক) Word বোঝে না — তাই ব্রাউজারে বসিয়ে মাপা স্টাইল প্রতিটি উপাদানে লিখে দেওয়া হয়
+const pt = px => (Math.round(parseFloat(px) * 0.75 * 10) / 10) + 'pt';
+function inlineForWord(html, cls, fsz, wmm) {
+  const host = document.createElement('div');
+  host.style.cssText = `position:absolute;left:-10000px;top:0;width:${wmm}mm;background:#fff`;
+  host.innerHTML = `<div class="${cls}" style="font-size:${fsz}pt">${html}</div>`;
+  document.body.appendChild(host);
+  const root = host.firstChild, all = Array.prototype.slice.call(root.querySelectorAll('*'));
+  all.forEach(el => {
+    const c = getComputedStyle(el), st = [];
+    if (/^(script|style)$/i.test(el.tagName)) return;
+    ['top', 'right', 'bottom', 'left'].forEach(sd => { const w = parseFloat(c['border-' + sd + '-width']); if (w > 0 && c['border-' + sd + '-style'] !== 'none') st.push(`border-${sd}:${pt(w) === '0pt' ? '.5pt' : pt(Math.max(w, 0.67))} ${c['border-' + sd + '-style']} ${c['border-' + sd + '-color']}`); });
+    if (c.textAlign && c.textAlign !== 'start' && c.textAlign !== 'left' && !(c.textAlign === 'justify' && el.querySelector('br'))) st.push('text-align:' + (c.textAlign === 'end' ? 'right' : c.textAlign));   // <br>-সহ লাইনে justify দিলে Word শব্দ ছড়িয়ে দেয়
+    if (parseInt(c.fontWeight, 10) >= 600) st.push('font-weight:bold');
+    if (c.fontStyle === 'italic') st.push('font-style:italic');
+    if (/underline/.test(c.textDecorationLine || c.textDecoration || '')) st.push('text-decoration:underline');
+    st.push('font-size:' + pt(c.fontSize));
+    st.push(/Times/i.test(c.fontFamily) ? 'font-family:"Times New Roman";mso-bidi-font-family:Vrinda' : 'font-family:Vrinda;mso-bidi-font-family:Vrinda');
+    ['top', 'right', 'bottom', 'left'].forEach(sd => { const v = parseFloat(c['padding-' + sd]); if (v > 0) st.push(`padding-${sd}:${pt(v)}`); });
+    if (c.display !== 'inline') ['top', 'bottom', 'left'].forEach(sd => { const v = parseFloat(c['margin-' + sd]); st.push(`margin-${sd}:${v > 0 ? pt(v) : '0'}`); });
+    if (/^(TD|TH)$/.test(el.tagName)) st.push('vertical-align:' + (c.verticalAlign === 'middle' ? 'middle' : 'top'));
+    if (el.tagName === 'TABLE') { const r = el.getBoundingClientRect().width / root.getBoundingClientRect().width; st.push('border-collapse:collapse'); if (r > 0.97) { st.push('width:100%'); el.setAttribute('width', '100%'); } }
+    const bg = c.backgroundColor; if (bg && !/rgba\(0, 0, 0, 0\)|transparent|rgb\(255, 255, 255\)/.test(bg)) st.push('background:' + bg);
+    const own = el.getAttribute('style') || '';
+    el.setAttribute('data-w', st.join(';') + (own && /width|height/.test(own) && /^(TD|TH|COL|IMG|TABLE)$/.test(el.tagName) ? ';' + own.split(';').filter(x => /width|height|background|mso/.test(x)).join(';') : ''));
+    if (c.display === 'inline-block' && el.getBoundingClientRect().width < 24 && parseFloat(c.borderTopWidth) > 0 && !el.children.length) { const on = /\S/.test(el.textContent); el.textContent = on ? '\u2611' : '\u2610'; el.setAttribute('data-w', 'font-family:"Segoe UI Symbol";font-size:' + pt(parseFloat(c.fontSize) * 1.3)); }   // ঘর-চিহ্ন: Word-এ ফাঁকা ইনলাইন বর্ডার দেখায় না
+    el._d = c.display; el._g = c.gridTemplateColumns; el._j = c.justifyContent; el._fd = c.flexDirection; el._gap = parseFloat(c.rowGap) || 0; el._mt = parseFloat(c.marginTop) || 0;
+  });
+  // grid / flex → সারণি
+  all.slice().reverse().forEach(el => {
+    if (!el.parentNode || !/^(grid|flex|inline-flex)$/.test(el._d || '') || /^(TABLE|TBODY|TR|TD|TH)$/.test(el.tagName)) return;
+    if (/flex/.test(el._d) && /column/.test(el._fd || '')) return;
+    const kids = Array.prototype.slice.call(el.children); if (!kids.length) return;
+    const n = el._d === 'grid' ? Math.max(1, String(el._g || '').trim().split(/\s+/).filter(Boolean).length) : kids.length;
+    const t = document.createElement('table'); t.setAttribute('width', '100%'); t.setAttribute('cellspacing', '0'); t.setAttribute('cellpadding', '0');
+    t.setAttribute('data-w', (el.getAttribute('data-w') || '') + ';border-collapse:collapse;width:100%');
+    for (let i = 0; i < kids.length; i += n) {
+      const tr = document.createElement('tr');
+      for (let j = 0; j < n; j++) {
+        const td = document.createElement('td'), k = kids[i + j];
+        const al = el._j === 'space-between' && n > 1 ? (j === 0 ? 'left' : j === n - 1 ? 'right' : 'center') : el._j === 'center' ? 'center' : el._j === 'flex-end' || el._j === 'end' ? 'right' : '';
+        td.setAttribute('width', Math.floor(100 / n) + '%'); td.setAttribute('valign', 'top');
+        td.setAttribute('data-w', 'vertical-align:top;padding:0 ' + (j < n - 1 ? '6pt' : '0') + ' 0 0' + (al ? ';text-align:' + al : ''));
+        if (k) td.appendChild(k); tr.appendChild(td);
+      }
+      t.appendChild(tr);
+      if (i + n < kids.length && el._gap > 4) { const sp = document.createElement('tr'), sd = document.createElement('td'); sd.setAttribute('colspan', n); sd.setAttribute('data-w', 'height:' + pt(el._gap) + ';font-size:9pt;line-height:12pt'); sd.innerHTML = new Array(Math.max(1, Math.round(el._gap / 15))).join('&nbsp;<br>') + '&nbsp;'; sp.setAttribute('data-w', 'height:' + pt(el._gap)); sp.appendChild(sd); t.appendChild(sp); }
+    }
+    if (el._mt > 4) { const pre = document.createElement('p'); pre.setAttribute('data-w', 'margin:0;font-size:9pt;line-height:12pt'); pre.innerHTML = new Array(Math.max(1, Math.round(el._mt / 15))).join('&nbsp;<br>') + '&nbsp;'; el.parentNode.insertBefore(pre, el); }
+    el.parentNode.replaceChild(t, el);
+  });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-w]'), el => { el.setAttribute('style', el.getAttribute('data-w')); el.removeAttribute('data-w'); el.removeAttribute('class'); });
+  const out = root.innerHTML; host.remove(); return out;
+}
+const fileSafe = s => String(s || 'নথি').replace(/[\\/:*?"<>|#&'%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'নথি';
+export function wordDocs(list, name) {
+  if (!list || !list.length) return;
+  const m = loadMargins(), fs = loadFs(), PG = {note: [8.5, 14], wo: [8.27, 11.69], fad: [8.27, 11.69], rq: [8.27, 11.69]}, inch = mm => (Number(mm) / 25.4).toFixed(2) + 'in';
+  const pageCss = list.map((e, i) => { const k = PG[e.k] ? e.k : 'fad', mm = m[k] || m.fad, sz = PG[k]; return `@page S${i}{size:${sz[0]}in ${sz[1]}in;margin:${inch(mm.t)} ${inch(mm.r)} ${inch(mm.b)} ${inch(mm.l)};mso-paper-source:0}div.S${i}{page:S${i}}`; }).join('\n');
+  const body = list.map((e, i) => {
+    let h = String(e.html || '').replace(/\scontenteditable="[^"]*"/g, '');
+    h = h.replace(/<svg[\s\S]*?<\/svg>/g, x => (e.qrTbl || ''));
+    h = inlineForWord(h, e.cls || 'ds-body ds-b-' + e.k, fs[e.k] || 10, PG[e.k] ? PG[e.k][0] * 25.4 - (m[e.k] || m.fad).l - (m[e.k] || m.fad).r : 160);
+    h = h.replace(/<div class="ds-pbk"[^>]*><\/div>/g, '<br clear=all style="page-break-before:always">');
+    return (i ? '<br clear=all style="page-break-before:always;mso-break-type:section-break">' : '') + `<div class="S${i}"><div class="${e.cls || 'ds-body ds-b-' + e.k}" style="font-size:${fs[e.k] || 10}pt">${h}</div></div>`;
+  }).join('');
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><meta name="ProgId" content="Word.Document"><title>${esc(name || '')}</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->
+<style>${pageCss}
+body{${BN_FF};font-size:10pt;color:#000}p{margin:0 0 6px}table{border-collapse:collapse}td,th{vertical-align:top}
+${docCss()}</style></head><body lang="BN">${body}</body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + html], {type: 'application/msword'}));
+  a.download = fileSafe(name) + '.doc'; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
 function saveLearn() {
   const c = readCtx(), k = calc(c, ST); CX = c;
   return learn(c.kind === 'toner' ? 'toner' : 'part', k.items.map(r => ({desc: r.desc, qty: r.qty, rate: r.rate})), c.vendor, c.division, isoDate(k.d));
@@ -384,6 +472,7 @@ const SIGF = [['gm', 'মহাব্যবস্থাপক (জিএম) —
 const LAST_SHOW = () => SHOW.length === 3 ? 'all' : SHOW.length === 2 ? 'nw' : SHOW[0];
 Object.assign(ACT, {
   dsChoose: el => { const c = PEND; closeModal(); if (c) openDocs(c, el.dataset.w); },
+  dsWord: () => { const L = SHOW.filter(k => $('#dsv_' + k)).map(k => { const e = $('#dsv_' + k); return {k, cls: e.className, html: e.innerHTML}; }); wordDocs(L, SHOW.map(k => DOCN[k].replace(/ \(.*\)/, '')).join(' + ') + ' ' + ((CX && (CX.woNo || CX.vendor)) || '')); },
   dsPrint: el => { const k = el.dataset.k; doPrint(k === 'all' ? SHOW.slice() : [k]); },
   dsMkPur: async () => {
     const c = readCtx(), k = calc(c, ST); CX = c;

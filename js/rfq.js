@@ -8,7 +8,7 @@ import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
 import {divBn} from './docset.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
-import {loadSet, stFor, officerFor, printDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
+import {loadSet, stFor, officerFor, printDocs, wordDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs, carAttTxt} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
@@ -836,7 +836,7 @@ function openDoc(key) {
   const en = key === 'wo' || key === 'noa', m = loadMargins(), pk = d.k;
   const gen = d.f(docCase(ED), stFor(ED, st)), R = resolveDoc(ED, key, gen, Object.keys(CASES || {}).map(k => CASES[k])), html = R.html;
   DG = {gen, mode: R.mode, saved: null};
-  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button>${canEdit(ED) ? '<button class="btn" data-act="rqDocSave" title="এই কেসের জন্য সম্পাদনা রাখা হবে; একই কাজের পরের কেসেও বসবে">সংরক্ষণ</button><button class="btn sm" data-act="rqDocReset" title="সম্পাদনা মুছে মূল টেমপ্লেট">মূল টেমপ্লেট</button>' : ''}<button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
+  openModal(`<div class="docbar"><b>${esc(d.n)}</b> <span class="mut3 sm">${pk === 'note' ? 'Legal' : 'A4'}</span><span class="sp"></span><button class="btn" data-act="rqDocBack">← ফিরে যান</button><button class="btn sm" data-act="rqFs" data-d="-0.5">A−</button><span id="rqFsv" class="mut3">${loadFs()[pk]}pt</span><button class="btn sm" data-act="rqFs" data-d="0.5">A+</button>${canEdit(ED) ? '<button class="btn" data-act="rqDocSave" title="এই কেসের জন্য সম্পাদনা রাখা হবে; একই কাজের পরের কেসেও বসবে">সংরক্ষণ</button><button class="btn sm" data-act="rqDocReset" title="সম্পাদনা মুছে মূল টেমপ্লেট">মূল টেমপ্লেট</button>' : ''}<button class="btn" data-act="rqWord" title="Word 97-2003 ফাইল (.doc) — সম্পাদনাসহ">Word (.doc)</button><button class="btn pri" data-act="rqPrint">ছাপুন</button></div>
     ${mgHtml(m, pk)}<div class="hint" id="rqDocSt">${docSt(R.mode, R.note)}</div>
     <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
@@ -979,6 +979,13 @@ Object.assign(ACT, {
   },
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
+  rqWord: async () => {
+    const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
+    if (DG && canEdit(ED) && docDirty()) await docSave(true);
+    const nm = [d.n, ED.pcode || '', ED.carReg || ED.placeBn || ''].filter(Boolean).join(' - ');
+    wordDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})), nm);
+    toast('Word ফাইল নামানো হলো — Word-এ খুলে প্রয়োজনে সম্পাদনা করে ছাপুন');
+  },
   rqPrint: async () => {
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     if (DG && canEdit(ED) && (docDirty() || DG.mode === 'carried' || DG.mode === 'reapplied')) await docSave(true);   // যা ছাপা হলো সেটাই এই কেসে থাকবে

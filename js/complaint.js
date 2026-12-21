@@ -5,7 +5,7 @@ import {S, ACT, $, $$, esc, toast, openModal, closeModal} from './state.js';
 import {loadVehicles, vehicles, findVehicle, driverById, drivers} from './cars.js';
 import {allCases, newCarCase, saveCaseById, canEdit} from './rfq.js';
 import {calcCase} from './rfqdocs.js';
-import {loadSet, printDocs} from './docset.js';
+import {loadSet, printDocs, wordDocs} from './docset.js';
 import {refresh} from './nav.js';
 
 export const CHK = ['ইঞ্জিন', 'ব্রেক', 'সাসপেনশন', 'এসি', 'টায়ার', 'ব্যাটারি', 'সিএনজি', 'লাইট/ইলেকট্রিক', 'বডি/গ্লাস/সিট', 'সার্ভিসিং'];
@@ -48,7 +48,7 @@ export async function listHtml() {
   await loadVehicles(); const m = await allCases(); ALL = Object.keys(m || {}).map(k => m[k]).filter(Boolean); await loadComplaints();
   if (!CS.length) return '<tr><td colspan="7" class="empty">কোনো অভিযোগ বা ক্রয়ের তথ্য নেই — “+ নতুন অভিযোগ” চাপুন</td></tr>';
   return CS.map(c => { const s = statusOf(c), open = !c.info && s[0] === 'খোলা'; return `<tr><td class="mono"><b>${esc(c.cmpNo || '—')}</b>${c.info && c.infoRef ? '<div class="mut3 sm">' + esc(c.infoRef) + '</div>' : ''}</td><td>${esc(dmy(c.cmpDate || c.billNoteDate))}</td><td>${esc(c.carReg || bn(c.car))}<div class="mut3 sm">${esc(c.carType || '')}</div></td><td class="sm">${esc(c.carAtt || '')}</td><td class="sm">${esc(c.drvName || '')}${c.drv ? '<div class="mut3">' + esc(bn(c.drv)) + '</div>' : ''}</td><td><span class="chip ${s[1]}">${esc(s[0])}</span>${c.cmpUrgent ? ' <span class="chip warn">জরুরি</span>' : ''}</td>
-    <td style="white-space:nowrap">${c.cmpNo ? `<button class="btn sm" data-act="cmPrint" data-id="${esc(c.id)}">ছাপুন</button> <button class="btn sm" data-act="cmEdit" data-id="${esc(c.id)}">বিবরণ</button> ` : ''}${c.info
+    <td style="white-space:nowrap">${c.cmpNo ? `<button class="btn sm" data-act="cmPrint" data-id="${esc(c.id)}">ছাপুন</button> <button class="btn sm" data-act="cmPrint" data-w="1" data-id="${esc(c.id)}" title="Word (.doc)">Word</button> <button class="btn sm" data-act="cmEdit" data-id="${esc(c.id)}">বিবরণ</button> ` : ''}${c.info
       ? `<button class="btn sm" data-act="cmInfo" data-id="${esc(c.id)}">ক্রয়ের তথ্য</button>`
       : `<a class="btn sm pri" href="#/rfq/${esc(c.id)}">নগদ ক্রয়ে যান</a>${open ? ` <button class="btn sm" data-act="cmInfo" data-id="${esc(c.id)}" title="আরএফকিউ/এলটিএম/ওটিএম হলে — শুধু তথ্য রাখা হবে">আরএফকিউ/টেন্ডার</button>` : ''}`}</td></tr>`; }).join('');
 }
@@ -75,6 +75,12 @@ function infoForm(c, fromCmp) {
 async function infoAfter() {
   const v = $('#ci_v'); if (v) { try { const VP = await import('./vpick.js'), D = await import('./data.js'); await D.loadVendors(); VP.attachVendorPick(v, null, () => S.vendors || [], null); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } }
   const ci = $('#ci_car'); if (ci) ci.addEventListener('input', () => { const x = findVehicle(g('ci_car')); $('#ciCarI').innerHTML = g('ci_car') ? (x ? carInfo(x) : '<span style="color:var(--danger,#c0392b)">এই নম্বরের গাড়ি তালিকায় নেই</span>') : ''; });
+}
+// Word-এ SVG দেখায় না: QR-কে ছোট কালো-সাদা ঘরের সারণি হিসেবে
+function qrTable(q) {
+  const n = q.getModuleCount(), px = 2; let h = `<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;display:inline-table">`;
+  for (let r = 0; r < n; r++) { h += '<tr style="height:1.5pt;mso-height-rule:exactly">'; for (let c = 0; c < n; c++) h += `<td style="width:1.5pt;height:1.5pt;padding:0;font-size:1pt;line-height:1pt;mso-line-height-rule:exactly;background:${q.isDark(r, c) ? '#000' : '#fff'};mso-shading:${q.isDark(r, c) ? 'black' : 'white'}"></td>`; h += '</tr>'; }
+  return h + '</table>';
 }
 Object.assign(ACT, {
   cmInfoNew: async () => { await loadVehicles(); openModal(infoForm(null, false)); infoAfter(); },
@@ -147,9 +153,10 @@ Object.assign(ACT, {
   },
   cmPrint: async el => {
     await listHtml(); const c = CS.filter(x => x.id === el.dataset.id)[0]; if (!c) return toast('অভিযোগ পাওয়া যায়নি', true);
-    let qr = '';
-    try { await loadQr(); const q = window.qrcode(0, 'M'); q.addData(location.origin + location.pathname + '#/rfq/' + c.id); q.make(); qr = q.createSvgTag(2, 0); } catch (e) { qr = ''; }
-    printDocs([{k: 'fad', cls: 'ds-body cmp-sheet', html: sheetHtml(c, qr)}]);
+    let qr = '', qt = '';
+    try { await loadQr(); const q = window.qrcode(0, 'M'); q.addData(location.origin + location.pathname + '#/rfq/' + c.id); q.make(); qr = q.createSvgTag(2, 0); qt = qrTable(q); } catch (e) { qr = ''; }
+    const L = [{k: 'fad', cls: 'ds-body cmp-sheet', html: sheetHtml(c, qr), qrTbl: qt}];
+    if (el.dataset.w) wordDocs(L, 'অভিযোগপত্র ' + (c.cmpNo || '') + ' ' + (c.carReg || '')); else printDocs(L);
   },
 });
 

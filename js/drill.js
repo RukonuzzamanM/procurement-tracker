@@ -51,7 +51,7 @@ function worksTbl(L, showV, showP) {
 }
 function show(title, sub, body, restore) {
   CUR = restore || null;
-  openDrawer(title, sub, body, '<button class="btn" data-act="dvCsv">Excel (CSV)</button><button class="btn pri" data-act="dvPrint">ছাপুন</button>', {restore: () => { CUR = restore || null; if (CUR) CUR(); }});
+  openDrawer(title, sub, body, '<button class="btn" data-act="dvCsv">Excel (CSV)</button><button class="btn" data-act="dvPrint" data-w="1">Word (.doc)</button><button class="btn pri" data-act="dvPrint">ছাপুন</button>', {restore: () => { CUR = restore || null; if (CUR) CUR(); }});
   const dr = $('#drawer'); if (dr) dr.classList.add('wide');
 }
 function redraw() { if (CUR) CUR(); }
@@ -159,12 +159,12 @@ Object.assign(ACT, {
     const blob = new Blob(['\ufeff' + [DATA.head].concat(DATA.rows).map(r => r.map(csvCell).join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'history-' + new Date().toLocaleDateString('sv-SE') + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
-  dvPrint: async () => {
+  dvPrint: async el => {
     const b = $('#drawer') && $('#drawer').querySelector('.dr-body'); if (!b) return;
-    const {printDocs} = await import('./docset.js'), cl = b.cloneNode(true);
+    const {printDocs, wordDocs} = await import('./docset.js'), cl = b.cloneNode(true);
     cl.querySelectorAll('input,select,button').forEach(e => e.remove());
     const ttl = ($('#drawer').querySelector('.dr-head > div') || {}).textContent || 'ইতিহাস';
-    printDocs([{k: 'rq', html: `<div style="text-align:center;font-weight:bold;font-size:13pt">${esc(ttl)}</div><div style="margin:6px 0;font-size:9pt;color:#555">ছাপার তারিখ: ${dig(new Date().toLocaleDateString('en-GB').replace(/\//g, '-'))} · ক্রয় ট্র্যাকার</div>${cl.innerHTML}`}]);
+    const L = [{k: 'rq', html: `<div style="text-align:center;font-weight:bold;font-size:13pt">${esc(ttl)}</div><div style="margin:6px 0;font-size:9pt;color:#555">ছাপার তারিখ: ${dig(new Date().toLocaleDateString('en-GB').replace(/\//g, '-'))} · ক্রয় ট্র্যাকার</div>${cl.innerHTML}`}]; if (el && el.dataset && el.dataset.w) wordDocs(L, ttl); else printDocs(L);
   }
 });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'dFq') { FL.q = e.target.value; redraw(); const i = $('#dFq'); if (i) { i.focus(); try { i.setSelectionRange(FL.q.length, FL.q.length); } catch (x) { /* — */ } } } });

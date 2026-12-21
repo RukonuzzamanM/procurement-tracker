@@ -178,14 +178,14 @@ Object.assign(ACT, {
     openModal(`<h3>ইতিহাস ছাপুন — ${esc(modelName(m))}</h3><div class="hint">${esc(m.bn)} · তারিখের সীমা বাছুন (ফাঁকা রাখলে শুরু থেকে আজ পর্যন্ত)।</div>
       <div class="row" style="gap:8px"><div class="fld"><label class="lbl" for="hA">থেকে</label><input class="inp" type="date" id="hA" value="${y}-01-01"></div><div class="fld"><label class="lbl" for="hB">পর্যন্ত</label><input class="inp" type="date" id="hB" value="${y === today().slice(0, 4) ? today() : y + '-12-31'}"></div>
       <div class="fld"><label class="lbl">&nbsp;</label><button class="btn sm" data-act="cpHistAll">সব সময়</button></div></div>
-      <div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn" data-act="cpHistGo" data-m="${esc(m.id)}" data-v="1">দেখুন</button><button class="btn pri" data-act="cpHistGo" data-m="${esc(m.id)}">ছাপুন</button></div><div id="hPrev" style="margin-top:10px"></div>`, true);
+      <div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn" data-act="cpHistGo" data-m="${esc(m.id)}" data-v="1">দেখুন</button><button class="btn" data-act="cpHistGo" data-m="${esc(m.id)}" data-w="1">Word (.doc)</button><button class="btn pri" data-act="cpHistGo" data-m="${esc(m.id)}">ছাপুন</button></div><div id="hPrev" style="margin-top:10px"></div>`, true);
   },
   cpHistAll: () => { $('#hA').value = ''; $('#hB').value = ''; },
   cpHistGo: async el => {
     const m = allMachines().filter(x => x.id === el.dataset.m)[0]; if (!m) return;
     const html = await histHtml(m, ($('#hA') || {}).value || '', ($('#hB') || {}).value || '');
     if (el.dataset.v) { $('#hPrev').innerHTML = `<div style="border:1px solid var(--border);padding:12px;background:#fff;color:#000;font-size:11pt">${html}</div>`; return; }
-    const {printDocs} = await import('./docset.js'); closeModal(); printDocs([{k: 'rq', html}]);
+    const {printDocs, wordDocs} = await import('./docset.js'); if (el.dataset.w) return wordDocs([{k: 'rq', html}], 'ইতিহাস ' + (m.name || m.id || '')); closeModal(); printDocs([{k: 'rq', html}]);
   },
   cpSel: async el => { R.sel = el.dataset.m; const D = await data(); $('#cpPanel').innerHTML = panel(D); $('#cpBody').innerHTML = rowsReg(D); },
   cpNew: async el => { const m = allMachines().filter(x => x.id === el.dataset.m)[0]; if (!m) return; const {newCopierCase} = await import('./rfq.js'); await newCopierCase({cdiv: m.bn, cmach: m.id}); },
