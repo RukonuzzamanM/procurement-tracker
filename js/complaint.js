@@ -1,7 +1,7 @@
 // গাড়ির অভিযোগপত্র — অভিযোগই গাড়ির নগদ ক্রয়ের কেসের প্রথম ধাপ (rfqCases-এ cat:'car' কেস, cmpNo সহ)
 // কেসে রাখা: car, carReg, carType, carBrand, carModel, carYear, carCc, carAtt, carPlace, drv, drvName, cmpNo, cmpDate,
 //            পরে অফিসের এন্ট্রি: cmpMeter, cmpFuel, cmpState ('run'|'part'|'off'), cmpUrgent, cmpChk[], cmpProbs (প্রতি লাইনে একটি)
-import {S, ACT, $, $$, esc, toast, openModal, closeModal, isAdmin} from './state.js';
+import {S, ACT, $, $$, esc, toast, openModal, closeModal} from './state.js';
 import {loadVehicles, vehicles, findVehicle, driverById, drivers} from './cars.js';
 import {allCases, newCarCase, saveCaseById, canEdit} from './rfq.js';
 import {calcCase} from './rfqdocs.js';
@@ -82,46 +82,7 @@ function qrTable(q) {
   for (let r = 0; r < n; r++) { h += '<tr style="height:1.5pt;mso-height-rule:exactly">'; for (let c = 0; c < n; c++) h += `<td style="width:1.5pt;height:1.5pt;padding:0;font-size:1pt;line-height:1pt;mso-line-height-rule:exactly;background:${q.isDark(r, c) ? '#000' : '#fff'};mso-shading:${q.isDark(r, c) ? 'black' : 'white'}"></td>`; h += '</tr>'; }
   return h + '</table>';
 }
-// ---- পুরনো গাড়ির নোট আর্কাইভে আমদানি (JSON ফাইল: [{car, date, amt, work, v, att}]) ----
-let ARCH = null;
-const no4 = x => { const m = String(x || '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).match(/(\d{4})\D*$/); return m ? m[1] : ''; };
-async function archPlan(list) {
-  await loadVehicles(); const all = await allCases(), seen = {};
-  Object.keys(all || {}).map(k => all[k]).filter(c => c && c.cat === 'car').forEach(c => { seen[(c.car || '') + '|' + (c.billNoteDate || '') + '|' + Math.round(Number(c.billAmt) || 0)] = 1; });
-  const ok = [], dup = [], bad = [];
-  list.forEach(o => {
-    const a = Math.round(Number(o.amt) || 0), d = String(o.date || ''), v = findVehicle(no4(o.car));
-    if (!v || !(a > 0) || !/^\d{4}-\d\d-\d\d$/.test(d)) { bad.push(o); return; }
-    const key = v.no + '|' + d + '|' + a; if (seen[key]) { dup.push(o); return; } seen[key] = 1; ok.push({o, v, a, d});
-  });
-  return {ok, dup, bad};
-}
 Object.assign(ACT, {
-  cmArchOpen: () => {
-    if (!isAdmin()) return toast('শুধু অ্যাডমিন আমদানি করতে পারবেন', true);
-    ARCH = null;
-    openModal(`<h3>পুরনো গাড়ির নোট আর্কাইভে তুলুন</h3><div class="hint">JSON ফাইল বাছুন (প্রতিটি সারিতে গাড়ি, তারিখ, টাকা, কাজ, ভেন্ডর)। আগে দেখাবে কতগুলো যাবে, কতগুলো বাদ — তারপর আপনি নিশ্চিত করলে সেভ হবে। একই গাড়ি-তারিখ-টাকা আগে থাকলে বাদ যাবে।</div>
-      <input type="file" id="ar_f" accept=".json,application/json"><div id="ar_r" style="margin-top:10px"></div><div class="row" style="gap:8px;margin-top:10px"><button class="btn pri" data-act="cmArchGo" id="ar_go" hidden>আমদানি করুন</button><button class="btn" data-act="cmArchClose">বন্ধ</button></div>`);
-    $('#ar_f').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return; let L;
-      try { L = JSON.parse(await f.text()); if (!Array.isArray(L)) throw new Error('x'); } catch (er) { $('#ar_r').textContent = 'ফাইলটি পড়া গেল না'; return; }
-      const P = await archPlan(L); ARCH = P;
-      $('#ar_r').innerHTML = `<div class="note">ফাইলে ${bn(L.length)}টি সারি · <b>আমদানি হবে ${bn(P.ok.length)}টি</b> · আগেই আছে ${bn(P.dup.length)}টি · বাদ (গাড়ি/তারিখ/টাকা মেলেনি) ${bn(P.bad.length)}টি</div>${P.bad.length ? '<div class="mut3 sm" style="margin-top:6px">বাদ: ' + P.bad.slice(0, 8).map(o => esc((o.car || '') + ' ' + (o.date || '—') + ' ' + (o.amt || ''))).join(' · ') + (P.bad.length > 8 ? ' …' : '') + '</div>' : ''}`;
-      $('#ar_go').hidden = !P.ok.length;
-    });
-  },
-  cmArchClose: () => closeModal(),
-  cmArchGo: async () => {
-    if (!ARCH || !ARCH.ok.length) return; const L = ARCH.ok; ARCH = null; let n = 0; const b = $('#ar_go'); if (b) b.disabled = true;
-    for (let i = 0; i < L.length; i++) {
-      const {o, v, a, d} = L[i], w = String(o.work || '').trim() || 'পুরনো রেকর্ড', vn = String(o.v || '').trim();
-      const r = await newCarCase({car: v.no, carReg: v.reg, carType: v.type || '', carBrand: v.brand || '', carModel: v.model || '', carYear: v.year || '', carCc: v.cc || '', carAtt: o.att || v.att || '', carPlace: v.place || '', reqDate: d,
-        method: 'cash', info: true, arch: true, billAmt: a, billNoteDate: d, woDate: d, infoRef: 'পুরনো নোট (আর্কাইভ)', infoNote: '',
-        items: [{n: w, bn: w, q: '1', u: 'থোক', r: String(a)}], bids: [{v: vn, addr: '', date: d, rates: [String(a)]}], win: 0, noteDone: true, billDone: true, fadDone: true, titleBn: w});
-      if (r.ok) n++; const el = $('#ar_r'); if (el && i % 5 === 0) el.textContent = bn(i + 1) + ' / ' + bn(L.length) + ' …';
-    }
-    closeModal(); toast(bn(n) + 'টি পুরনো নোট আর্কাইভে তোলা হয়েছে', n !== L.length); refresh();
-  },
   cmInfoNew: async () => { await loadVehicles(); openModal(infoForm(null, false)); infoAfter(); },
   cmInfo: async el => { await listHtml(); const c = CS.filter(x => x.id === el.dataset.id)[0]; if (!c) return; if (!canEdit(c)) return toast('এই কেস শুধু যিনি শুরু করেছেন বা admin বদলাতে পারেন', true); openModal(infoForm(c, true)); infoAfter(); },
   cmInfoSave: async el => {
