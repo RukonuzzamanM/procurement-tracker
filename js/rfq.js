@@ -155,6 +155,9 @@ async function delCase(id) {
   return ok;
 }
 export const allCases = async () => { await loadCases(); return CASES; };
+const IMP_REF = 'পুরনো নোট (আর্কাইভ)';
+export const importedCases = async () => { await loadCases(); return Object.keys(CASES).map(k => CASES[k]).filter(x => x && x.infoRef === IMP_REF); };
+export async function delImported() { const L = await importedCases(); let ok = 0; for (let i = 0; i < L.length; i++) { if (await delCase(L[i].id)) ok++; } return {n: L.length, ok}; }
 
 // ---- নতুন কেস ----
 const newId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);

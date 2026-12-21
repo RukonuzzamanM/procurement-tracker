@@ -67,14 +67,14 @@ async function dashPage() {
   const yc = y => `<button class="btn sm${Y === y ? ' pri' : ''}" data-act="cvDashY" data-y="${y}">${bn(y)}</button>`;
   const rows = R.map(r => { const c = r.pct >= 100 ? '#E24B4A' : r.pct >= 80 ? '#BA7517' : '#1D9E75';
     return `<div class="cdr" data-act="cvDashGo" data-id="${esc(r.v.id)}" tabindex="0" role="button"><div class="row" style="justify-content:space-between;gap:8px"><span>${esc(r.v.reg || r.v.no)}${r.v.type ? ' <span class="mut3 sm">' + esc(r.v.type) + '</span>' : ''}${r.v.att ? ' <span class="mut3 sm">· ' + esc(r.v.att) + '</span>' : ''}</span><span class="sm">${m(r.t)} / ${m(lim)} · <b style="color:${c};font-weight:500">${bn(r.pct)}%</b>${r.n ? ' · ' + bn(r.n) + 'টি কাজ' : ''}</span></div><div class="cdb"><i style="width:${Math.min(100, r.pct)}%;background:${c}"></i></div></div>`; }).join('');
-  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="crNoteSet">নোটের সেটিং</button></div>
+  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3>${nImp ? `<button class="btn" data-act="cvDelImp" style="color:#f87171">পুরনো আমদানি মুছুন (${bn(nImp)})</button>` : ''}<button class="btn" data-act="crNoteSet">নোটের সেটিং</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('dash', 'ড্যাশবোর্ড')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}<span style="margin-left:auto">${yc(Y0)}${yc(Y0 - 1)}</span></div>
     <div class="cdg">${box('মোট গাড়ি (সক্রিয়)', bn(act.length))}${box(bn(Y) + ' সালে মোট খরচ', m(tot))}${box('সীমার ৮০%+ গাড়ি', bn(hot), hot ? '#BA7517' : '')}</div>
     <div class="hint" style="margin:8px 0">প্রতি গাড়ির বার্ষিক সীমা ${m(lim)} (নোটের সেটিং থেকে বদলানো যায়)। হিসাবে আপনার হাতে-দেওয়া শুরুর খরচও ধরা আছে। গাড়িতে চাপলে তার তথ্য খুলবে।</div>
     ${rows || '<div class="mut3">গাড়ির তালিকা খালি</div>'}</div>`;
 }
 async function cmpPage() {
-  const C = await import('./complaint.js'), rows = await C.listHtml();
+  const C = await import('./complaint.js'), rows = await C.listHtml(), nImp = isAdmin() ? (await (await import('./rfq.js')).importedCases()).length : 0;
   return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="crNoteSet" title="গাড়ির নোটের অনুমোদন-সীমা, বার্ষিক সীমা ও প্রথম স্বাক্ষরকারী">নোটের সেটিংস</button><button class="btn" data-act="cmInfoNew" title="অভিযোগ ছাড়াই আরএফকিউ/এলটিএম/ওটিএম-এর খরচের তথ্য">+ আরএফকিউ/টেন্ডারের তথ্য</button><button class="btn pri" data-act="cmNew">+ নতুন অভিযোগ</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('dash', 'ড্যাশবোর্ড')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}</div>
     <div class="hint" style="margin-bottom:8px">অভিযোগ খুলুন → ছাপুন → চালক হাতে লিখে সই করবেন → ফেরত এলে “বিবরণ”-এ তুলুন → নগদ ক্রয় হলে “নগদ ক্রয়ে যান”; আরএফকিউ/এলটিএম/ওটিএম হলে “আরএফকিউ/টেন্ডার” থেকে শুধু তথ্য দিন।</div>
@@ -201,6 +201,12 @@ Object.assign(ACT, {
     if (p.carDgm > p.carGm) return toast('উপ-মহাব্যবস্থাপকের সীমা জিএম-এর সীমার বেশি হতে পারে না', true);
     p.carMemo = v('ns_carMemo'); p.carFirst = {name: v('ns_fn'), desig: v('ns_fd'), id: v('ns_fi')};
     saveSetPatch(p); closeModal(); toast('গাড়ির নোটের সেটিংস সংরক্ষিত');
+  },
+  cvDelImp: async () => {
+    if (!isAdmin()) return;
+    const RF = await import('./rfq.js'), n = (await RF.importedCases()).length; if (!n) return;
+    if (!await ask('“পুরনো নোট (আর্কাইভ)” নামে আমদানি করা ' + bn(n) + 'টি কেস স্থায়ীভাবে মুছে যাবে। এটা আর ফেরানো যাবে না। মুছবেন?', 'মুছুন')) return;
+    const r = await RF.delImported(); toast(bn(r.ok) + '/' + bn(r.n) + 'টি মুছেছে', r.ok < r.n); nav();
   },
   cvDashY: el => { FL.dy = Number(el.dataset.y); nav(); },
   cvDashGo: el => { FL.tab = 'car'; FL.sel = el.dataset.id; FL._newV = null; FL._newD = null; nav(); },
