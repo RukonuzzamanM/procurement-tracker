@@ -1,7 +1,7 @@
 // গাড়ির অভিযোগপত্র — অভিযোগই গাড়ির নগদ ক্রয়ের কেসের প্রথম ধাপ (rfqCases-এ cat:'car' কেস, cmpNo সহ)
 // কেসে রাখা: car, carReg, carType, carBrand, carModel, carYear, carCc, carAtt, carPlace, drv, drvName, cmpNo, cmpDate,
 //            পরে অফিসের এন্ট্রি: cmpMeter, cmpFuel, cmpState ('run'|'part'|'off'), cmpUrgent, cmpChk[], cmpProbs (প্রতি লাইনে একটি)
-import {ACT, $, $$, esc, toast, openModal, closeModal} from './state.js';
+import {S, ACT, $, $$, esc, toast, openModal, closeModal} from './state.js';
 import {loadVehicles, vehicles, findVehicle, driverById, drivers} from './cars.js';
 import {allCases, newCarCase, saveCaseById, canEdit} from './rfq.js';
 import {calcCase} from './rfqdocs.js';
@@ -10,6 +10,7 @@ import {refresh} from './nav.js';
 
 export const CHK = ['ইঞ্জিন', 'ব্রেক', 'সাসপেনশন', 'এসি', 'টায়ার', 'ব্যাটারি', 'সিএনজি', 'লাইট/ইলেকট্রিক', 'বডি/গ্লাস/সিট', 'সার্ভিসিং'];
 const ST = {run: 'চলছে', part: 'আংশিক সমস্যা', off: 'অচল'};
+const MN = {rfq: 'আরএফকিউ', ltm: 'এলটিএম', otm: 'ওটিএম'};
 const bn = v => String(v == null ? '' : v).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const en = v => String(v == null ? '' : v).replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
 const tk = n => '৳' + bn(Math.round(Number(n) || 0).toLocaleString('en-IN'));
@@ -19,10 +20,10 @@ const g = id => ((($('#' + id) || {}).value) || '').trim();
 
 let CS = [];
 export async function loadComplaints() {
-  const m = await allCases(); CS = Object.keys(m || {}).map(k => m[k]).filter(c => c && c.cat === 'car' && c.cmpNo);
-  CS.sort((a, b) => String(b.cmpNo).localeCompare(String(a.cmpNo))); return CS;
+  const m = await allCases(); CS = Object.keys(m || {}).map(k => m[k]).filter(c => c && c.cat === 'car' && (c.cmpNo || c.info));
+  CS.sort((a, b) => String(b.cmpDate || b.billNoteDate || '').localeCompare(String(a.cmpDate || a.billNoteDate || '')) || String(b.cmpNo || '').localeCompare(String(a.cmpNo || ''))); return CS;
 }
-export const statusOf = c => (c.fadDone ? ['শেষ', 'ok'] : (c.noteDone || c.billDone) ? ['নোট হয়েছে', 'info'] : ((c.items || []).length || ((c.bids || [])[0] || {}).v) ? ['ক্রয় চলছে', 'warn'] : ['খোলা', '']);
+export const statusOf = c => (c.info ? ['তথ্য: ' + (MN[c.method] || c.method), 'ok'] : c.fadDone ? ['শেষ', 'ok'] : (c.noteDone || c.billDone) ? ['নোট হয়েছে', 'info'] : ((c.items || []).length || ((c.bids || [])[0] || {}).v) ? ['ক্রয় চলছে', 'warn'] : ['খোলা', '']);
 function nextNo(y) {
   const pre = 'CMP-' + y + '-', n = CS.filter(c => String(c.cmpNo).indexOf(pre) === 0).map(c => Number(String(c.cmpNo).slice(pre.length)) || 0);
   return pre + String((n.length ? Math.max.apply(null, n) : 0) + 1).padStart(4, '0');
@@ -45,16 +46,57 @@ const getAll = () => ALL;
 
 export async function listHtml() {
   await loadVehicles(); const m = await allCases(); ALL = Object.keys(m || {}).map(k => m[k]).filter(Boolean); await loadComplaints();
-  if (!CS.length) return '<tr><td colspan="7" class="empty">কোনো অভিযোগ নেই — “+ নতুন অভিযোগ” চাপুন</td></tr>';
-  return CS.map(c => { const s = statusOf(c); return `<tr><td class="mono"><b>${esc(c.cmpNo)}</b></td><td>${esc(dmy(c.cmpDate))}</td><td>${esc(c.carReg || bn(c.car))}<div class="mut3 sm">${esc(c.carType || '')}</div></td><td class="sm">${esc(c.carAtt || '')}</td><td class="sm">${esc(c.drvName || '')}${c.drv ? '<div class="mut3">' + esc(bn(c.drv)) + '</div>' : ''}</td><td><span class="chip ${s[1]}">${esc(s[0])}</span>${c.cmpUrgent ? ' <span class="chip warn">জরুরি</span>' : ''}</td>
-    <td style="white-space:nowrap"><button class="btn sm" data-act="cmPrint" data-id="${esc(c.id)}">ছাপুন</button> <button class="btn sm" data-act="cmEdit" data-id="${esc(c.id)}">বিবরণ</button> <a class="btn sm pri" href="#/rfq/${esc(c.id)}">ক্রয়ে যান</a></td></tr>`; }).join('');
+  if (!CS.length) return '<tr><td colspan="7" class="empty">কোনো অভিযোগ বা ক্রয়ের তথ্য নেই — “+ নতুন অভিযোগ” চাপুন</td></tr>';
+  return CS.map(c => { const s = statusOf(c), open = !c.info && s[0] === 'খোলা'; return `<tr><td class="mono"><b>${esc(c.cmpNo || '—')}</b>${c.info && c.infoRef ? '<div class="mut3 sm">' + esc(c.infoRef) + '</div>' : ''}</td><td>${esc(dmy(c.cmpDate || c.billNoteDate))}</td><td>${esc(c.carReg || bn(c.car))}<div class="mut3 sm">${esc(c.carType || '')}</div></td><td class="sm">${esc(c.carAtt || '')}</td><td class="sm">${esc(c.drvName || '')}${c.drv ? '<div class="mut3">' + esc(bn(c.drv)) + '</div>' : ''}</td><td><span class="chip ${s[1]}">${esc(s[0])}</span>${c.cmpUrgent ? ' <span class="chip warn">জরুরি</span>' : ''}</td>
+    <td style="white-space:nowrap">${c.cmpNo ? `<button class="btn sm" data-act="cmPrint" data-id="${esc(c.id)}">ছাপুন</button> <button class="btn sm" data-act="cmEdit" data-id="${esc(c.id)}">বিবরণ</button> ` : ''}${c.info
+      ? `<button class="btn sm" data-act="cmInfo" data-id="${esc(c.id)}">ক্রয়ের তথ্য</button>`
+      : `<a class="btn sm pri" href="#/rfq/${esc(c.id)}">নগদ ক্রয়ে যান</a>${open ? ` <button class="btn sm" data-act="cmInfo" data-id="${esc(c.id)}" title="আরএফকিউ/এলটিএম/ওটিএম হলে — শুধু তথ্য রাখা হবে">আরএফকিউ/টেন্ডার</button>` : ''}`}</td></tr>`; }).join('');
 }
 
 const vOpts = () => vehicles().map(v => `<option value="${esc(bn(v.no))}">${esc(v.reg + ' · ' + (v.att || ''))}</option>`).join('');
 const dOpts = () => drivers().map(d => `<option value="${esc(bn(d.id))}">${esc(d.name)}</option>`).join('');
 function carInfo(v) { return v ? `<b>${esc(v.reg)}</b> · ${esc(v.type || '')} · ${esc([v.brand, v.model].filter(Boolean).join(' '))}<br>সংযুক্ত: ${esc(v.att || '—')}${v.place ? ' · ' + esc(v.place) : ''}` : ''; }
 
+// ---- আরএফকিউ/এলটিএম/ওটিএম: সফটওয়্যারে ক্রয় হয় না, শুধু খরচের তথ্য (কেস: info, arch — নতুন ক্রয়ের তালিকায় আসে না, ইতিহাস ও হিসাবে আসে) ----
+function infoForm(c, fromCmp) {
+  const it = (c && c.items) || [], w = c && c.bids && c.bids[0] ? c.bids[0].v : '';
+  return `<h3>${c && c.info ? 'ক্রয়ের তথ্য (সম্পাদনা)' : 'আরএফকিউ / এলটিএম / ওটিএম — ক্রয়ের তথ্য'}</h3>
+    <div class="hint">এই পদ্ধতিতে গাড়ির কাজ সফটওয়্যারে হয় না — শুধু খরচের হিসাব রাখতে তথ্য দিন। গাড়ির ইতিহাস, গাড়ি-প্রতি সীমা, ভেন্ডর ও ক্রয়ের ইতিহাসে আসবে।</div>
+    ${fromCmp ? `<div class="note" style="margin:8px 0">${carInfo(findVehicle(c.car) || {reg: c.carReg, type: c.carType, att: c.carAtt})}${c.cmpNo ? '<br>অভিযোগ ' + esc(c.cmpNo) : ''}</div>` : `<div class="fld" style="margin-top:8px"><label class="lbl" for="ci_car">গাড়ির নম্বর</label><input class="inp" id="ci_car" list="cmCarL" autocomplete="off"><datalist id="cmCarL">${vOpts()}</datalist><div class="hint" id="ciCarI"></div></div>`}
+    <div class="row" style="gap:10px;flex-wrap:wrap"><div class="fld" style="width:150px"><label class="lbl" for="ci_m">পদ্ধতি</label><select class="sel" id="ci_m">${Object.keys(MN).map(k => `<option value="${k}"${c && c.method === k ? ' selected' : ''}>${MN[k]}</option>`).join('')}</select></div>
+      <div class="fld" style="width:160px"><label class="lbl" for="ci_d">কার্যাদেশ / বিলের তারিখ</label><input class="inp" type="date" id="ci_d" value="${esc((c && c.billNoteDate) || isoToday())}"></div>
+      <div class="fld" style="flex:1;min-width:160px"><label class="lbl" for="ci_ref">নথি / কার্যাদেশ নং</label><input class="inp" id="ci_ref" value="${esc((c && c.infoRef) || '')}"></div></div>
+    <div class="fld"><label class="lbl" for="ci_w">কাজের বিবরণ (প্রতি লাইনে একটি)</label><textarea class="inp" id="ci_w" rows="3">${esc(it.map(x => x.bn || x.n).filter(Boolean).join('\n'))}</textarea></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:200px;position:relative"><label class="lbl" for="ci_v">ভেন্ডর</label><input class="inp" id="ci_v" value="${esc(w)}" autocomplete="off"></div>
+      <div class="fld" style="width:170px"><label class="lbl" for="ci_a">মোট মূল্য (ভ্যাটসহ, টাকা)</label><input class="inp" id="ci_a" value="${esc(c && c.billAmt ? bn(c.billAmt) : '')}" inputmode="decimal"></div></div>
+    <div class="fld"><label class="lbl" for="ci_n">মন্তব্য</label><input class="inp" id="ci_n" value="${esc((c && c.infoNote) || '')}"></div>
+    <div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn pri" data-act="cmInfoSave" data-id="${esc((c && c.id) || '')}">সংরক্ষণ</button></div>`;
+}
+async function infoAfter() {
+  const v = $('#ci_v'); if (v) { try { const VP = await import('./vpick.js'), D = await import('./data.js'); await D.loadVendors(); VP.attachVendorPick(v, null, () => S.vendors || [], null); } catch (e) { /* সাজেশন ছাড়াই চলবে */ } }
+  const ci = $('#ci_car'); if (ci) ci.addEventListener('input', () => { const x = findVehicle(g('ci_car')); $('#ciCarI').innerHTML = g('ci_car') ? (x ? carInfo(x) : '<span style="color:var(--danger,#c0392b)">এই নম্বরের গাড়ি তালিকায় নেই</span>') : ''; });
+}
 Object.assign(ACT, {
+  cmInfoNew: async () => { await loadVehicles(); openModal(infoForm(null, false)); infoAfter(); },
+  cmInfo: async el => { await listHtml(); const c = CS.filter(x => x.id === el.dataset.id)[0]; if (!c) return; if (!canEdit(c)) return toast('এই কেস শুধু যিনি শুরু করেছেন বা admin বদলাতে পারেন', true); openModal(infoForm(c, true)); infoAfter(); },
+  cmInfoSave: async el => {
+    const id = el.dataset.id, a = Number(en(g('ci_a')).replace(/,/g, '')), d = g('ci_d'), works = String(($('#ci_w') || {}).value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean), v = g('ci_v');
+    if (!(a > 0)) return toast('মোট মূল্য দিন', true);
+    if (!/^\d{4}-\d\d-\d\d$/.test(d)) return toast('তারিখ দিন', true);
+    if (!works.length) return toast('কাজের বিবরণ দিন', true);
+    if (!v) return toast('ভেন্ডরের নাম দিন', true);
+    const patch = {method: g('ci_m'), info: true, arch: true, billAmt: a, billNoteDate: d, woDate: d, infoRef: g('ci_ref'), infoNote: g('ci_n'),
+      items: [{n: works.join(', '), bn: works.join(', '), q: '1', u: 'থোক', r: String(a)}], bids: [{v, addr: '', date: d, rates: [String(a)]}], win: 0,
+      noteDone: true, billDone: true, fadDone: true, titleBn: works.join(', ')};
+    let ok;
+    if (id) ok = await saveCaseById(id, patch);
+    else {
+      const x = findVehicle(g('ci_car')); if (!x) return toast('সঠিক গাড়ির নম্বর দিন', true);
+      ok = (await newCarCase(Object.assign({car: x.no, carReg: x.reg, carType: x.type || '', carBrand: x.brand || '', carModel: x.model || '', carYear: x.year || '', carCc: x.cc || '', carAtt: x.att || '', carPlace: x.place || '', reqDate: d}, patch))).ok;
+    }
+    try { await (await import('./vendors.js')).ensureVendors([{name: v}]); } catch (e) { /* — */ }
+    closeModal(); toast(ok ? 'ক্রয়ের তথ্য সংরক্ষিত' : 'সংরক্ষণ হয়নি', !ok); refresh();
+  },
   cmNew: async () => {
     await loadVehicles();
     if (!vehicles().length) return toast('আগে “গাড়ি ও চালক” পাতায় গাড়ির তালিকা আমদানি করুন', true);

@@ -43,9 +43,9 @@ const nav = async () => (await import('./nav.js')).refresh();
 const tabBtn = (k, l) => `<button class="btn sm${FL.tab === k ? ' pri' : ''}" data-act="cvTab" data-t="${k}">${esc(l)}</button>`;
 async function cmpPage() {
   const C = await import('./complaint.js'), rows = await C.listHtml();
-  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn pri" data-act="cmNew">+ নতুন অভিযোগ</button></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}</div>
-    <div class="hint" style="margin-bottom:8px">গাড়ির নম্বর ও চালকের আইডি দিয়ে অভিযোগ খুলুন → ছাপুন → চালক হাতে লিখে সই করবেন → ফেরত এলে “বিবরণ”-এ তুলুন → “ক্রয়ে যান” থেকে নগদ ক্রয় চালু।</div>
+  return `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;flex:1">গাড়ি ও চালক</h3><button class="btn" data-act="cmInfoNew" title="অভিযোগ ছাড়াই আরএফকিউ/এলটিএম/ওটিএম-এর খরচের তথ্য">+ আরএফকিউ/টেন্ডারের তথ্য</button><button class="btn pri" data-act="cmNew">+ নতুন অভিযোগ</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0 10px">${tabBtn('cmp', 'অভিযোগ ও ক্রয়')}${tabBtn('car', 'গাড়ি')}${tabBtn('drv', 'চালক')}</div>
+    <div class="hint" style="margin-bottom:8px">অভিযোগ খুলুন → ছাপুন → চালক হাতে লিখে সই করবেন → ফেরত এলে “বিবরণ”-এ তুলুন → নগদ ক্রয় হলে “নগদ ক্রয়ে যান”; আরএফকিউ/এলটিএম/ওটিএম হলে “আরএফকিউ/টেন্ডার” থেকে শুধু তথ্য দিন।</div>
     <div class="tw" style="overflow:auto"><table class="tbl"><thead><tr><th>নং</th><th>তারিখ</th><th>গাড়ি</th><th>সংযুক্ত</th><th>চালক</th><th>অবস্থা</th><th></th></tr></thead><tbody id="cmBody">${rows}</tbody></table></div></div>`;
 }
 const drvName = id => { const d = driverById(id); return d ? d.name : ''; };
@@ -108,7 +108,7 @@ export async function render() {
       <button class="btn sm" data-act="cvExport">JSON নামান (ব্যাকআপ)</button>${adm ? '<button class="btn sm" data-act="cvImport">আমদানি</button>' + (FL.tab === 'drv' ? '<button class="btn sm" data-act="cdNew">+ নতুন চালক</button>' : '<button class="btn sm" data-act="cvNew">+ নতুন গাড়ি</button>') : ''}</div>
     ${ERR ? `<div class="note" style="margin:10px 0">তালিকা পড়া যায়নি (${esc(ERR)})</div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0">${kpi('মোট গাড়ি (সক্রিয়)', bn(act.length))}${byT.map(x => kpi(x[0], bn(x[1]))).join('')}${kpi('চালক', bn(drivers().length))}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tab('cmp', 'অভিযোগ')}${tab('car', 'গাড়ি')}${tab('drv', 'চালক')}<input class="inp" id="cvQ" placeholder="খুঁজুন: ১৭৬৬, ডিএমডি, পুল, চালকের নাম…" value="${esc(FL.q)}" style="width:240px">
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${tab('cmp', 'অভিযোগ ও ক্রয়')}${tab('car', 'গাড়ি')}${tab('drv', 'চালক')}<input class="inp" id="cvQ" placeholder="খুঁজুন: ১৭৬৬, ডিএমডি, পুল, চালকের নাম…" value="${esc(FL.q)}" style="width:240px">
       ${FL.tab === 'car' ? tchip('', 'সব ধরন') + TYPES.filter(t => L.some(x => x.type === t)).map(t => tchip(t, t)).join('') : ''}</div>
     <div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px" class="cp-grid">
       <div class="tw" style="max-height:600px;overflow:auto"><table class="tbl">${FL.tab === 'drv'

@@ -673,8 +673,8 @@ export async function archPurchases() {
     let k = null; try { k = calcCase(c, st); } catch (e) { return; }
     const amt = Math.round((k.bill || k.est || 0) * 100) / 100, d = c.billNoteDate || '', dd = /^\d{4}-\d\d-\d\d$/.test(d) ? new Date(d + 'T00:00:00') : new Date(c.t || 0);
     const v = String(((c.bids || [])[0] || {}).v || '').trim(), vv = (S.vendors || []).filter(x => fold(x.name) === fold(v) || fold(x.nameBn) === fold(v))[0];
-    out.push({id: 'arch-' + c.id, code: 'ARC-' + c.id.replace(/^arch_/, '').slice(-8), arch: true, method: 'direct', type: c.ckind === 'toner' ? 'goods' : 'physical', item: itemFor(c), itemName: 'ফটোকপিয়ার',
-      title: (c.titleBn || '') + (c.placeBn ? ' — ' + c.placeBn : ''), dept: c.placeBn || '', estimate: amt, awardAmount: amt, vendorId: vv ? vv.id : (v ? 'arch:' + v : ''), vendorName: vv ? (vv.name || vv.nameBn) : v,
+    out.push({id: 'arch-' + c.id, code: (c.info ? 'INF-' : 'ARC-') + c.id.replace(/^arch_/, '').slice(-8), arch: true, info: !!c.info, method: c.info ? c.method : 'direct', type: c.ckind === 'toner' ? 'goods' : 'physical', item: itemFor(c), itemName: c.cat === 'copier' ? 'ফটোকপিয়ার' : catName(c.cat),
+      title: (c.titleBn || '') + (c.carReg ? ' — গাড়ি ' + c.carReg : c.placeBn ? ' — ' + c.placeBn : ''), dept: c.placeBn || '', estimate: amt, awardAmount: amt, vendorId: vv ? vv.id : (v ? 'arch:' + v : ''), vendorName: vv ? (vv.name || vv.nameBn) : v,
       status: 'completed', ownerUid: 'archive', createdAt: {toDate: () => dd}, bills: d ? [{no: 'আর্কাইভ', d, a: amt, pd: c.fadDate || d, pa: amt}] : []});
   });
   return out;
