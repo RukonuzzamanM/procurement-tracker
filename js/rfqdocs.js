@@ -83,7 +83,7 @@ const intro = c => {
 };
 export const isDirect = c => c.method === 'dc' || c.method === 'cash';
 export const isTender = c => c.method === 'ltm' || c.method === 'otm';
-export const methodName = c => (c.method === 'ltm' ? 'সীমিত দরপত্র পদ্ধতি (LTM)' : c.method === 'otm' ? 'উন্মুক্ত দরপত্র পদ্ধতি (OTM)' : c.method === 'cash' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : c.method === 'dc' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
+export const methodName = c => (c.method === 'ltm' ? 'সীমিত দরপত্র পদ্ধতি (LTM)' : c.method === 'otm' ? 'উন্মুক্ত দরপত্র পদ্ধতি (OTM)' : c.method === 'cash' ? 'সরাসরি ক্রয় পদ্ধতি (ডিপিএম)' : c.method === 'dc' ? 'সরাসরি ক্রয় পদ্ধতি (Direct Contracting)' : '“কোটেশন প্রদানের অনুরোধ জ্ঞাপন পদ্ধতি”');
 const hdr = (st, label, date) => `<div class="ds-h1">${esc(st.noteOrg)}</div><div class="ds-h2">${esc(st.noteDept)}</div><div class="ds-h2"><b>${label}</b></div><div class="ds-date">${bnDate(date)}</div>`;
 const spHtml = lines => (lines || []).map(l => `<div class="ds-sp">${esc(l)}</div>`).join('');
 const apPara = (ap, st, cap, what) => {
@@ -136,7 +136,7 @@ export function quoteNoteHtml(c, st) {
   <p>${intro(c)}</p>
   <p>এতদপ্রেক্ষিতে, উক্ত ${NN(c).n === 'কাজ' ? 'কাজের' : 'আইটেম ক্রয়ের'} বিনির্দেশ ও প্রাক্কলন ব্যয় এতদসংগে সংযুক্ত করা হলো।</p>
   ${enTbl(rows, k.est)}
-  ${isTender(c) ? `<p>উল্লেখ্য যে, পিপিআর, ২০২৫ অনুযায়ী ${methodName(c)} ই-জিপি সিস্টেমের মাধ্যমে অনুসরণ করে ক্রয়কার্য নির্বাহ করা যায়।</p>` : (c.method === 'dc' ? `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়; এক্ষেত্রে ই-জিপি সিস্টেমের প্রয়োজন নেই।</p>` : `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>`)}
+  ${isTender(c) ? `<p>উল্লেখ্য যে, পিপিআর, ২০২৫ অনুযায়ী ${methodName(c)} ই-জিপি সিস্টেমের মাধ্যমে অনুসরণ করে ক্রয়কার্য নির্বাহ করা যায়।</p>` : `<p>উল্লেখ্য যে, পিপিআর অনুযায়ী ${limTxt} টাকা পর্যন্ত ${methodName(c)} অনুসরণ করে কার্য নির্বাহ করা যায়।</p>`}
   <p>উপর্যুক্ত ${NN(c).n === 'কাজ' ? 'কাজ' : 'ক্রয়ের কাজ'} পাবলিক প্রকিউরমেন্ট আইন, ২০০৬ ও পাবলিক প্রকিউরমেন্ট বিধিমালা, ২০২৫ অনুযায়ী ${methodName(c)} অনুসরণ করে সম্পন্ন করা যেতে পারে।</p>
   <p>${apPara(ap, st, k.cap, 'কাজের')}</p>
   <p>অতএব, ${methodName(c)} অনুসরণ করে ব্যাংকের ${place(c)} ${TG(c)} জন্য অনুমোদন করা যেতে পারে।</p>
@@ -288,7 +288,7 @@ export function billNoteHtml(c, st) {
 export function cashNoteHtml(c, st) {
   if (isCar(c)) return carNoteHtml(c, st);
   const k = calcCase(c, st), w = k.w; if (!w) return '<p>সরবরাহকারী ও দর আগে দিন।</p>';
-  const d = k.d('billNoteDate'), V = esc(w.v), msv = 'M/s. ' + V, bill = k.bill, gross = w.tot, disc = gross > bill ? gross - bill : 0;
+  const d = k.d('billNoteDate'), V = esc(w.v), msv = 'মেসার্স ' + V, bill = k.bill, gross = w.tot, disc = gross > bill ? gross - bill : 0;
   const ap = k.apC, b = budget(c, st, bill, k.cap), yr = bnDig(d.getFullYear()), amtW = bnTkWords(bill), inc = esc(st.incTitle), apT = esc(ap.title);
   const wcc = c.wccNo || c.wccDate ? ` কাজটি/সরবরাহ সঠিকভাবে সম্পন্ন হয়েছে মর্মে ${nom(c)} হতে “Work Completion certificate” ${c.wccNo ? 'সূত্র নং- ' + bnDig(esc(c.wccNo)) : ''}${c.wccDate ? ', তারিখঃ ' + bnSlash(c.wccDate) : ''} প্রদান করা হয়েছে (কপি সংযুক্ত)।` : '';
   const rows = k.items.map((it, i) => `<tr><td class="c">${bnDig(String(i + 1).padStart(2, '0'))}</td><td>${esc(it.n)}</td><td class="c">${bnDig(String(it.q).padStart(2, '0'))} ${esc(it.u || '')}</td><td class="r">${bnTk(w.rates[i])}</td><td class="r">${bnTk(it.q * w.rates[i])}</td></tr>`).join('');

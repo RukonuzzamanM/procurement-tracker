@@ -376,10 +376,12 @@ function tabHtml(c) {
   if (TAB === 'fad') return ecd('filecheck', 'lime', 'এফএড পত্র', `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('fadRef', 'FAD পত্রের স্মারক নং', c.fadRef, {w: 260})}${fld('fadDate', 'তারিখ', c.fadDate, {type: 'date'})}${fld('apprNo', 'অনুমোদন নং (থাকলে)', c.apprNo, {w: 160})}</div>`);
   return '';
 }
+const rfqFew = c => { const k = calcCase(c, loadSet()); return k.bids.filter(b => b.tot > 0).length < 3; };
 function summary(c) {
+  const few = c.method === 'rfq' && rfqFew(c) ? '<div class="note" style="margin-top:6px">আরএফকিউতে অন্তত ৩টি কোটেশন লাগে। ৩টির কম হলে অ্যাওয়ার্ড নোট ও কার্যাদেশ তৈরি হবে না — আবার কোটেশন আহ্বান করতে হবে।</div>' : '';
   const st = loadSet(), k = calcCase(c, st), B = k.bids.map((b, i) => ({b, i})).filter(x => x.b.tot > 0);
-  if (!B.length) return '<span class="mut3">দর দিলে তুলনা দেখাবে।</span>';
-  return `<table class="tbl sm"><thead><tr><th>কোম্পানি</th><th class="num">মোট</th><th class="num">প্রাক্কলনের তুলনায়</th></tr></thead><tbody>${B.map(x => `<tr${x.i === k.low ? ' style="background:var(--ok-bg,#e6f4ea)"' : ''}><td>${esc(x.b.v || '(নাম নেই)')}${x.i === k.low ? ' <span class="chip ok">সর্বনিম্ন</span>' : ''}</td><td class="num">${esc(money(x.b.tot))}</td><td class="num">${x.b.tot - k.est >= 0 ? '+' : '−'}${esc(money(Math.abs(x.b.tot - k.est)))}</td></tr>`).join('')}</tbody></table>`;
+  if (!B.length) return '<span class="mut3">দর দিলে তুলনা দেখাবে।</span>' + few;
+  return `<table class="tbl sm"><thead><tr><th>কোম্পানি</th><th class="num">মোট</th><th class="num">প্রাক্কলনের তুলনায়</th></tr></thead><tbody>${B.map(x => `<tr${x.i === k.low ? ' style="background:var(--ok-bg,#e6f4ea)"' : ''}><td>${esc(x.b.v || '(নাম নেই)')}${x.i === k.low ? ' <span class="chip ok">সর্বনিম্ন</span>' : ''}</td><td class="num">${esc(money(x.b.tot))}</td><td class="num">${x.b.tot - k.est >= 0 ? '+' : '−'}${esc(money(Math.abs(x.b.tot - k.est)))}</td></tr>`).join('')}</tbody></table>` + few;
 }
 function awardPane(c) {
   const k = calcCase(c, loadSet()), opts = k.bids.map((b, i) => [String(i), (b.v || '(নাম নেই)') + ' — ' + (b.tot ? bnTk(b.tot) : '—')]).filter((o, i) => k.bids[i].tot > 0);
@@ -650,6 +652,7 @@ function dupCases(c) {
     && Math.abs(Date.parse(o.billNoteDate || new Date(o.t || 0).toISOString()) - d0) <= 45 * 864e5 && Math.abs(calcCase(o, st).bill - me.bill) < 1).map(o => `${o.titleBn || o.id} (${o.billNoteDate || '—'})`);
 }
 async function preCheck(key) {
+  if (ED.method === 'rfq' && /^(award|wo|noa|wodc)$/.test(key) && rfqFew(ED)) { toast('আরএফকিউতে অন্তত ৩টি কোটেশন লাগে — ৩টির কম হলে এটি ক্রয় হিসেবে চলবে না। আবার কোটেশন আহ্বান করুন (বা পদ্ধতি বদলান)।', true); return false; }
   const m = missingFor(ED, key);
   if (m.length && !await confirmBox(`এই ঘরগুলো ফাঁকা: ${m.join(', ')}। নথিতে ফাঁকা জায়গা থাকবে। তবুও খুলবেন?`, 'তবুও খুলুন')) return false;
   const d = key === 'cashnote' ? dupCases(ED) : [];
