@@ -10,7 +10,7 @@ import {F, cref, audit} from './fb.js';
 import {loadVendors, loadUsers, loadPurchases} from './data.js';
 import {TYPES, METHODS, STAGES, codeYear, nextKey} from './defaults.js';
 import {loadExtra, todoCard} from './extras.js';
-import {gi} from './xport.js';
+import {gi, icon} from './xport.js';
 
 // ---- সময়সীমা ----
 const TF = {kind: 'fy', idx: 0, from: '', to: ''};
@@ -102,12 +102,12 @@ export async function render() {
   ${tfBar()}
   ${monthlyCard()}
   ${warn.length && adm ? `<div class="note" style="margin-bottom:16px"><b>${esc(t('dash.todo'))}</b><ul style="margin:4px 0 0 18px;padding:0">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
-  <div class="cards4">${METHODS.map(m => { const x = MS.find(z => z.m === m); return `<div class="stat sx mcard xt-${MT[m]}" data-act="dCard" data-k="${m}" style="border-left-color:var(--a)">${gi(MI[m])}<div><div class="k">${m === 'direct' ? 'Direct' : m.toUpperCase()}</div><div class="v">${dig(x.n)}</div></div><div class="s">${x.n ? esc(short(x.sum) + ' · ' + t('dash.m.sub', {r: dig(x.r), c: dig(x.c)})) : esc(t('dash.m.none'))}</div></div>`; }).join('')}</div>
+  <div class="cards4">${METHODS.map(m => { const x = MS.find(z => z.m === m); return `<div class="stat sx mcard xt-${MT[m]}" data-act="dCard" data-k="${m}" style="border-left-color:var(--a)">${gi(MI[m])}<div><div class="k">${m === 'direct' ? 'Direct' : m.toUpperCase()}</div><div class="v">${dig(x.n)}</div></div><div class="s">${icon(x.n ? 'check' : 'alert', 14)}<span>${x.n ? esc(short(x.sum) + ' · ' + t('dash.m.sub', {r: dig(x.r), c: dig(x.c)})) : esc(t('dash.m.none'))}</span></div></div>`; }).join('')}</div>
   <div class="cards4">
-    <div class="stat sx xt-green" data-act="dvList" title="ভেন্ডর → কাজ → ইতিহাস">${gi('store')}<div><div class="k">${esc(t('dash.vendors'))}</div><div class="v">${dig(vs.filter(v => v.status === 'approved').length)}</div></div><div class="s">${pending ? esc(t('dash.pending', {n: dig(pending)})) : ' '}</div></div>
-    <div class="stat sx xt-cyan" data-act="dCard" data-k="items">${gi('box')}<div><div class="k">${esc(t('dash.itemcodes'))}</div><div class="v">${dig(st.itemCodes.filter(x => x.on).length)}</div></div><div class="s">${esc(st.itemCodes.filter(x => x.on).slice(0, 6).map(x => x.c).join(' · '))}</div></div>
-    ${adm ? `<div class="stat sx xt-pink" data-act="duList" title="ইউজার → কাজ → ইতিহাস">${gi('users')}<div><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div></div><div class="s">${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</div></div>` : ''}
-    <div class="stat sx xt-lime">${gi('barcode')}<div><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:17px;padding-top:2px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div></div><div class="s">${esc(t('dash.codefmt.s'))}</div></div>
+    <div class="stat sx xt-green" data-act="dvList" title="ভেন্ডর → কাজ → ইতিহাস">${gi('store')}<div><div class="k">${esc(t('dash.vendors'))}</div><div class="v">${dig(vs.filter(v => v.status === 'approved').length)}</div></div><div class="s">${icon('check', 14)}<span>${pending ? esc(t('dash.pending', {n: dig(pending)})) : ' '}</span></div></div>
+    <div class="stat sx xt-cyan" data-act="dCard" data-k="items">${gi('box')}<div><div class="k">${esc(t('dash.itemcodes'))}</div><div class="v">${dig(st.itemCodes.filter(x => x.on).length)}</div></div><div class="s">${icon('list', 14)}<span>${esc(st.itemCodes.filter(x => x.on).slice(0, 6).map(x => x.c).join(' · '))}</span></div></div>
+    ${adm ? `<div class="stat sx xt-pink" data-act="duList" title="ইউজার → কাজ → ইতিহাস">${gi('users')}<div><div class="k">${esc(t('dash.users'))}</div><div class="v">${dig(S.users.filter(u => u.active).length)}</div></div><div class="s">${icon('user', 14)}<span>${esc(t('dash.admins', {n: dig(S.users.filter(u => u.role === 'admin' && u.active).length)}))}</span></div></div>` : ''}
+    <div class="stat sx xt-lime">${gi('barcode')}<div><div class="k">${esc(t('dash.codefmt'))}</div><div class="v" style="font-size:17px;padding-top:2px">OTM-${dig(codeYear(S.settings))}-AC-${dig('001')}</div></div><div class="s">${icon('tool', 14)}<span>${esc(t('dash.codefmt.s'))}</span></div></div>
   </div>
   ${await drillCards()}
   ${pcard}

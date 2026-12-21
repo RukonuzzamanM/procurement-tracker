@@ -584,3 +584,14 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .ribbon .rb-t{display:none;height:46px;border-radius:8px 0 0 8px;align-self:center}
 .ribbon.hid .rb-b,.ribbon.hid .rb-h{display:none}.ribbon.hid .rb-t{display:block}
 @media print,(max-width:899px){.ribbon{display:none!important}}
+
+/* v1.47 গ্লাস-গ্রেডিয়েন্ট কার্ড */
+.stat.sx,.xc{position:relative;overflow:hidden;border-radius:14px;border-left-width:5px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 2px 8px rgba(0,0,0,.12)}
+[data-theme=dark] .stat.sx,[data-theme=dark] .xc{background:linear-gradient(135deg,var(--w,var(--card)) 0%,var(--card) 100%);border-top-color:rgba(255,255,255,.08);border-right-color:rgba(255,255,255,.05);border-bottom-color:rgba(255,255,255,.05)}
+.stat.sx:after,.xc:after{content:"";position:absolute;right:-34px;bottom:-30px;width:170px;height:84px;border-radius:50%;border:2px solid var(--a,#2f8bff);opacity:.16;pointer-events:none}
+.stat.sx .gi,.xc .xi-b{width:52px;height:52px;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.35)}
+.stat.sx .gi svg,.xc .xi-b svg{width:30px;height:30px}
+.stat.sx .v{font-size:30px;line-height:1.15}.xc b{font-size:22px}
+.stat.sx .s{display:flex;align-items:center;gap:6px}.stat.sx .s svg{width:14px;height:14px;flex:none;color:var(--a)}
+.stat.sx[data-act]:hover,.xc:hover{box-shadow:0 6px 18px rgba(0,0,0,.28)}
+@media print{.stat.sx:after,.xc:after{display:none}}
