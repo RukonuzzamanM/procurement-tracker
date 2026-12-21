@@ -7,6 +7,7 @@ import {loadPlaces, places, findPlace, parentOf, customTypes, isUnder} from './p
 import {loadSet, approver} from './docset.js';
 import {loadBud, budLookup} from './budget.js';
 import {CATS0, allItems, histOf} from './catalog2.js';
+import {icon} from './xport.js';
 
 const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -35,6 +36,12 @@ const I = {
 const TYPES0 = [['br', 'শাখা', ['br']], ['sb', 'উপশাখা', ['sb']], ['ho', 'প্রধান কার্যালয়', ['ho', 'div', 'bld']], ['atm', 'এটিএম বুথ', ['atm']], ['bth', 'কালেকশন বুথ', ['bth']]];
 const WSUB = {ac: 'ক্রয় / মেরামত', cctv: 'ক্যামেরা, ডিভিআর', copier: 'টোনার, যন্ত্রাংশ, মেশিন', pabx: 'টেলিফোন', works: 'পূর্ত / মেরামত', decor: 'সজ্জা', car: 'সেবা / যন্ত্রাংশ', other: ''};
 const DRK = 'pt_wz_draft';
+// ড্যাশবোর্ডের আইকন ও রং — স্থানের ধরন ও ক্রয়-পদ্ধতির জন্য একই
+const XT = {br: ['bank', 'green'], sb: ['store', 'amber'], atm: ['card', 'purple'], bth: ['store', 'coral'], ho: ['building', 'blue']};
+const XM = {cash: ['bank', 'blue'], dc: ['bank', 'blue'], rfq: ['doc', 'teal'], ltm: ['gavel', 'purple'], otm: ['filecheck', 'amber']};
+const XC = ['teal', 'pink', 'cyan', 'lime', 'coral', 'amber'];
+const xb = k => { const a = XT[k] || ['store', XC[customTypes().map(x => x.k).indexOf(k) % XC.length] || 'teal']; return `<span class="xi-b xt-${a[1]}">${icon(a[0], 22)}</span>`; };
+const mb = k => { const a = XM[k] || ['doc', 'teal']; return `<span class="xi-b xt-${a[1]}">${icon(a[0], 22)}</span>`; };
 let W = null;   // উইজার্ডের অবস্থা
 
 const tk = n => bnDig(Math.round(Number(n) || 0).toLocaleString('en-IN'));
@@ -71,12 +78,12 @@ function shell(dr) {
   <div class="wz-stage" id="wzStage">
     <section class="wz-pane" data-p="0">
       <h3 class="wz-q">কী কাজ?</h3><p class="wz-sub">কার্ডে চাপ দিলেই পরের ধাপে যাবে</p>
-      <div class="wz-grid" id="wzWork">${CATS0.map((c, i) => `<button class="wz-card" data-w="${esc(c[0])}" style="animation-delay:${i * 40}ms">${I[c[0]] || I.other}<b>${esc(c[1])}</b><small>${esc(WSUB[c[0]] || '')}&nbsp;</small></button>`).join('')}</div>
+      <div class="wz-grid" id="wzWork">${CATS0.map((c, i) => `<button class="wz-card" data-w="${esc(c[0])}" style="animation-delay:${i * 40}ms"><img class="wi" src="img/w-${esc(c[0])}.jpg" alt="" width="56" height="56"><b>${esc(c[1])}</b><small>${esc(WSUB[c[0]] || '')}&nbsp;</small></button>`).join('')}</div>
       <div id="wzWInfo"></div>
     </section>
     <section class="wz-pane r" data-p="1">
       <h3 class="wz-q">কোথায় কাজ হবে?</h3><p class="wz-sub">ধরন বেছে নাম লিখুন — বাছলে চাহিদাপত্রের ঘর খুলবে</p>
-      <div class="wz-tabs" id="wzType">${TY().map(x => `<button class="wz-tab${x[0] === 'br' ? ' on' : ''}" data-t="${x[0]}">${I[x[0]] || I.sb}<span>${esc(x[1])}</span></button>`).join('')}</div>
+      <div class="wz-tabs" id="wzType">${TY().map(x => `<button class="wz-tab${x[0] === 'br' ? ' on' : ''}" data-t="${x[0]}">${xb(x[0])}<span>${esc(x[1])}</span></button>`).join('')}</div>
       <input class="inp" id="wzQ" placeholder="" autocomplete="off" aria-label="স্থানের নাম">
       <div class="wz-rec" id="wzRec"></div>
       <div class="wz-sug" id="wzSug" role="listbox"></div>
@@ -177,7 +184,7 @@ function pickWork(cat) {
     const its = allItems(cat).map(it => ({it, h: histOf(it, 1)[0]})).filter(x => x.h).sort((a, b) => String(b.h.d).localeCompare(String(a.h.d))).slice(0, 3);
   const price = its.length ? its.map(x => `${esc(x.it.n)} ${tk(x.h.r)}`).join(' · ') : 'এই ধরনের আইটেম ক্যাটালগে এলে সাজেশনে আসবে';
   const need = W.s.cap === null;
-  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card" data-wz="kind" data-c="1"><b>নতুন যন্ত্র কেনা</b><span class="sm mut">সরবরাহ ও স্থাপন — মূলধনী খাত</span></button><button class="wz-card" data-wz="kind" data-c="0"><b>মেরামত / সার্ভিসিং / যন্ত্রাংশ</b><span class="sm mut">কাজ করা — রাজস্ব খাত</span></button></div></div>` : '')
+  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card wz-kd" data-wz="kind" data-c="1"><img class="wi" src="img/w-kn.jpg" alt="" width="56" height="56"><span class="wz-kt"><b>নতুন যন্ত্র কেনা</b><span class="sm mut">সরবরাহ ও স্থাপন — মূলধনী খাত</span></span></button><button class="wz-card wz-kd" data-wz="kind" data-c="0"><img class="wi" src="img/w-kr.jpg" alt="" width="56" height="56"><span class="wz-kt"><b>মেরামত / সার্ভিসিং / যন্ত্রাংশ</b><span class="sm mut">কাজ করা — রাজস্ব খাত</span></span></button></div></div>` : '')
     + `<div class="wz-box wz-in sm">${I.hist} আগের দর: ${price}</div>`;
   crumb(); save();
   if (!need) setTimeout(() => { if (W && !W.done && W.step === 0 && W.s.cat === cat && W.s.cap !== null) go(1); }, 420);
@@ -197,7 +204,7 @@ function drawM() {
     $('#wzBud').innerHTML = `<div class="row sm" style="justify-content:space-between"><span>${esc(lk.head || budOf(p))}</span><span>অবশিষ্ট ${bnDig(rem.toFixed(2))} লক্ষ · এই কাজে ${bnDig(ah.toFixed(2))} লক্ষ</span></div><div class="wz-meter"><b class="${pc >= 100 ? 'hi' : pc > 85 ? 'mid' : ''}" style="width:${pc}%"></b></div>`
       + (ah > rem ? `<div class="wz-hint warn">${I.warn} বাজেটে জায়গা কম — অবশিষ্ট ${bnDig(rem.toFixed(2))} লক্ষ, লাগবে ${bnDig(ah.toFixed(2))} লক্ষ</div>` : '');
   } else $('#wzBud').innerHTML = `<div class="sm mut">${W.s.cap ? 'মূলধনী বাজেট — বাজেট পাতায় হাতে বসানো' : esc(budOf(p))}: এই স্থান/খাতের বরাদ্দ বাজেট পাতায় পাওয়া যায়নি</div>`;
-  $('#wzMeth').innerHTML = M.map(m => `<button class="wz-card${W.s.m === m[0] ? ' sel' : ''}" data-m="${m[0]}" style="animation:none">${I[m[0]]}<b>${esc(m[1])}${rec === m[0] ? ' <span class="wz-tag">প্রস্তাবিত</span>' : ''}</b><small>${esc(m[4])}</small></button>`).join('');
+  $('#wzMeth').innerHTML = M.map(m => `<button class="wz-card${W.s.m === m[0] ? ' sel' : ''}" data-m="${m[0]}" style="animation:none">${mb(m[0])}<b>${esc(m[1])}${rec === m[0] ? ' <span class="wz-tag">প্রস্তাবিত</span>' : ''}</b><small>${esc(m[4])}</small></button>`).join('');
   $('#wzMore').innerHTML = 'অন্য পদ্ধতি: ' + EXTRA.map(x => `<button class="wz-chip${W.s.m === x[0] ? ' on' : ''}" data-m="${x[0]}">${esc(x[1])}</button>`).join(' ');
   const ap = approver(a, st, !!W.s.cap);
   $('#wzMInfo').innerHTML = `<div class="wz-box sm">${I.ok} অনুমোদন লাগবে: <b>${esc(ap.title)}</b> পর্যন্ত (অর্পিত ক্ষমতা অনুযায়ী)</div>`

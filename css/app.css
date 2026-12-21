@@ -596,3 +596,7 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .stat.sx[data-act]:hover,.xc:hover{box-shadow:0 6px 18px rgba(0,0,0,.28)}
 @media print{.stat.sx:after,.xc:after{display:none}}
 .hic{display:flex;align-items:center;gap:10px}.hic .hi{width:58px;height:58px;border-radius:14px;flex:none;object-fit:cover;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.wz-card .wi{width:56px;height:56px;border-radius:14px;object-fit:cover;margin-bottom:6px;flex:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.wz-card.wz-kd{flex-direction:row;align-items:center;gap:12px}.wz-card.wz-kd .wi{margin:0}.wz-kt{display:flex;flex-direction:column;gap:2px}
+.wz-tab .xi-b{width:34px;height:34px;border-radius:10px}.wz-tab .xi-b svg{width:19px;height:19px;color:#fff;margin:0}
+.wz-card .xi-b{width:40px;height:40px;border-radius:12px;margin-bottom:4px}.wz-card .xi-b svg{width:22px;height:22px;color:#fff;margin:0}
