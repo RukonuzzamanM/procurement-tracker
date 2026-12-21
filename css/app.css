@@ -503,3 +503,12 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .cc-nb{font-size:12px;color:var(--muted,#777)}
 .cc-tot{border-top:1px solid var(--border,#ddd);margin-top:10px;padding-top:8px;display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted,#777)}.cc-tot b{font-size:19px;color:inherit}
 .cc-own{font-size:12px;font-weight:600;margin-bottom:4px}
+/* আইটেম সাহায্য প্যানেল (ডান পাশে; ছোট পর্দায় নিচ থেকে) */
+.rq-help-h{display:flex;align-items:center;gap:6px;margin-bottom:6px}.rq-help-h b{flex:1}
+.rq-help .rq-sl{max-height:none;border:0;background:transparent}.rq-help .vpi{border-radius:8px;padding:6px 8px}.rq-help .vpi.on{background:rgba(109,140,255,.16);outline:1px solid rgba(109,140,255,.45)}
+.rq-it.rq-on{background:rgba(109,140,255,.07);border-radius:8px}
+.rq-chip{display:inline-block;font-size:11px;border-radius:10px;padding:1px 7px;margin:2px 4px 0 0;font-weight:600}
+.rq-chip.up{background:#fde2dc;color:#9a2d12}.rq-chip.dn{background:#d8f3e8;color:#0d5b43}.rq-chip.eq{background:rgba(127,127,127,.15)}.rq-chip.old{background:#fbe9c8;color:#7a4a05}
+[data-theme="dark"] .rq-chip.up{background:#4a1b0c;color:#F0997B}[data-theme="dark"] .rq-chip.dn{background:#085041;color:#9FE1CB}[data-theme="dark"] .rq-chip.old{background:#633806;color:#FAC775}
+@media(max-width:900px){.rq-help:not([hidden]){position:fixed;left:0;right:0;bottom:0;max-height:55vh;overflow:auto;z-index:60;background:var(--card,#fff);border-top:1px solid var(--line2,#ccc);border-radius:14px 14px 0 0;padding:12px;box-shadow:0 -6px 24px rgba(0,0,0,.25)}}
+@media print{.rq-help{display:none!important}}

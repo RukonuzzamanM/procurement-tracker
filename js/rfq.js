@@ -397,7 +397,7 @@ function drawEditor() {
     + `<div class="mut sm" style="margin-top:6px">${nx ? 'পরের কাজ: <b>' + esc(nx[1].replace(/^[০-৯]+\.\s*/, '')) + '</b>' : '<b style="color:#15803d">সব ধাপ শেষ ✓</b>'} · <span class="mut3">Ctrl+S সংরক্ষণ · Alt+১–৯ ধাপ বদল</span></div>`;
   openModal(`<div class="docbar"><b>${esc(ED._new ? 'নতুন ক্রয়' : (ED.placeBn || 'ক্রয়'))}</b><span class="sp"></span>${RO ? '' : barHtml(ED)} <button class="btn" data-act="rqSaveClose">${RO ? 'বন্ধ' : 'সংরক্ষণ ও বন্ধ'}</button></div>
     ${RO ? `<div class="hint" style="margin:6px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08)">🔒 এই কেস <b>${esc(whoOf(ED))}</b>-এর — শুধু দেখা ও ছাপা যাবে। বদল দরকার হলে তাঁকে বা অ্যাডমিনকে বলুন।</div>` : ''}
-    <div class="rq-wrap"><div class="rq-main"><div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div></div><aside class="rq-side" id="rqCard" data-cat="${esc(ED.cat || '')}">${cardHtml(ED)}</aside></div>
+    <div class="rq-wrap"><div class="rq-main"><div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div></div><aside class="rq-side" id="rqSide"><div id="rqCard" data-cat="${esc(ED.cat || '')}">${cardHtml(ED)}</div><div id="rqHelp" class="rq-help" hidden role="region" aria-label="আইটেম সাহায্য"><div class="rq-help-h"><b id="rqHelpT"></b><button class="btn sm" data-act="rqHelpX" aria-label="সাহায্য প্যানেল বন্ধ">✕</button></div><div id="rqHelpB"></div><div id="rqHelpC" class="sm"></div><div class="mut3 sm" style="margin-top:8px">↑↓ বাছাই · Enter বসান · Esc বন্ধ</div></div></aside></div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
     <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ownerPick()}${ED._new || RO ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
@@ -493,6 +493,24 @@ function bind() {
   const b = $('#rqBody'); if (!b) return;
   attachBids(); attachComm(); attachSig();
   loadCat().then(() => { $$('#rqItems .rq-it').forEach(drawRowHist); });
+  // আইটেমের ঘরে ঢুকলে ডান পাশে সাহায্য প্যানেল; বের হলে কেস-কার্ড ফেরত
+  const its = $('#rqItems'), hp = $('#rqHelp');
+  if (its && hp && !its.dataset.hp) {
+    its.dataset.hp = '1';
+    its.addEventListener('focusin', ev => { const row = ev.target.closest('.rq-it'); if (!row || !ev.target.dataset || !/^(n|q|r|u)$/.test(ev.target.dataset.f || '')) return; const i = $$('#rqItems .rq-it').indexOf(row); if (i !== HELP.row) { rowSearch(row.querySelector('[data-f=n]')); rowCmp(row); } });
+    its.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || (!a.closest('#rqItems') && !a.closest('#rqHelp'))) helpClose(); }, 180));
+    its.addEventListener('keydown', ev => {
+      if (!ev.target.dataset || ev.target.dataset.f !== 'n' || HELP.row < 0) return;
+      const L = $$('#rqHelpB .rq-sl .vpi');
+      if (ev.key === 'ArrowDown' && L.length) { HELP.hi = Math.min(HELP.hi + 1, L.length - 1); }
+      else if (ev.key === 'ArrowUp' && L.length) { HELP.hi = Math.max(HELP.hi - 1, 0); }
+      else if (ev.key === 'Enter' && HELP.hi >= 0 && L[HELP.hi]) { ev.preventDefault(); ACT.rqRowPick(L[HELP.hi]); return; }
+      else if (ev.key === 'Escape') { helpClose(); ev.stopPropagation(); return; }
+      else return;
+      ev.preventDefault(); L.forEach((x, j) => x.classList.toggle('on', j === HELP.hi)); if (L[HELP.hi] && L[HELP.hi].scrollIntoView) L[HELP.hi].scrollIntoView({block: 'nearest'});
+    });
+    hp.addEventListener('mousedown', ev => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) ev.preventDefault(); });
+  }
   b.addEventListener('input', ev => {
     const el = ev.target;
     if (el.id === 'rqCs') { csSearch(el.value); return; }
@@ -568,7 +586,19 @@ function histLines(it) {
   return L.slice(0, 5).map(h => `<div class="rq-hl">${esc(dmy(h.d))} · <b>${esc(h.v || '—')}</b> · ${esc(money(h.r))}${Number(h.q) > 1 ? ' × ' + esc(bnDig(h.q)) : ''} <span class="mut3">(${esc(SRC[h.s] || h.s)}${h.ref ? ' · ' + esc(h.ref) : ''})</span></div>`).join('');
 }
 function rowOf(el) { const row = el.closest('.rq-it'); return row ? {row, i: $$('#rqItems .rq-it').indexOf(row)} : null; }
-function sgBox(row) { let b = row.querySelector('.rq-sg'); if (!b) { b = document.createElement('div'); b.className = 'rq-sg'; row.querySelector('.rq-it1').insertAdjacentElement('afterend', b); } return b; }
+// আইটেমের সাহায্য (সাজেশন, আগের দর, তুলনা) ডান পাশের প্যানেলে — সারির নিচে নয়, তাই আইটেমগুলো টানা থাকে
+let HELP = {row: -1, hi: -1};
+function helpOpen(row) {
+  const P = $('#rqHelp'), C = $('#rqCard'); if (!P) return null;
+  const i = $$('#rqItems .rq-it').indexOf(row); HELP.row = i;
+  $$('#rqItems .rq-it').forEach((x, j) => x.classList.toggle('rq-on', j === i));
+  $('#rqHelpT').textContent = bnDig(i + 1) + ' নং আইটেম'; P.hidden = false; if (C) C.hidden = true; return P;
+}
+function helpClose() {
+  const P = $('#rqHelp'), C = $('#rqCard'); if (P) P.hidden = true; if (C) C.hidden = false;
+  HELP = {row: -1, hi: -1}; $$('#rqItems .rq-it').forEach(x => x.classList.remove('rq-on'));
+}
+function sgBox(row) { helpOpen(row); return $('#rqHelpB') || document.createElement('div'); }
 // ফটোকপিয়ার নথিতে আইটেমের নাম বাংলায় (সংরক্ষিত বাংলা নাম > অভিধান)
 // পুরনো নগদ কেসে আসল দর ছিল সরবরাহকারীর ঘরে, আইটেমের ঘরে ছিল প্রাক্কলন; এখন আইটেমের দরই বিলের দর — খোলার সময় মিলিয়ে নেওয়া
 function cashFix(c) {
@@ -732,10 +762,13 @@ function rowCmp(row) {
   const box = row.querySelector('.rq-cmp'); if (!box) return;
   const n = row.querySelector('[data-f=n]').value.trim(), r = Number(String(row.querySelector('[data-f=r]').value).replace(/,/g, '')) || 0;
   const it = n ? allItems(ED.cat).filter(x => x.id === itemId(ED.cat, n))[0] : null, st = it ? hStats(it) : null;
-  if (!st) { box.textContent = ''; return; }
+  if (!st) { box.textContent = ''; if ($$('#rqItems .rq-it').indexOf(row) === HELP.row) { const c = $('#rqHelpC'); if (c) c.innerHTML = ''; } return; }
   const diff = r && st.last ? Math.round((r - st.last) / st.last * 100) : null;
   const lh = histOf(it, 1)[0], age = lh && /^\d{4}-/.test(lh.d || '') ? Math.floor((Date.now() - new Date(lh.d + 'T00:00:00').getTime()) / (30 * 864e5)) : 0;
-  box.innerHTML = `${age >= 6 ? `<b style="color:#b45309">⏳ শেষ দর ${esc(bnDig(age))} মাস পুরনো — বাজার দর যাচাই করুন</b> · ` : ''}আগের দর: শেষ ${esc(money(st.last))} · ${esc(money(st.min))} – ${esc(money(st.max))} (${esc(bnDig(st.n))}টি রেকর্ড)${r && st.max && r > st.max * 1.2 ? ' · <b style="color:#b91c1c">⚠ আগের সর্বোচ্চ দরের চেয়েও ২০%+ বেশি — যাচাই করুন</b>' : ''}${diff == null ? '' : diff === 0 ? ' · <b>শেষ দরের সমান</b>' : diff > 0 ? ` · <b style="color:#b45309">শেষ দরের চেয়ে ${esc(bnDig(diff))}% বেশি</b>` : ` · <b style="color:#15803d">শেষ দরের চেয়ে ${esc(bnDig(-diff))}% কম</b>`}`;
+  const chip = diff === null ? '' : diff > 0 ? `<span class="rq-chip up">▲${esc(bnDig(diff))}%</span>` : diff < 0 ? `<span class="rq-chip dn">▼${esc(bnDig(-diff))}%</span>` : '<span class="rq-chip eq">আগের সমান</span>';
+  const det = `${age >= 6 ? `<b style="color:#b45309">⏳ শেষ দর ${esc(bnDig(age))} মাস পুরনো — বাজার দর যাচাই করুন</b> · ` : ''}আগের দর: শেষ ${esc(money(st.last))} · ${esc(money(st.min))} – ${esc(money(st.max))} (${esc(bnDig(st.n))}টি রেকর্ড)${r && st.max && r > st.max * 1.2 ? ' · <b style="color:#b91c1c">⚠ আগের সর্বোচ্চ দরের চেয়েও ২০%+ বেশি — যাচাই করুন</b>' : ''}${diff == null ? '' : diff === 0 ? ' · <b>শেষ দরের সমান</b>' : diff > 0 ? ` · <b style="color:#b45309">শেষ দরের চেয়ে ${esc(bnDig(diff))}% বেশি</b>` : ` · <b style="color:#15803d">শেষ দরের চেয়ে ${esc(bnDig(-diff))}% কম</b>`}`;
+  box.innerHTML = chip + (age >= 6 ? ' <span class="rq-chip old">⏳ পুরনো দর</span>' : '') + (r && st.max && r > st.max * 1.2 ? ' <span class="rq-chip up">⚠ বেশি</span>' : '');
+  if ($$('#rqItems .rq-it').indexOf(row) === HELP.row) { const c = $('#rqHelpC'); if (c) c.innerHTML = '<div class="rq-hh" style="margin-top:8px">' + det + '</div>'; }
 }
 function rowSearch(inp, all) {
   const r = rowOf(inp); if (!r) return; const box = sgBox(r.row), q = all ? '' : inp.value.trim();
@@ -744,12 +777,13 @@ function rowSearch(inp, all) {
   RSL = {row: r.i, list: L};
   const hh = exact ? `<div class="rq-hh"><b>ক্যাটালগে আছে — শেষ ক্রয়/দর:</b>${histLines(exact) || '<div class="rq-hl mut3">এখনো দর জমা হয়নি</div>'}</div>` : '';
   const sg = L.length ? `<div class="rq-sl">${L.map((x, i) => `<div class="vpi" data-act="rqRowPick" data-i="${i}"><b>${esc(x.it.n)}</b>${x.st ? `<span class="mut3 sm"> · শেষ দর ${esc(money(x.st.last))} (${esc(bnDig(x.st.n))}টি রেকর্ড)</span>` : ''}${histLines(x.it) ? `<div class="rq-hh">${histLines(x.it)}</div>` : ''}</div>`).join('')}</div>` : '';
-  box.innerHTML = sg + hh;
+  HELP.hi = -1;
+  box.innerHTML = sg + hh || (q ? '<div class="mut3 sm" style="margin-top:6px">ক্যাটালগে মিল নেই — সংরক্ষণের সময় নতুন আইটেম হিসেবে তালিকায় যোগ হবে।</div>' : '<div class="mut3 sm" style="margin-top:6px">নাম লিখুন, বা ▾ চাপলে পুরো তালিকা।</div>');
 }
 function drawRowHist(row) {
   const inp = row.querySelector('[data-f=n]'); if (!inp || !inp.value.trim()) return;
   const it = allItems(ED.cat).filter(x => x.id === itemId(ED.cat, inp.value.trim()))[0]; if (!it) return;
-  const L = histLines(it); if (L) sgBox(row).innerHTML = `<div class="rq-hh"><b>শেষ ক্রয়/দর:</b>${L}</div>`;
+  rowCmp(row);
 }
 // কেস সংরক্ষণের সময় আইটেমের নাম (ও একক/স্পেক/ওয়ারেন্টি) ক্যাটালগে জমা; বিজয়ী/কার্যাদেশ থাকলে দরও
 async function ensureItems(c) {
@@ -859,14 +893,16 @@ Object.assign(ACT, {
     ED.items = list; $('#rqBody').innerHTML = tabHtml(ED); bind(); sync();
     if (ED.method === 'cash') toast(n + ' যোগ হয়েছে — ধাপ ২-এ দর বসান');
   },
+  rqHelpX: () => helpClose(),
   rqRowPick: el => {
     const x = RSL.list[Number(el.dataset.i)]; if (!x) return; readForm();
     const it = x.it, cur = ED.items[RSL.row] || {}, last = x.st ? x.st.last : '';
     const row = {n: it.n, q: cur.q || 1, u: it.u || cur.u || 'unit', r: cur.r !== '' && cur.r != null ? cur.r : last, w: it.w || cur.w || '', sp: (cur.sp && cur.sp.length) ? cur.sp : (it.sp || [])};
     const subs = (it.sub || []).map(sb => ({n: sb.n, q: sb.q || 1, u: sb.u || 'unit', r: lastRate(ED.cat, sb.n), w: '', sp: []}));
     ED.items.splice(RSL.row, 1, row, ...subs); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync();
+    const nr = $$('#rqItems .rq-it')[RSL.row]; HELP.row = -1; if (nr) { const rf = nr.querySelector('[data-f=r]'); if (rf) rf.focus(); }
   },
-  rqItAdd: () => { readForm(); ED.items.push({n: '', q: 1, u: 'unit', r: '', w: '', sp: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
+  rqItAdd: () => { readForm(); ED.items.push({n: '', q: 1, u: 'unit', r: '', w: '', sp: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); const L = $$('#rqItems .rq-it'), last = L[L.length - 1]; HELP.row = -1; if (last) { const n = last.querySelector('[data-f=n]'); if (n) n.focus(); } },
   rqItDel: el => { readForm(); ED.items.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidAdd: () => { readForm(); ED.bids.push({v: '', addr: '', date: '', rates: [], brand: []}); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
   rqBidDel: el => { readForm(); ED.bids.splice(Number(el.dataset.i), 1); $('#rqBody').innerHTML = tabHtml(ED); bind(); sync(); },
