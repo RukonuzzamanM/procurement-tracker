@@ -70,7 +70,7 @@ export function todoCard(ps, stageName) {
   const list = run.sort((a, b) => key(a) - key(b)).slice(0, 8);
   const rows = list.map(p => { const di = dueInfo(p), idle = ms(p.updatedAt) ? Math.floor((now - ms(p.updatedAt)) / 864e5) : 0;
     return `<div class="srch-i" data-act="pOpen" data-p="${esc(p.id)}"><b class="mono">${esc(p.code)}</b><span class="tt">${esc(p.title)} <span class="sub">→ ${esc(stageName(p))}</span></span>${di ? `<span class="chip dot ${di.cls}">${esc(di.text)}</span>` : idle > 7 ? `<span class="sub">${esc(t('ex.idle', {n: dig(idle)}))}</span>` : ''}</div>`; }).join('');
-  return `<div class="card"><h3>${esc(t(isAdmin() ? 'ex.todo.a' : 'ex.todo'))}${run.length ? ` <span class="chip acc">${dig(run.length)}</span>` : ''}</h3>${rows || `<div class="mut sm">${esc(t('ex.todo.none'))}</div>`}${run.length > 8 ? `<div class="mut3 sm" style="padding:4px 10px">+${dig(run.length - 8)} ${esc(t('srch.more'))}</div>` : ''}</div>`;
+  return `<div class="card"><h3 class="hic"><img class="hi" src="img/d-${isAdmin() ? 'run' : 'todo'}.jpg" alt="" width="58" height="58"><span>${esc(t(isAdmin() ? 'ex.todo.a' : 'ex.todo'))}${run.length ? ` <span class="chip acc">${dig(run.length)}</span>` : ''}</span></h3>${rows || `<div class="mut sm">${esc(t('ex.todo.none'))}</div>`}${run.length > 8 ? `<div class="mut3 sm" style="padding:4px 10px">+${dig(run.length - 8)} ${esc(t('srch.more'))}</div>` : ''}</div>`;
 }
 // ---------- টেমপ্লেট ----------
 export async function loadTemplates(force) {

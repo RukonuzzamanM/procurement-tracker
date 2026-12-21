@@ -575,7 +575,7 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .ec-opn b{font-weight:500}.ec-opn label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ec-opn .inp{width:130px;padding:4px 8px}.ec-opn small{color:#c3cdee;font-size:11.5px}.ec-opn .btn{justify-self:start}
 .cdg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.ec-t3x{background:#0b1430;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.ec-t3x small{display:block;color:#c3cdee;font-size:11.5px}.ec-t3x b{font-size:18px;font-weight:500}
 .cdr{padding:8px 4px;border-top:1px solid var(--line);cursor:pointer}.cdr:hover{background:rgba(120,140,220,.08)}.cdb{height:6px;border-radius:3px;background:rgba(120,140,220,.18);overflow:hidden;margin-top:6px}.cdb i{display:block;height:100%}
-.ribbon{position:fixed;right:0;bottom:28px;z-index:40;display:flex;align-items:stretch;opacity:.4;transition:opacity .15s}.ribbon:hover,.ribbon:focus-within{opacity:1}
+.ribbon{position:fixed;right:0;bottom:28px;z-index:40;display:flex;align-items:stretch;opacity:.5;transition:opacity .15s}.ribbon:hover,.ribbon:focus-within{opacity:1}
 .ribbon .rb-b{background:#78350f;border:1px solid #fbbf24;border-right:0;border-radius:10px 0 0 10px;padding:6px 8px 6px 6px;display:grid;gap:5px;width:136px}
 .ribbon .rb-btn{text-align:left;font:inherit;font-size:12.5px;padding:6px 8px;border-radius:7px;white-space:nowrap;border:1px solid #b45309;background:#92400e;color:#fde68a;cursor:pointer}
 .ribbon .rb-btn.pri{background:#f59e0b;border-color:#fbbf24;color:#1c1000;font-weight:500}.ribbon .rb-btn:hover{filter:brightness(1.12)}
@@ -595,3 +595,4 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .stat.sx .s{display:flex;align-items:center;gap:6px}.stat.sx .s svg{width:14px;height:14px;flex:none;color:var(--a)}
 .stat.sx[data-act]:hover,.xc:hover{box-shadow:0 6px 18px rgba(0,0,0,.28)}
 @media print{.stat.sx:after,.xc:after{display:none}}
+.hic{display:flex;align-items:center;gap:10px}.hic .hi{width:58px;height:58px;border-radius:14px;flex:none;object-fit:cover;box-shadow:0 2px 8px rgba(0,0,0,.25)}

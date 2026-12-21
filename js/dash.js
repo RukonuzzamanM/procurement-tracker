@@ -64,13 +64,13 @@ export async function render() {
       r: a.filter(p => p.status === 'running').length, c: a.filter(p => p.status === 'completed').length, x: a.filter(p => p.status === 'cancelled').length};
   };
   const MS = METHODS.map(m => ({m, ...mstat(m)})), TOT = MS.reduce((a, x) => ({n: a.n + x.n, sum: a.sum + x.sum, award: a.award + x.award, billed: a.billed + x.billed, paid: a.paid + x.paid, x: a.x + x.x}), {n: 0, sum: 0, award: 0, billed: 0, paid: 0, x: 0});
-  const tbl = `<div class="card"><h3>${esc(t('dash.t.title'))}</h3><div class="tw"><table class="tbl"><thead><tr><th></th><th>${esc(t('dash.t.n'))}</th><th>${esc(t('dash.t.est'))}</th><th>${esc(t('dash.t.award'))}</th><th>${esc(t('dash.t.billed'))}</th><th>${esc(t('dash.t.paid'))}</th><th>${esc(t('dash.t.canc'))}</th><th>${esc(t('dash.share'))}</th></tr></thead><tbody>
+  const tbl = `<div class="card"><h3 class="hic"><img class="hi" src="img/d-fig.jpg" alt="" width="58" height="58"><span>${esc(t('dash.t.title'))}</span></h3><div class="tw"><table class="tbl"><thead><tr><th></th><th>${esc(t('dash.t.n'))}</th><th>${esc(t('dash.t.est'))}</th><th>${esc(t('dash.t.award'))}</th><th>${esc(t('dash.t.billed'))}</th><th>${esc(t('dash.t.paid'))}</th><th>${esc(t('dash.t.canc'))}</th><th>${esc(t('dash.share'))}</th></tr></thead><tbody>
     ${MS.map(x => `<tr data-act="dCard" data-k="${x.m}"><td>${methodChipHtml(x.m)}</td><td>${dig(x.n)}</td><td class="mono">${esc(money(x.sum))}</td><td class="mono">${esc(money(x.award))}</td><td class="mono">${esc(money(x.billed))}</td><td class="mono">${esc(money(x.paid))}</td><td>${dig(x.x)}</td><td style="min-width:110px"><div class="prog"><i style="width:${TOT.n ? Math.round(x.n / TOT.n * 100) : 0}%;background:${MC[x.m]}"></i></div></td></tr>`).join('')}
     <tr style="font-weight:600"><td>${esc(t('dash.t.total'))}</td><td>${dig(TOT.n)}</td><td class="mono">${esc(money(TOT.sum))}</td><td class="mono">${esc(money(TOT.award))}</td><td class="mono">${esc(money(TOT.billed))}</td><td class="mono">${esc(money(TOT.paid))}</td><td>${dig(TOT.x)}</td><td></td></tr></tbody></table></div><div class="mut3 sm" style="margin-top:6px">${esc(t('dash.t.note'))}</div></div>`;
   const st = S.settings;
   CTX = {inR, vs, adm};
   const AL = computeAlerts(ps), cl = c => `<a href="#" data-act="pOpen" data-p="${esc(c)}"><b>${esc(c)}</b></a>`, nAl = AL.split.length + AL.stale.length + AL.bills.length + AL.due.length + AL.annual.length + AL.budget.length;
-  const alerts = `<div class="card"><h3>${esc(t('al.title'))}${nAl ? ` <span class="chip warn">${dig(nAl)}</span>` : ''}</h3>${nAl ? `<ul style="margin:0 0 0 18px;padding:0;line-height:1.7">
+  const alerts = `<div class="card"><h3 class="hic"><img class="hi" src="img/d-alert.jpg" alt="" width="58" height="58"><span>${esc(t('al.title'))}${nAl ? ` <span class="chip warn">${dig(nAl)}</span>` : ''}</span></h3>${nAl ? `<ul style="margin:0 0 0 18px;padding:0;line-height:1.7">
     ${AL.split.map(x => `<li>${t('al.split', {n: dig(x.codes.length), d: dig(SPLIT_DAYS), sum: esc(money(x.sum)), m: x.method === 'direct' ? 'Direct' : 'RFQ', max: esc(money(x.max))})} ${x.codes.map(cl).join(', ')}</li>`).join('')}
     ${AL.due.map(x => `<li>${t('al.due', {w: esc(x.text)})} ${cl(x.code)}</li>`).join('')}
     ${AL.annual.map(x => `<li>${t('al.annual', {l: esc(x.label), p: dig(x.pct), sum: esc(money(x.sum)), max: esc(money(x.max))})}</li>`).join('')}
@@ -87,7 +87,7 @@ export async function render() {
   if (adm) {
     const q = await F.D.getDocs(F.D.query(cref('audit'), F.D.orderBy('t', 'desc'), F.D.limit(8)));
     const rows = q.docs.map(d => d.data());
-    recent = `<div class="card"><h3>${esc(t('dash.recent'))}</h3>${rows.length ? `<table class="tbl"><tbody>${rows.map(r => `<tr><td class="mut3 sm" style="white-space:nowrap">${esc(fdate(r.t))}</td><td>${esc(r.email)}</td><td><span class="chip">${esc(actLabel(r.action))}</span></td><td class="mut sm">${esc((r.detail || '').slice(0, 80))}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${esc(t('empty'))}</div>`}</div>`;
+    recent = `<div class="card"><h3 class="hic"><img class="hi" src="img/d-recent.jpg" alt="" width="58" height="58"><span>${esc(t('dash.recent'))}</span></h3>${rows.length ? `<table class="tbl"><tbody>${rows.map(r => `<tr><td class="mut3 sm" style="white-space:nowrap">${esc(fdate(r.t))}</td><td>${esc(r.email)}</td><td><span class="chip">${esc(actLabel(r.action))}</span></td><td class="mut sm">${esc((r.detail || '').slice(0, 80))}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${esc(t('empty'))}</div>`}</div>`;
   }
   const warn = [];
   if (st._default || !st._exists) warn.push(t('dash.w.defaults'));
