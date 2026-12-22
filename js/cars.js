@@ -180,6 +180,11 @@ function mergeIn(d) {
     const f = ['reg', 'regEn', 'type', 'brand', 'model', 'year', 'cc', 'att', 'place', 'drv', 'note'], e = V.vehicles.filter(y => y.no === k)[0];
     const o = {}; f.forEach(n => { if (x[n] !== undefined && x[n] !== null && String(x[n]).trim() !== '') o[n] = String(x[n]).trim(); });
     if (o.drv) o.drv = en(o.drv);
+    if (x.opn && typeof x.opn === 'object') {   // হাতে-দেওয়া খরচ (prev/start): শুধু বিদ্যমান গাড়িতে, নম্বর-ভিত্তিক বছরে বসে
+      if (!e) return;
+      e.opn = e.opn || {};
+      ['prev', 'start'].forEach(kd => { const m = x.opn[kd]; if (!m || typeof m !== 'object') return; e.opn[kd] = e.opn[kd] || {}; Object.keys(m).forEach(y => { const n = Number(m[y]); if (isFinite(n) && n >= 0) e.opn[kd][en(y)] = n; }); });
+    }
     if (e) { Object.assign(e, o); vu++; } else { V.vehicles.push(Object.assign({id: 'v' + k + Date.now().toString(36).slice(-3), no: k, on: x.on !== false}, o)); va++; }
   });
   return {va, vu, da, du};
@@ -246,7 +251,7 @@ Object.assign(ACT, {
     const blob = new Blob([JSON.stringify({vehicles: (V && V.vehicles) || [], drivers: (V && V.drivers) || []}, null, 1)], {type: 'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vehicles-drivers.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   },
-  cvImport: () => openModal(`<h3>গাড়ি ও চালকের তালিকা আমদানি</h3><div class="hint">JSON ফাইল: <b>{"vehicles":[…], "drivers":[…]}</b>। গাড়ি মেলানো হয় নম্বরের শেষ ৪ অঙ্কে, চালক আইডিতে — যা আছে তা হালনাগাদ হবে, নতুন হলে যোগ হবে। কিছু মুছবে না।</div>
+  cvImport: () => openModal(`<h3>গাড়ি ও চালকের তালিকা আমদানি</h3><div class="hint">JSON ফাইল: <b>{"vehicles":[…], "drivers":[…]}</b> (গাড়ির সঙ্গে <b>"opn":{"start":{"২০২৬":টাকা}}</b> থাকলে হাতে-দেওয়া খরচও বসে)। গাড়ি মেলানো হয় নম্বরের শেষ ৪ অঙ্কে, চালক আইডিতে — যা আছে তা হালনাগাদ হবে, নতুন হলে যোগ হবে। কিছু মুছবে না।</div>
     <input type="file" id="cvFile" accept=".json,application/json" style="margin:10px 0"><div class="foot"><button class="btn" data-act="modalClose">বাতিল</button><button class="btn pri" data-act="cvImportGo">আমদানি</button></div>`),
   cvImportGo: async () => {
     if (!isAdmin()) return;
