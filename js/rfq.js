@@ -1,7 +1,7 @@
 // আরএফকিউ (কোটেশন) ক্রয়: একটি ক্রয় = একটি কেস; ধাপে ধাপে প্রাক্কলন → কোটেশন নোট → দরদাতার তুলনা → অনুমোদন নোট
 // → কার্যাদেশ → বিল/প্রাক-নিরীক্ষা নোট → FAD। ডেটা Firestore settings/rfq ডকুমেন্টে; লেখা না গেলে এই ব্রাউজারে জমা থাকে।
 import {S, ACT, $, $$, esc, t, toast, dig, money, openModal, closeModal, ask} from './state.js';
-import {F, dref, stamp} from './fb.js';
+import {F, dref, stamp, audit} from './fb.js';
 import {fold, attachVendorPick} from './vpick.js';
 import {loadVendors} from './data.js';
 import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
@@ -153,6 +153,22 @@ async function delCase(id) {
   try { await F.D.deleteDoc(dref('rfqCases', id)); ok = true; } catch (e) { /* পুরনো জায়গা দেখি */ }
   try { await F.D.updateDoc(dref('settings', 'rfq'), {['cases.' + id]: F.D.deleteField()}); ok = true; } catch (e) { /* না-ও থাকতে পারে */ }
   return ok;
+}
+// "নতুন ক্রয়" পাতা থেকে মোছার সময়: admin চাইলে মূল ক্রয়ের রেকর্ডও মুছবে (নিজে থেকে নয়, আলাদা করে জিজ্ঞেস করে)
+async function delWithMain(id, code) {
+  let main = false;
+  if (code && isAdm()) {
+    const ps = await loadPurchases(true).catch(() => S.purchases || []);
+    if (ps.some(p => p.id === code)) main = await ask('মূল ক্রয় ' + code + '-ও মূল তালিকা থেকে স্থায়ীভাবে মুছবেন? ফেরানো যাবে না।\n“বাদ দিন” চাপলে শুধু এই কেসটি মুছবে, মূল ক্রয় থেকে যাবে।', 'হ্যাঁ, মূল ক্রয়ও মুছুন', true);
+  }
+  if (main) {
+    try { await F.D.deleteDoc(dref('purchases', code)); } catch (e) { toast('মূল ক্রয় মোছা যায়নি, তাই কিছুই মোছা হয়নি: ' + (e.code || e.message || ''), true); return; }
+    try { await removeCasesByCode([code]); } catch (e) { /* নিচে এই কেস আলাদা করে মোছা হয় */ }
+    try { audit('delete', 'মূল ক্রয় মোছা (নতুন ক্রয় পাতা থেকে) · ' + code); } catch (e) { /* — */ }
+    await loadPurchases(true).catch(() => {});
+  }
+  const ok = CASES[id] ? await delCase(id) : true;
+  toast(!ok ? 'Firebase থেকে মুছতে পারেনি' : main ? 'কেস ও মূল ক্রয় মুছে ফেলা হয়েছে' : 'মুছে ফেলা হয়েছে', !ok);
 }
 export async function removeCase(id) { await loadCases(); const c = CASES[id]; if (!c || !canEdit(c)) return false; return delCase(id); }
 // মূল তালিকা থেকে ক্রয় মুছলে তার সঙ্গে জোড়া এডিটর-কেসও মোছে (মেশিন/গাড়ির ইতিহাসে যেন না থাকে)
@@ -1017,11 +1033,11 @@ Object.assign(ACT, {
   rqRowDel: async el => {
     const id = el.dataset.id, c = CASES && CASES[id]; if (!c) return;
     if (!canEdit(c)) return toast('এই কেস অন্যের — মোছা যাবে না', true);
-    if (!await ask('এই কেসটি মুছবেন? ফেরানো যাবে না।\n' + (c.placeBn || '') + ' — ' + (c.titleBn || catName(c.cat)) + (c.pcode ? '\n(মূল ক্রয় ' + c.pcode + ' মূল তালিকায় থেকে যাবে।)' : ''), t('btn.delete'), true)) return;
-    const ok = await delCase(id); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok);
+    if (!await ask('এই কেসটি মুছবেন? ফেরানো যাবে না।\n' + (c.placeBn || '') + ' — ' + (c.titleBn || catName(c.cat)) + (c.pcode && !isAdm() ? '\n(মূল ক্রয় ' + c.pcode + ' মূল তালিকায় থেকে যাবে।)' : ''), t('btn.delete'), true)) return;
+    await delWithMain(id, c.pcode);
     const tb = $('#rqRows'); if (tb) tb.innerHTML = rowsHtml();
   },
-  rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; const ok = await delCase(ED.id); closeModal(); toast(ok ? 'মুছে ফেলা হয়েছে' : 'Firebase থেকে মুছতে পারেনি', !ok); refresh(); },
+  rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? ফেরানো যাবে না।' + (ED.pcode && !isAdm() ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; await delWithMain(ED.id, ED.pcode); closeModal(); refresh(); },
   rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } { const k2 = calcCase(ED, loadSet()), ov = ED.apOv || {}, bad = Object.keys(ov).filter(x => k2.rule[x] && ov[x] !== k2.rule[x]); if (bad.length) toast('অনুমোদনকারী হাতে বদলানো — নিয়মের সাথে মেলে না (' + bad.map(x => ({quote: 'কোটেশন নোট', award: 'অনুমোদন নোট', bill: 'বিল নোট'})[x]).join(', ') + ')', true); } openDoc(el.dataset.d); },
   rqDocBack: async () => {
     if (docDirty() && canEdit(ED)) { if (await confirmBox('সংরক্ষণ না করা সম্পাদনা আছে। সংরক্ষণ করবেন? (“বাতিল” চাপলে সম্পাদনা হারাবে)', 'সংরক্ষণ করুন')) await docSave(true); }
