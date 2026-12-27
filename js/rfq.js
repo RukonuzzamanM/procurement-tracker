@@ -154,6 +154,9 @@ async function delCase(id) {
   try { await F.D.updateDoc(dref('settings', 'rfq'), {['cases.' + id]: F.D.deleteField()}); ok = true; } catch (e) { /* না-ও থাকতে পারে */ }
   return ok;
 }
+export async function removeCase(id) { await loadCases(); const c = CASES[id]; if (!c || !canEdit(c)) return false; return delCase(id); }
+// মূল তালিকা থেকে ক্রয় মুছলে তার সঙ্গে জোড়া এডিটর-কেসও মোছে (মেশিন/গাড়ির ইতিহাসে যেন না থাকে)
+export async function removeCasesByCode(codes) { await loadCases(); const ids = Object.keys(CASES).filter(k => CASES[k] && CASES[k].pcode && codes.indexOf(CASES[k].pcode) >= 0); let n = 0; for (let i = 0; i < ids.length; i++) if (await delCase(ids[i])) n++; return n; }
 export const allCases = async () => { await loadCases(); return CASES; };
 const IMP_REF = 'পুরনো নোট (আর্কাইভ)';
 export const importedCases = async () => { await loadCases(); return Object.keys(CASES).map(k => CASES[k]).filter(x => x && x.infoRef === IMP_REF); };
@@ -173,7 +176,7 @@ function blank0(cat) {
   const st = loadSet(), d = CATD[cat] || ['', ''];
   return {id: newId(), cat: cat || 'ac', method: 'rfq', cap: true, placeKind: 'branch', placeBn: '', placeEn: '', titleBn: d[0], titleEn: d[1], reqRef: '', reqDate: '', reason: '',
     items: [], comm: [st.agm.name, st.spo.name, ''], offK: '', estDate: today(), quoteDate: today(), egpId: '', bids: [{v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}, {v: '', addr: '', date: '', rates: [], brand: []}],
-    win: '', winWhy: '', awardDate: today(), woNo: st.ref || '', woDate: today(), delivDays: 7, warr: '12', secPct: 10, secMonths: 12, billAmt: '', billNoteDate: today(), wccNo: '', wccDate: '', billWhy: '', fadRef: st.ref || '', fadDate: today(), apprNo: '', pre: 'auto', t: 0};
+    win: '', winWhy: '', awardDate: today(), woNo: st.ref || '', woDate: today(), delivDays: 7, warr: '12', secPct: 10, secMonths: 12, billAmt: '', billNoteDate: today(), wccNo: '', wccDate: '', billWhy: '', fadRef: bnDig(st.ref || ''), fadDate: today(), apprNo: '', pre: 'auto', t: 0};
 }
 const unitOf = it => it.u || 'unit';
 
@@ -238,7 +241,7 @@ export function after() {
 
 // ---- সম্পাদক ----
 const val = id => { const e = $('#rq_' + id); return e ? e.value.trim() : null; };
-const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'bmap', 'carAttTxt', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
+const KEYS = ['reqSrc', 'ckind', 'cdiv', 'cmach', 'bhead', 'bmap', 'creading', 'carAttTxt', 'pitem', 'offK', 'cat', 'method', 'placeKind', 'placeBn', 'placeEn', 'titleBn', 'titleEn', 'reqRef', 'reqDate', 'reason', 'estDate', 'quoteDate', 'egpId', 'win', 'winWhy', 'awardDate', 'tenderPub', 'tenderOpen', 'tenderDate', 'psPct', 'psDays', 'signDays', 'ittPs', 'ittSign', 'noaForm', 'woNo', 'woDate', 'delivDays', 'warr', 'secPct', 'secMonths', 'billAmt', 'billNoteDate', 'wccNo', 'wccDate', 'billWhy', 'fadRef', 'fadDate', 'apprNo', 'pre', 'bAlloc', 'bSpent', 'bAsOf'];
 function readForm() {
   if (!ED || !$('#rqBody')) return;
   KEYS.forEach(k => { const v = val(k); if (v !== null) ED[k] = v; });
@@ -330,6 +333,7 @@ function copBlock(c) {
     <div class="row" style="gap:8px;flex-wrap:wrap">${sel('ckind', 'ফটোকপিয়ার: কাজের ধরন', k, CK_KINDS)}
       <div class="fld" style="min-width:230px;flex:1"><label class="lbl" for="rq_cdivT">Division / Branch — লিখুন বা ▾ চাপুন</label><input class="inp" id="rq_cdivT" list="dlDiv" autocomplete="off" placeholder="e.g. Finance" value="${esc(cd ? cd.en : (c.cdiv ? ((findPlace(c.cdiv) || {}).en || c.cdiv) : ''))}"><datalist id="dlDiv">${divOpts().map(x => `<option value="${esc(x.en)}" label="${esc(x.bn + (x.m ? ' · মেশিন ' + bnDig(x.m) + 'টি' : ''))}">`).join('')}</datalist>${c.cdiv ? `<div class="mut3 sm" style="color:var(--accent,#2563eb)">নোটে: ${esc(c.cdiv)}</div>` : ''}</div>
       ${k !== 'machine' ? `<div class="fld" style="min-width:230px;flex:1"><label class="lbl" for="rq_cmachT">Machine — লিখুন বা ▾ চাপুন</label><input class="inp" id="rq_cmachT" list="dlMach" autocomplete="off" placeholder="${c.cdiv ? 'e.g. Toshiba' : 'আগে বিভাগ বাছুন'}" value="${esc(cm ? mLabel(cm) : '')}"><datalist id="dlMach">${ms.map(m => `<option value="${esc(mLabel(m))}">`).join('')}</datalist></div>` : ''}
+      ${k !== 'machine' ? fld('creading', 'কাউন্টার রিডিং (থাকলে)', c.creading || '', {w: 170}) : ''}
     </div>
     <div style="margin-top:4px"><button class="btn sm" data-act="rqNmToggle">+ ${k === 'machine' ? 'নতুন বিভাগ/শাখা যোগ' : 'তালিকায় নেই — নতুন মেশিন যোগ'}</button></div>${nm}
     ${cp && (cp.toner.length || cp.drum || cp.dev) ? `<div class="hint" style="margin-top:6px">এই মডেলের সঙ্গে মেলে: ${[cp.toner.length ? 'টোনার ' + cp.toner.join(', ') : '', cp.drum ? 'ড্রাম ' + cp.drum : '', cp.dev ? 'ডেভেলপার ' + cp.dev : ''].filter(Boolean).map(esc).join(' · ')}</div>` : (cm ? '<div class="hint" style="margin-top:6px">এই মডেলের জন্য টোনার-তালিকা পাওয়া যায়নি।</div>' : '')}
@@ -378,7 +382,7 @@ function tabHtml(c) {
     ${ecd('filecheck', 'pink', 'কাজ সম্পন্নের সনদ (WCC)', `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('wccNo', 'Work Completion Certificate সূত্র নং', c.wccNo, {w: 260})}${fld('wccDate', 'WCC এর তারিখ', c.wccDate, {type: 'date'})}</div>`)}
     ${k.bill && k.woAmt && k.bill < k.woAmt ? fld('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন (নোটে একটি অনুচ্ছেদ আসবে)', c.billWhy, {ta: 2}) : ''}
     ${k.bill && k.woAmt && k.bill > k.woAmt ? '<div class="note">বিল কার্যাদেশের চেয়ে বেশি — মিলিয়ে দেখুন।</div>' : ''}${brFlds(c, k)}<div class="hint">কাজের অনুমোদনকারী: <b>${esc(k.apW.title)}</b> · বিলের অনুমোদনকারী: <b>${esc(bl.title)}</b>. নোটে স্বাক্ষর ডিজিএম পর্যন্তই; উপরের অনুমোদনকারীর নাম নোটের ভিতরে লেখা থাকে। ${k.pre ? '<b>প্রাক-নিরীক্ষা সেলে যাবে।</b>' : ''}</div>`; }
-  if (TAB === 'fad') return ecd('filecheck', 'lime', 'এফএড পত্র', `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('fadRef', 'FAD পত্রের স্মারক নং', c.fadRef, {w: 260})}${fld('fadDate', 'তারিখ', c.fadDate, {type: 'date'})}${fld('apprNo', 'অনুমোদন নং (থাকলে)', c.apprNo, {w: 160})}</div>`);
+  if (TAB === 'fad') return ecd('filecheck', 'lime', 'এফএড পত্র', `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('fadRef', 'FAD পত্রের স্মারক নং', bnDig(c.fadRef || ''), {w: 260})}${fld('fadDate', 'তারিখ', c.fadDate, {type: 'date'})}${fld('apprNo', 'অনুমোদন নং (থাকলে)', c.apprNo, {w: 160})}</div>`);
   return '';
 }
 const rfqFew = c => { const k = calcCase(c, loadSet()); return k.bids.filter(b => b.tot > 0).length < 3; };

@@ -366,7 +366,7 @@ export function fadRfqHtml(c, st) {
   const d = k.d('fadDate'), dg = st.dgm, V = esc(w.v), sp = c.secPct === '' || c.secPct == null ? 10 : Number(c.secPct);
   const line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
   return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
-  <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.fadRef || '')}</p>
+  <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(bnDig(c.fadRef || ''))}</p>
   <p class="ds-en">উপ-মহাব্যবস্থাপক<br>অর্থ ও হিসাব বিভাগ<br>বেসিক ব্যাংক পিএলসি<br>প্রধান কার্যালয়, ঢাকা।</p>
   <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী M/s. ${V} এর অনুকূলে ${isCar(c) ? carPhrase(c) + ' বাবদ' : 'ব্যাংকের ' + place(c) + ' ' + BAB(c)} মোট ${bnTk(k.bill)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
   <p class="ds-en">জনাব,</p>

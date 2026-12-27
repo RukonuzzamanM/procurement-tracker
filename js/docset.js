@@ -175,7 +175,7 @@ export function fadHtml(c, st) {
   const mach = c.kind === 'machine';
     const wb = mach ? 'ফটোকপি মেশিন' : c.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ', line = k.pre ? 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক প্রাক-নিরীক্ষিত ও অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।' : 'উপর্যুক্ত বিষয়ে সংযুক্ত বিলটি যথাযথ কর্তৃপক্ষ কর্তৃক অনুমোদিত হয়েছে; প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য এতদসঙ্গে প্রেরণ করা হলো।';
     return `<div class="ds-fh"><b>বেসিক ব্যাংক পিএলসি</b><br>সাধারণ সেবা বিভাগ<br>প্রধান কার্যালয়, ঢাকা</div>
-  <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(c.ref)}</p>
+  <p class="ds-en">তারিখ: ${bnDate(d)}<br>স্মারক নং: ${esc(bnDig(c.ref || ''))}</p>
   <p class="ds-en">উপ-মহাব্যবস্থাপক<br>অর্থ ও হিসাব বিভাগ<br>বেসিক ব্যাংক পিএলসি<br>প্রধান কার্যালয়, ঢাকা।</p>
   <p class="ds-en ds-fs">বিষয়ঃ অনুমোদন নং ${esc(c.apprNo) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}/${bnDig(d.getFullYear())} অনুযায়ী ${esc(c.vendor) ? 'M/s. ' + V + ' এর অনুকূলে ' : ''}ব্যাংকের ${esc(gen(c.division))} ${mach ? 'জন্য ফটোকপি মেশিন ক্রয় বাবদ' : 'ফটোকপি মেশিনের ' + wb + ' সরবরাহ বাবদ'} ${bnTk(k.amount)} টাকার বিল পরিশোধ প্রসঙ্গে।</p>
   <p class="ds-en">জনাব,</p>
@@ -371,7 +371,9 @@ export function printDocs(list) {
   let host = $('#dsPrint'); if (!host) { host = document.createElement('div'); host.id = 'dsPrint'; document.body.appendChild(host); }
   host.innerHTML = pgs;
   let sty = $('#dsPageStyle'); if (!sty) { sty = document.createElement('style'); sty.id = 'dsPageStyle'; document.head.appendChild(sty); }
-  sty.textContent = Object.keys(PAPER).map(k => `@page ds_${k}{size:${PAPER[k].size};margin:0 ${m[k].r}mm 0 ${m[k].l}mm}.ds-pg-${k}{page:ds_${k};padding:${k === 'rq' ? 0 : m[k].t}mm 0 ${k === 'rq' ? 0 : m[k].b}mm 0}`).join('\n');
+  // নামহীন @page-এর ওপর-নিচ মার্জিন ০: নইলে ব্রাউজার নিজের শিরোনাম/ঠিকানা ছাপে
+  const k0 = PAPER[list[0].k] ? list[0].k : 'fad';
+  sty.textContent = `@page{size:${PAPER[k0].size};margin:0 ${m[k0].r}mm 0 ${m[k0].l}mm}\n` + Object.keys(PAPER).map(k => `@page ds_${k}{size:${PAPER[k].size};margin:0 ${m[k].r}mm 0 ${m[k].l}mm}.ds-pg-${k}{page:ds_${k};padding:${k === 'rq' ? 0 : m[k].t}mm 0 ${k === 'rq' ? 0 : m[k].b}mm 0}`).join('\n');
   document.body.classList.add('print-ds');
   const done = () => { document.body.classList.remove('print-ds'); host.innerHTML = ''; };
   window.addEventListener('afterprint', done, {once: true});

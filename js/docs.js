@@ -75,8 +75,7 @@ Object.assign(ACT, {
   },
   docWord: async el => { const b = $('#docPage'); if (!b) return; (await import('./docset.js')).wordDocs([{k: 'fad', cls: 'docpage', html: b.innerHTML}], el.dataset.n); },
   docPrint: () => {
-    document.body.classList.add('print-doc');
-    window.addEventListener('afterprint', () => document.body.classList.remove('print-doc'), {once: true});
-    window.print();
+    const b = $('#docPage'); if (!b) return;
+    import('./docset.js').then(m => m.printDocs([{k: 'rq', cls: 'docpage', html: b.innerHTML}]));
   },
 });

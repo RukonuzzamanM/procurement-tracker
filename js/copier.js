@@ -63,13 +63,19 @@ async function data() {
   await loadMach();
   const Rq = await import('./rfq.js'), {calcCase} = await import('./rfqdocs.js'), {loadSet} = await import('./docset.js');
   const cs = await Rq.allCases(), st = loadSet(), by = {};
+  if (S.profile && S.profile.role === 'admin') {   // মুছে ফেলা ক্রয় ধরতে ক্রয়-তালিকা লাগে; কোনো কোড না মিললে একবার নতুন করে পড়া হয়
+    try { const {loadPurchases} = await import('./data.js'); await loadPurchases(); if (Object.keys(cs).some(k => cs[k].cat === 'copier' && cs[k].pcode && !(S.purchases || []).some(p => (p.code || p.id) === cs[k].pcode))) await loadPurchases(true); } catch (e) { /* না পড়া গেলে কিছু বাদ যাবে না */ }
+  }
   Object.keys(cs).map(k => cs[k]).filter(c => c && c.cat === 'copier' && c.cmach && c.ckind !== 'machine').forEach(c => {
     let k = null; try { k = calcCase(c, st); } catch (e) { return; }
     const amt = k.bill || k.est || 0; if (!(amt > 0)) return;
-    (by[c.cmach] = by[c.cmach] || []).push({c, amt, d: c.billNoteDate || (c.t ? isoDate(new Date(c.t)) : ''), y: yOf(c), kind: c.ckind || 'parts', live: !(c.noteDone || c.billDone || c.arch), v: String(((c.bids || [])[0] || {}).v || '')});
+    const draft = !(c.noteDone || c.billDone || c.fadDone || c.arch);
+    // মূল ক্রয় মোছা হয়েছে কিনা — কেবল admin সব ক্রয় দেখেন, তাই তাঁর ক্ষেত্রেই ধরা যায়
+    const gone = !!(c.pcode && S.profile && S.profile.role === 'admin' && (S.purchases || []).length && !S.purchases.some(p => (p.code || p.id) === c.pcode));
+    (by[c.cmach] = by[c.cmach] || []).push({c, amt, d: c.billNoteDate || (c.t ? isoDate(new Date(c.t)) : ''), y: yOf(c), kind: c.ckind || 'parts', live: draft, gone, off: draft || gone, rd: String(c.creading || ''), v: String(((c.bids || [])[0] || {}).v || '')});
   });
   Object.keys(by).forEach(id => by[id].sort((a, b) => b.d.localeCompare(a.d)));
-  const ms = allMachines(), sp = {}; ms.forEach(m => { sp[m.id] = (by[m.id] || []).filter(x => x.y === R.y).reduce((a, x) => a + x.amt, 0); });
+  const ms = allMachines(), sp = {}; ms.forEach(m => { sp[m.id] = (by[m.id] || []).filter(x => !x.off && x.y === R.y).reduce((a, x) => a + x.amt, 0); });
   const used = ms.filter(m => sp[m.id] > 0), avg = used.length ? used.reduce((a, m) => a + sp[m.id], 0) / used.length : 0;
   return {ms, by, sp, avg};
 }
@@ -93,20 +99,21 @@ function rowsReg(D) {
 function panel(D) {
   const m = D.ms.filter(x => x.id === R.sel)[0];
   if (!m) return '<div class="mut sm">বাঁয়ের তালিকা থেকে একটি মেশিনে ক্লিক করুন — তার বিস্তারিত ও খরচের ইতিহাস এখানে দেখাবে।</div>';
-  const cp = compatFor(modelName(m)), H = D.by[m.id] || [], tot = H.filter(x => x.y === R.y).reduce((a, x) => a + x.amt, 0);
+  const cp = compatFor(modelName(m)), H = D.by[m.id] || [], tot = H.filter(x => !x.off && x.y === R.y).reduce((a, x) => a + x.amt, 0);
   return `<h3 style="margin:0">${esc(modelName(m))}</h3><div class="mut sm" style="margin-bottom:8px">${esc(m.bn)}${m.floor ? ' · লেভেল-' + esc(dig(m.floor)) : ''}${cp && cp.toner.length ? ' · টোনার ' + esc(cp.toner.join(', ')) : ''}${cp && cp.drum ? ' · ড্রাম ' + esc(cp.drum) : ''}</div>
     <div class="sm" style="margin-bottom:6px">${m.serial ? 'সিরিয়াল ' + esc(m.serial) + ' · ' : ''}${m.asset ? 'অ্যাসেট ' + esc(m.asset) + ' · ' : ''}${m.pdate ? 'ক্রয় ' + esc(dBn(m.pdate)) + (m.pprice ? ' (' + esc(money(m.pprice)) + ')' : '') + ' · ' : ''}${m.status ? '<b>' + esc(stName(m.status)) + '</b>' : ''}</div>
     <div style="margin-bottom:8px">${termHtml('ওয়ারেন্টি', m.warranty)}${termHtml('AMC', m.amc)}</div>
     <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn pri" data-act="cpNew" data-m="${esc(m.id)}">নতুন বিল</button><button class="btn" data-act="cpHist" data-m="${esc(m.id)}">ইতিহাস ছাপুন</button><button class="btn" data-act="cpEditM" data-m="${esc(m.id)}">মেশিন সম্পাদনা</button></div>
     <div class="sm"><b>${esc(R.y.replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]))} সালে মোট: ${esc(money(tot))}</b></div>
-    <table class="tbl" style="margin-top:6px"><tbody>${H.length ? H.slice(0, 40).map(x => `<tr${x.c.arch ? '' : ` class="click" data-act="rqOpen" data-id="${esc(x.c.id)}"`}><td class="sm" style="white-space:nowrap">${esc(x.d.split('-').reverse().join('-'))}</td><td class="sm">${esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.v ? ' · ' + esc(x.v) : ''}${x.c.arch ? ' <span class="mut3">(আর্কাইভ)</span>' : x.live ? ' <span class="mut3">(চলমান কেস)</span>' : ''}${inWar(m, x.d) ? ' <span class="chip warn" title="এই বিল মেশিনের ওয়ারেন্টির সময়ের মধ্যে">ওয়ারেন্টিতে</span>' : ''}</td><td class="r mono sm">${esc(money(x.amt))}</td></tr>`).join('') : '<tr><td class="mut3 sm">এখনো কোনো খরচ নেই</td></tr>'}</tbody></table>`;
+    <div class="tw"><table class="tbl" style="margin-top:6px"><thead><tr><th>তারিখ</th><th>বিবরণ</th><th class="r">কাউন্টার রিডিং</th><th class="r">টাকা</th><th></th></tr></thead><tbody>${H.length ? H.slice(0, 40).map(x => `<tr${x.c.arch ? '' : ` class="click" data-act="rqOpen" data-id="${esc(x.c.id)}"`}><td class="sm" style="white-space:nowrap">${esc(x.d.split('-').reverse().join('-'))}</td><td class="sm">${esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.v ? ' · ' + esc(x.v) : ''}${x.c.arch ? ' <span class="mut3">(আর্কাইভ)</span>' : ''}${x.live ? ' <span class="chip">খসড়া — মোটে ধরা হয়নি</span>' : ''}${x.gone ? ' <span class="chip warn">মূল ক্রয় মোছা — মোটে ধরা হয়নি</span>' : ''}${inWar(m, x.d) ? ' <span class="chip warn" title="এই বিল মেশিনের ওয়ারেন্টির সময়ের মধ্যে">ওয়ারেন্টিতে</span>' : ''}</td><td class="r mono sm">${x.rd ? esc(bnN(x.rd)) : '—'}</td><td class="r mono sm">${esc(money(x.amt))}</td><td class="r">${canDel(x.c) ? `<button class="btn sm" data-act="cpDelCase" data-id="${esc(x.c.id)}" title="এই এন্ট্রি মুছুন" aria-label="মুছুন">✕</button>` : ''}</td></tr>`).join('') : '<tr><td class="mut3 sm" colspan="5">এখনো কোনো খরচ নেই</td></tr>'}</tbody></table></div>`;
 }
+const canDel = c => !!(S.profile && (S.profile.role === 'admin' || (S.me && c.by === S.me.uid)));
 const mTable = (title, D, L, y) => ({title, sub: 'ফটোকপিয়ার মেশিন রেজিস্টার', cols: ['বিভাগ / শাখা', 'মেশিন', 'লেভেল', 'সিরিয়াল', 'অ্যাসেট', 'অবস্থা', 'এ বছর খরচ'],
   rows: L.map(m => [lab(m), modelName(m), m.floor ? dig(m.floor) : '', m.serial || '', m.asset || '', m.status || '', {t: money(D.sp[m.id] || 0), n: 1}])});
 export async function render() {
   const D = await data(), adm = S.profile && S.profile.role === 'admin';
   const yrs = [...new Set([R.y, String(new Date().getFullYear())].concat(Object.keys(D.by).reduce((a, k) => a.concat(D.by[k].map(x => x.y)), [])))].filter(Boolean).sort().reverse();
-  const tot = Object.keys(D.sp).reduce((a, k) => a + D.sp[k], 0), ty = Object.keys(D.by).reduce((a, k) => a + D.by[k].filter(x => x.y === R.y && x.kind === 'toner').reduce((s2, x) => s2 + x.amt, 0), 0);
+  const tot = Object.keys(D.sp).reduce((a, k) => a + D.sp[k], 0), ty = Object.keys(D.by).reduce((a, k) => a + D.by[k].filter(x => !x.off && x.y === R.y && x.kind === 'toner').reduce((s2, x) => s2 + x.amt, 0), 0);
   const hot = D.ms.filter(m => D.avg > 0 && D.sp[m.id] > D.avg * 2).length;
   const hotL = D.ms.filter(m => D.avg > 0 && D.sp[m.id] > D.avg * 2), ordered = D.ms.slice().sort((a, b) => (D.sp[b.id] - D.sp[a.id]) || String(lab(a)).localeCompare(String(lab(b))));
   reg('m:all', () => mTable('সব ফটোকপিয়ার মেশিন', D, ordered)); reg('m:hot', () => mTable('বেশি খরচের মেশিন', D, hotL));
@@ -162,20 +169,20 @@ function machineForm(m) {
 }
 // ---------- মেশিনের ইতিহাস ছাপা (A4, বাংলা) ----------
 async function histHtml(m, a, b) {
-  const D = await data(), all = (D.by[m.id] || []).slice().reverse(), H = all.filter(x => (!a || x.d >= a) && (!b || x.d <= b));
+  const D = await data(), all = (D.by[m.id] || []).slice().reverse(), H = all.filter(x => !x.off && (!a || x.d >= a) && (!b || x.d <= b));
   const cp = compatFor(modelName(m)), tot = H.reduce((s2, x) => s2 + x.amt, 0), tn = H.filter(x => x.kind === 'toner'), pt = H.filter(x => x.kind !== 'toner');
   const ob = (S.settings && S.settings.org && S.settings.org.bn) || '', org = /ব্যাংক/.test(ob) ? ob : 'বেসিক ব্যাংক পিএলসি';
   const tk = v => esc(money(v)).replace('৳', '').trim();
   const lines = x => (x.c.items || []).filter(it => String(it.n || '').trim()).map(it => `${esc(it.bn || bnName(it.n))}${Number(it.q) > 1 ? ' × ' + bnN(it.q) : ''}`).join(', ');
-  const row = (x, i) => `<tr><td style="text-align:center">${bnN(i + 1)}</td><td>${esc(dBn(x.d))}</td><td>${lines(x) || esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.c.arch ? ' <i>(আর্কাইভ)</i>' : x.live ? ' <i>(খসড়া/চলমান কেস)</i>' : ' <i>(ক্রয় কেস)</i>'}${inWar(m, x.d) ? ' <b>[ওয়ারেন্টিতে]</b>' : ''}</td><td>${esc(x.v || '—')}</td><td style="text-align:right">${tk(x.amt)}</td></tr>`;
-  const tbl = (h, L) => `<h4 style="margin:10px 0 4px">${esc(h)} (${bnN(L.length)}টি)</h4>${L.length ? `<table class="ds-t" style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><thead><tr><th style="width:30px">ক্র.</th><th style="width:80px">তারিখ</th><th>বিবরণ</th><th>সরবরাহকারী</th><th style="width:90px">টাকা</th></tr></thead><tbody>${L.map(row).join('')}<tr><td colspan="4" style="text-align:right"><b>মোট</b></td><td style="text-align:right"><b>${tk(L.reduce((s2, x) => s2 + x.amt, 0))}</b></td></tr></tbody></table>` : '<div>— নেই —</div>'}`;
+  const row = (x, i) => `<tr><td style="text-align:center">${bnN(i + 1)}</td><td>${esc(dBn(x.d))}</td><td>${lines(x) || esc(x.kind === 'toner' ? 'টোনার' : 'যন্ত্রাংশ')}${x.c.arch ? ' <i>(আর্কাইভ)</i>' : ''}${inWar(m, x.d) ? ' <b>[ওয়ারেন্টিতে]</b>' : ''}</td><td>${esc(x.v || '—')}</td><td style="text-align:right">${x.rd ? esc(bnN(x.rd)) : '—'}</td><td style="text-align:right">${tk(x.amt)}</td></tr>`;
+  const tbl = (h, L) => `<h4 style="margin:10px 0 4px">${esc(h)} (${bnN(L.length)}টি)</h4>${L.length ? `<table class="ds-t" style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><thead><tr><th style="width:30px">ক্র.</th><th style="width:80px">তারিখ</th><th>বিবরণ</th><th>সরবরাহকারী</th><th style="width:80px">কাউন্টার রিডিং</th><th style="width:90px">টাকা</th></tr></thead><tbody>${L.map(row).join('')}<tr><td colspan="5" style="text-align:right"><b>মোট</b></td><td style="text-align:right"><b>${tk(L.reduce((s2, x) => s2 + x.amt, 0))}</b></td></tr></tbody></table>` : '<div>— নেই —</div>'}`;
   const kv = (k, v) => v ? `<tr><td style="width:140px">${esc(k)}</td><td>${v}</td></tr>` : '';
   return `<div style="text-align:center"><div style="font-size:14pt;font-weight:bold">${esc(org)}</div><div>সাধারণ সেবা বিভাগ, প্রধান কার্যালয়</div><div style="font-size:12pt;font-weight:bold;margin-top:6px;text-decoration:underline">ফটোকপি মেশিনের ইতিহাস</div><div>সময়: ${a ? esc(dBn(a)) : 'শুরু'} থেকে ${b ? esc(dBn(b)) : esc(dBn(today()))}</div></div>
     <table style="width:100%;margin-top:8px" cellpadding="2">${kv('মেশিন', esc(modelName(m)))}${kv('স্থান', esc(m.bn + (m.floor ? ', লেভেল-' + bnN(m.floor) : '')))}${kv('সিরিয়াল নং', esc(m.serial || ''))}${kv('অ্যাসেট আইডি', esc(m.asset || ''))}${kv('ক্রয়', m.pdate ? esc(dBn(m.pdate)) + (m.pprice ? ', মূল্য ' + tk(m.pprice) + ' টাকা' : '') : '')}${kv('ওয়ারেন্টি / AMC', (m.warranty ? 'ওয়ারেন্টি ' + esc(dBn(m.warranty)) : '') + (m.amc ? (m.warranty ? ' · ' : '') + 'AMC ' + esc(dBn(m.amc)) : ''))}${kv('অবস্থা', esc(stName(m.status)))}${kv('উপযোগী টোনার', cp && cp.toner.length ? esc(cp.toner.join(', ')) + (cp.drum ? ' · ড্রাম ' + esc(cp.drum) : '') : '')}</table>
-    <div style="margin:8px 0;border:1px solid #000;padding:6px">এই সময়ে মোট খরচ: <b>${tk(tot)} টাকা</b> · টোনার ${bnN(tn.length)} বার (${tk(tn.reduce((s2, x) => s2 + x.amt, 0))} টাকা) · যন্ত্রাংশ/মেরামত ${bnN(pt.length)} বার (${tk(pt.reduce((s2, x) => s2 + x.amt, 0))} টাকা)${all.length ? ' · প্রথম বিল ' + esc(dBn(all[0].d)) : ''}</div>
+    <div style="margin:8px 0;border:1px solid #000;padding:6px">এই সময়ে মোট খরচ: <b>${tk(tot)} টাকা</b> · টোনার ${bnN(tn.length)} বার (${tk(tn.reduce((s2, x) => s2 + x.amt, 0))} টাকা) · যন্ত্রাংশ/মেরামত ${bnN(pt.length)} বার (${tk(pt.reduce((s2, x) => s2 + x.amt, 0))} টাকা)${all.filter(x => !x.off).length ? ' · প্রথম বিল ' + esc(dBn(all.filter(x => !x.off)[0].d)) : ''}</div>
     ${tbl('টোনার বদল', tn)}${tbl('যন্ত্রাংশ বদল ও মেরামত', pt)}
     <div style="margin-top:30px;display:flex;justify-content:space-between"><div>প্রস্তুতকারী</div><div>যাচাইকারী</div><div>বিভাগীয় প্রধান</div></div>
-    <div style="margin-top:6px;font-size:8pt;color:#555">ছাপার তারিখ: ${esc(dBn(today()))} · ক্রয় ট্র্যাকার</div>`;
+    <div style="margin-top:6px;font-size:8pt;color:#555">ছাপার তারিখ: ${esc(dBn(today()))}</div>`;
 }
 Object.assign(ACT, {
   cpHist: el => {
@@ -192,6 +199,11 @@ Object.assign(ACT, {
     const html = await histHtml(m, ($('#hA') || {}).value || '', ($('#hB') || {}).value || '');
     if (el.dataset.v) { $('#hPrev').innerHTML = `<div style="border:1px solid var(--border);padding:12px;background:#fff;color:#000;font-size:11pt">${html}</div>`; return; }
     const {printDocs, wordDocs} = await import('./docset.js'); if (el.dataset.w) return wordDocs([{k: 'rq', html}], 'ইতিহাস ' + (m.name || m.id || '')); closeModal(); printDocs([{k: 'rq', html}]);
+  },
+  cpDelCase: async el => {
+    if (!await ask('এই এন্ট্রির ক্রয় কেসটি স্থায়ীভাবে মুছে যাবে — ফেরানো যাবে না। মুছবেন?', 'হ্যাঁ, মুছুন', true)) return;
+    const {removeCase} = await import('./rfq.js'), ok = await removeCase(el.dataset.id);
+    toast(ok ? 'মুছে ফেলা হয়েছে' : 'মুছতে পারেনি', !ok); (await import('./nav.js')).refresh();
   },
   cpSel: async el => { R.sel = el.dataset.m; const D = await data(); $('#cpPanel').innerHTML = panel(D); $('#cpBody').innerHTML = rowsReg(D); },
   cpNew: async el => { const m = allMachines().filter(x => x.id === el.dataset.m)[0]; if (!m) return; const {newCopierCase} = await import('./rfq.js'); await newCopierCase({cdiv: m.bn, cmach: m.id}); },

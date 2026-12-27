@@ -175,7 +175,7 @@ Object.assign(ACT, {
     const {printDocs, wordDocs} = await import('./docset.js'), cl = b.cloneNode(true);
     cl.querySelectorAll('input,select,button').forEach(e => e.remove());
     const ttl = ($('#drawer').querySelector('.dr-head > div') || {}).textContent || 'ইতিহাস';
-    const L = [{k: 'rq', html: `<div style="text-align:center;font-weight:bold;font-size:13pt">${esc(ttl)}</div><div style="margin:6px 0;font-size:9pt;color:#555">ছাপার তারিখ: ${dig(new Date().toLocaleDateString('en-GB').replace(/\//g, '-'))} · ক্রয় ট্র্যাকার</div>${cl.innerHTML}`}]; if (el && el.dataset && el.dataset.w) wordDocs(L, ttl); else printDocs(L);
+    const L = [{k: 'rq', html: `<div style="text-align:center;font-weight:bold;font-size:13pt">${esc(ttl)}</div><div style="margin:6px 0;font-size:9pt;color:#555">ছাপার তারিখ: ${dig(new Date().toLocaleDateString('en-GB').replace(/\//g, '-'))}</div>${cl.innerHTML}`}]; if (el && el.dataset && el.dataset.w) wordDocs(L, ttl); else printDocs(L);
   }
 });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'dFq') { FL.q = e.target.value; redraw(); const i = $('#dFq'); if (i) { i.focus(); try { i.setSelectionRange(FL.q.length, FL.q.length); } catch (x) { /* — */ } } } });
