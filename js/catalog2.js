@@ -3,6 +3,7 @@
 // ডেটা থাকে Firestore-এর settings/catalog ডকুমেন্টে। লেখা না গেলে (অনুমতি/নেটওয়ার্ক) কেবল অসংরক্ষিত আইটেমগুলো
 // এই ব্রাউজারে জমা থাকে এবং পরে আবার চেষ্টা করা হয়; পুরো ক্যাটালগের কপি ডিস্কে রাখা হয় না।
 import {S, ACT, $, $$, esc, t, toast, dig, money, openModal, closeModal, ask} from './state.js';
+import {limited, canWork, myCats} from './access.js';
 import {F, dref, stamp} from './fb.js';
 import {fold} from './vpick.js';
 import {num} from './bn.js';
@@ -76,7 +77,8 @@ async function delItem(id) {
 
 // ---- আইটেম ও ইতিহাস ----
 export const blank = (c, n) => ({id: itemId(c, n), c, n: String(n).trim(), u: '', sp: [], sub: [], w: 0, h: [], t: 0});
-export function allItems(cat) { return DB ? Object.keys(DB.items).map(k => DB.items[k]).filter(x => !cat || x.c === cat) : []; }
+// বণ্টন পাওয়া ইউজার শুধু নিজের ভাগের কাজের আইটেম পান (ক্যাটালগ এক ডকুমেন্টে, তাই এটা পর্দার সীমা)
+export function allItems(cat) { return DB ? Object.keys(DB.items).map(k => DB.items[k]).filter(x => (!cat || x.c === cat) && canWork(x.c)) : []; }
 const dkey = h => [h.d, fold(h.v), h.r, h.q, h.s, fold(h.ref || '')].join('|');
 export function histOf(it, n) {
   const seen = {}, L = (it.h || []).filter(h => { const k = dkey(h); if (seen[k]) return false; seen[k] = 1; return true; });
@@ -149,7 +151,7 @@ export async function importCat(obj) {
   const ch = [], cats = catsOf().slice();
   (obj.cats || []).forEach(c => { if (!cats.filter(x => x[0] === c[0]).length) cats.push([String(c[0]), String(c[1])]); });
   obj.items.forEach(x => {
-    if (!x || !x.n || !x.c) return;
+    if (!x || !x.n || !x.c || !canWork(x.c)) return;
     const add = Object.assign(blank(x.c, x.n), {bn: x.bn || '', en: x.en || '', u: x.u || '', sp: x.sp || [], sub: x.sub || [], w: Number(x.w) || 0, h: (x.h || []).map(h => ({d: h.d || '', v: h.v || '', r: Number(h.r) || 0, q: Number(h.q) || 1, s: h.s || 'quote', ref: h.ref || ''}))});
     ch.push(mergeInto(DB.items[add.id] || null, add));
   });
@@ -175,7 +177,7 @@ function rowsHtml() {
 }
 export async function render() {
   await loadCat();
-  const cs = catsOf(), cnt = {}; allItems().forEach(it => { cnt[it.c] = (cnt[it.c] || 0) + 1; });
+  const cs = myCats(catsOf()), cnt = {}; allItems().forEach(it => { cnt[it.c] = (cnt[it.c] || 0) + 1; });
   const catTable = (title, L) => ({title, sub: 'আইটেম ক্যাটালগ', cols: ['আইটেম', 'অন্য নাম', 'ক্যাটাগরি', 'একক', 'শেষ দর', 'সর্বনিম্ন', 'সর্বোচ্চ', 'দরের সংখ্যা', 'শেষ সরবরাহকারী'],
     rows: L.slice().sort((x, y) => x.c === y.c ? fold(x.n).localeCompare(fold(y.n)) : x.c.localeCompare(y.c)).map(it => { const st = stats(it), last = histOf(it, 1)[0]; return [it.n, it.bn || '', catName(it.c), it.u || '', st ? {t: money(st.last), n: 1} : '', st ? {t: money(st.min), n: 1} : '', st ? {t: money(st.max), n: 1} : '', st ? dig(st.n) : '', last ? (last.v || SRC[last.s] || '') : '']; })});
   const defs = [['k:', 'সব আইটেম', allItems()]].concat(cs.map(c => ['k:' + c[0], c[1], allItems(c[0])]));
@@ -183,9 +185,9 @@ export async function render() {
   reg('k:list', () => { const q = fold(FL.q); return catTable('আইটেম ক্যাটালগ', allItems(FL.cat).filter(it => !q || q.split(' ').every(x => fold(it.n + ' ' + (it.sp || []).join(' ')).indexOf(x) >= 0))); });
   const chips = cards(defs.map((d, i) => card({key: d[0], label: d[1], value: dig(d[2].length), icon: iconFor(d[1]), tone: i === 0 ? 'blue' : undefined})));
   const sel = `<select class="sel" id="catSel" aria-label="ক্যাটাগরি"><option value="">সব ক্যাটাগরি</option>${cs.map(c => `<option value="${esc(c[0])}"${FL.cat === c[0] ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select>`;
-  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div><button class="btn sm" data-act="catCatAdd">+ ক্যাটাগরি</button></div><div id="catSync">${statusHtml()}</div></div>
+  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${limited() ? '' : '<button class="btn sm" data-act="catCatAdd">+ ক্যাটাগরি</button>'}</div><div id="catSync">${statusHtml()}</div></div>
     ${chips}<div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0">${sel}<input class="inp" id="catQ" placeholder="আইটেম খুঁজুন (নাম, ব্র্যান্ড, মডেল)" value="${esc(FL.q)}" style="flex:1;min-width:200px">
-      <button class="btn pri" data-act="catNew">+ নতুন আইটেম</button>${bar('k:list')}<button class="btn" data-act="catImport">ইম্পোর্ট</button><button class="btn" data-act="catExport">এক্সপোর্ট</button><input type="file" id="catFile" accept=".json,application/json" hidden></div>
+      ${myCats(catsOf()).length ? '<button class="btn pri" data-act="catNew">+ নতুন আইটেম</button>' : ''}${bar('k:list')}<button class="btn" data-act="catImport">ইম্পোর্ট</button><button class="btn" data-act="catExport">এক্সপোর্ট</button><input type="file" id="catFile" accept=".json,application/json" hidden></div>
     <div style="overflow:auto"><table class="tbl"><thead><tr><th>আইটেম</th><th>ক্যাটাগরি</th><th>একক</th><th class="num">শেষ দর</th><th class="num">সর্বনিম্ন – সর্বোচ্চ (বার)</th><th>শেষ সরবরাহকারী</th><th>ধারা</th><th></th></tr></thead><tbody id="catRows">${rowsHtml()}</tbody></table></div>
     <div class="hint" style="margin-top:8px">আইটেমে ক্লিক করলে স্পেসিফিকেশন, সংযুক্ত আইটেম, ওয়ারেন্টি ও দামের ইতিহাস দেখা ও বদলানো যায়। নতুন ক্রয়ের নথি ছাপলে নতুন আইটেম ও দর এখানে নিজে জমা হবে।</div></div>`;
 }
@@ -222,7 +224,7 @@ function editHtml() {
   <div class="fld"><label class="lbl">নাম (ইংরেজিতে বা যেভাবে নথিতে ছাপাতে চান)</label><input class="inp" id="ci_n" value="${esc(e.n)}"></div>
   <div class="fld"><label class="lbl">বাংলা নাম — অফিস নোটে এভাবে ছাপা হবে (ফাঁকা থাকলে অভিধান থেকে নিজে হবে)</label><input class="inp" id="ci_bn" value="${esc(e.bn || '')}"></div>
   <div class="fld"><label class="lbl">অন্য নাম / ইংরেজি নাম (খোঁজার জন্য; কমা দিয়ে একাধিক)</label><input class="inp" id="ci_en" value="${esc(e.en || '')}" placeholder="যেমন: battery, battery replacement"></div>
-  <div class="row" style="gap:8px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:150px"><label class="lbl">ক্যাটাগরি</label><select class="inp" id="ci_c">${catsOf().map(c => `<option value="${esc(c[0])}"${c[0] === e.c ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><div class="fld" style="flex:1;min-width:150px"><label class="lbl">ক্যাটাগরি</label><select class="inp" id="ci_c">${myCats(catsOf()).map(c => `<option value="${esc(c[0])}"${c[0] === e.c ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
     <div class="fld" style="width:110px"><label class="lbl">একক</label><input class="inp" id="ci_u" value="${esc(e.u)}" placeholder="unit / pcs / feet"></div>
     <div class="fld" style="width:140px"><label class="lbl">ওয়ারেন্টি (মাস)</label><input class="inp" id="ci_w" inputmode="numeric" value="${e.w ? esc(String(e.w)) : ''}"></div></div>
   <div class="fld"><label class="lbl">স্পেসিফিকেশন লাইন (প্রতি লাইনে একটি; নথিতে আইটেমের নিচে ছাপা হবে)</label><textarea class="inp" id="ci_sp" rows="4">${esc((e.sp || []).join('\n'))}</textarea></div>
@@ -259,7 +261,7 @@ const redraw = () => { const m = $('#modalBack .modal'); if (m) { m.innerHTML = 
 
 Object.assign(ACT, {
   catFilter: el => { FL.cat = el.dataset.c; refresh(); },
-  catNew: () => { openEdit(Object.assign(blank(FL.cat || 'other', ''), {id: ''}), true); },
+  catNew: () => { const mine = myCats(catsOf()); if (!mine.length) return toast('আপনাকে এখনো কোনো কাজ দেওয়া হয়নি', true); openEdit(Object.assign(blank(FL.cat || (canWork('other') ? 'other' : mine[0][0]), ''), {id: ''}), true); },
   catWr: el => { WR = {id: el.dataset.id, y: ''}; if (DB.items[WR.id]) openModal(wrHtml(), true); },
   catWrY: el => { WR.y = el.dataset.y; const m = document.querySelector('#modalBack .modal, #modalBack > div'); if (m) m.innerHTML = wrHtml(); },
   catOpen: el => { const it = DB.items[el.dataset.id]; if (it) openEdit(it, false); },
@@ -287,7 +289,7 @@ Object.assign(ACT, {
   catImport: () => { const f = $('#catFile'); if (f) f.click(); },
   catExport: async () => {
     await loadCat();
-    const o = {app: 'pt-catalog', v: 1, at: new Date().toISOString(), cats: catsOf(), items: allItems().map(it => ({c: it.c, n: it.n, bn: it.bn || '', en: it.en || '', u: it.u, sp: it.sp, sub: it.sub, w: it.w, h: histOf(it)}))};
+    const o = {app: 'pt-catalog', v: 1, at: new Date().toISOString(), cats: myCats(catsOf()), items: allItems().map(it => ({c: it.c, n: it.n, bn: it.bn || '', en: it.en || '', u: it.u, sp: it.sp, sub: it.sub, w: it.w, h: histOf(it)}))};
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], {type: 'application/json'})); a.download = 'item-catalog-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
