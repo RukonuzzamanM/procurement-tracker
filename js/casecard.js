@@ -33,7 +33,10 @@ const W = {
   pabx: ['phone', 'magenta', 'পিএবিএক্স', 'টেলিফোন সিস্টেম'],
   car: ['car', 'orange', 'গাড়ি', 'সেবা, যন্ত্রাংশ'],
   works: ['hammer', 'yellow', 'ওয়ার্কস', 'পূর্ত, মেরামত'],
-  decor: ['chair', 'green', 'ডেকোরেশন', 'সজ্জা, ফার্নিচার']
+  decor: ['chair', 'green', 'ডেকোরেশন', 'সজ্জা, ফার্নিচার'],
+  generator: ['tool', 'orange', 'জেনারেটর', 'মেরামত, নতুন ক্রয়'],
+  furniture: ['building', 'blue', 'স্টিল ফার্নিচার', 'ক্যাবিনেট, আলমারি, র‍্যাক'],
+  sign: ['card', 'aqua', 'সাইন বোর্ড', 'ব্যানার, স্টিকার']
 };
 const M = {cash: ['green', 'ডিপিএম'], dc: ['yellow', 'ডিসি'], rfq: ['blue', 'আরএফকিউ'], ltm: ['violet', 'এলটিএম'], otm: ['orange', 'ওটিএম']};
 const PL = {ho: ['blue', 'প্রধান কার্যালয়'], branch: ['green', 'শাখা'], sb: ['yellow', 'উপশাখা'], atm: ['violet', 'এটিএম বুথ'], booth: ['orange', 'কালেকশন বুথ']};

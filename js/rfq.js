@@ -35,7 +35,7 @@ const today = () => isoDate(new Date());
 const CATD = {
   ac: ['এসি সরবরাহ ও স্থাপন', 'Supply and Installation of Air-Conditioner'],
   cctv: ['সিসিটিভি (ডিভিআর ভিত্তিক) ক্যামেরা, ডিভিআর, এইচডিডি, ইউপিএস ও আনুষঙ্গিক সরঞ্জাম সরবরাহ ও স্থাপন', 'Supply and Installation of CCTV Camera, DVR, HDD, UPS and other accessories for DVR based CCTV System'],
-  copier: ['ফটোকপি মেশিন ক্রয়', 'Purchase of Photocopier Machine'], pabx: ['পিএবিএক্স / টেলিফোন সরঞ্জাম সরবরাহ ও স্থাপন', 'Supply and Installation of PABX'], works: ['মেরামত ও সংরক্ষণ কাজ', 'Repair and Maintenance Works'], decor: ['ডেকোরেশন / অভ্যন্তরীণ সজ্জা কাজ', 'Interior Decoration Works'], car: ['গাড়ি সংক্রান্ত ক্রয়/সেবা', 'Procurement for Vehicle'], other: ['', ''],
+  copier: ['ফটোকপি মেশিন ক্রয়', 'Purchase of Photocopier Machine'], pabx: ['পিএবিএক্স / টেলিফোন সরঞ্জাম সরবরাহ ও স্থাপন', 'Supply and Installation of PABX'], generator: ['জেনারেটর সরবরাহ ও স্থাপন', 'Supply and Installation of Generator'], furniture: ['স্টিল ফার্নিচার সরবরাহ', 'Supply of Steel Furniture'], sign: ['সাইন বোর্ড, ব্যানার ও স্টিকার তৈরি ও স্থাপন', 'Supply and Installation of Signboard, Banner and Sticker'], works: ['মেরামত ও সংরক্ষণ কাজ', 'Repair and Maintenance Works'], decor: ['ডেকোরেশন / অভ্যন্তরীণ সজ্জা কাজ', 'Interior Decoration Works'], car: ['গাড়ি সংক্রান্ত ক্রয়/সেবা', 'Procurement for Vehicle'], other: ['', ''],
 };
 const STG0 = [['req', '১. অনুরোধ ও প্রাক্কলন'], ['quote', '২. কোটেশন নোট'], ['bids', '৩. দরদাতা ও তুলনা'], ['award', '৪. অনুমোদন নোট'], ['wo', '৫. কার্যাদেশ'], ['bill', '৬. বিল ও প্রাক-নিরীক্ষা'], ['fad', '৭. FAD']];
 

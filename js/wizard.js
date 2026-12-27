@@ -23,6 +23,9 @@ const I = {
   works: SVG('<path d="M14 6l4 4M4 20l7-7M13 4l7 7-3 3-7-7zM9 11l-5 5 4 4 5-5"/>'),
   decor: SVG('<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4H3zM5 17v2M19 17v2"/>'),
   car: SVG('<path d="M5 16h14M6 16l1.5-5h9L18 16M5 16v3h2v-2M19 16v3h-2v-2M8 13.5h.01M16 13.5h.01"/>'),
+  generator: SVG('<rect x="3" y="8" width="18" height="10" rx="2"/><path d="M16 8V5M6 18v2M18 18v2M13 10l-3 4h4l-3 4"/>'),
+  furniture: SVG('<path d="M6 3h12v18H6zM6 9h12M6 15h12M10.5 6h3M10.5 12h3M10.5 18h3"/>'),
+  sign: SVG('<path d="M4 4h16v10H4zM8 14v7M16 14v7M8 8h8M8 11h5"/>'),
   other: SVG('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
   cash: SVG('<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.5"/>'),
   rfq: SVG('<path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/>'),
@@ -34,7 +37,7 @@ const I = {
   check: SVG('<path d="M5 12l5 5 9-10"/>')
 };
 const TYPES0 = [['br', 'শাখা', ['br']], ['sb', 'উপশাখা', ['sb']], ['ho', 'প্রধান কার্যালয়', ['ho', 'div', 'bld']], ['atm', 'এটিএম বুথ', ['atm']], ['bth', 'কালেকশন বুথ', ['bth']]];
-const WSUB = {ac: 'ক্রয় / মেরামত', cctv: 'ক্যামেরা, ডিভিআর', copier: 'টোনার, যন্ত্রাংশ, মেশিন', pabx: 'টেলিফোন', works: 'পূর্ত / মেরামত', decor: 'সজ্জা', car: 'সেবা / যন্ত্রাংশ', other: ''};
+const WSUB = {ac: 'ক্রয় / মেরামত', cctv: 'ক্যামেরা, ডিভিআর', copier: 'টোনার, যন্ত্রাংশ, মেশিন', pabx: 'টেলিফোন', works: 'পূর্ত / মেরামত', decor: 'সজ্জা', generator: 'মেরামত / নতুন ক্রয়', furniture: 'ক্যাবিনেট, আলমারি, র‍্যাক', sign: 'নতুন / মেরামত', car: 'সেবা / যন্ত্রাংশ', other: ''};
 const DRK = 'pt_wz_draft';
 // ড্যাশবোর্ডের আইকন ও রং — স্থানের ধরন ও ক্রয়-পদ্ধতির জন্য একই
 const XT = {br: ['bank', 'green'], sb: ['store', 'amber'], atm: ['card', 'purple'], bth: ['store', 'coral'], ho: ['building', 'blue']};
@@ -177,14 +180,20 @@ function shake(sel) { const e = $(sel); if (!e) return; e.classList.remove('wz-s
 
 // ---- ধাপ ২: কাজ ----
 // এসি/সিসিটিভি/পিএবিএক্সে নতুন যন্ত্র কেনা না মেরামত-সার্ভিসিং — ধরে না নিয়ে সরাসরি জিজ্ঞেস করা হয় (বিষয়ের ভাষা ও বাজেট খাত এর ওপর নির্ভর করে)
-const ASKCAP = {ac: 1, cctv: 1, pabx: 1};
+const ASKCAP = {ac: 1, cctv: 1, pabx: 1, generator: 1, sign: 1};
+// দুই অপশনের লেখা: [নতুন-এর নাম, তার নিচের লেখা, মেরামতের নাম, তার নিচের লেখা]
+const KIND_TXT = {
+  generator: ['নতুন ক্রয়', 'সরবরাহ ও স্থাপন — মূলধনী খাত', 'মেরামত ও রক্ষণাবেক্ষণ', 'সার্ভিসিং, যন্ত্রাংশ — রাজস্ব খাত'],
+  sign: ['নতুন তৈরি / ক্রয়', 'তৈরি ও স্থাপন — মূলধনী খাত', 'মেরামত', 'মেরামত ও পরিবর্তন — রাজস্ব খাত']
+};
+const kindTxt = cat => KIND_TXT[cat] || ['নতুন যন্ত্র কেনা', 'সরবরাহ ও স্থাপন — মূলধনী খাত', 'মেরামত / সার্ভিসিং / যন্ত্রাংশ', 'কাজ করা — রাজস্ব খাত'];
 function pickWork(cat) {
   W.s.cat = cat; if (!W.s.capSet) W.s.cap = ASKCAP[cat] ? null : ((cat === 'copier' || cat === 'car' || cat === 'works') ? false : true);
   $$('#wzWork .wz-card').forEach(x => x.classList.toggle('sel', x.dataset.w === cat));
     const its = allItems(cat).map(it => ({it, h: histOf(it, 1)[0]})).filter(x => x.h).sort((a, b) => String(b.h.d).localeCompare(String(a.h.d))).slice(0, 3);
   const price = its.length ? its.map(x => `${esc(x.it.n)} ${tk(x.h.r)}`).join(' · ') : 'এই ধরনের আইটেম ক্যাটালগে এলে সাজেশনে আসবে';
   const need = W.s.cap === null;
-  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card wz-kd" data-wz="kind" data-c="1"><img class="wi" src="img/w-kn.jpg" alt="" width="56" height="56"><span class="wz-kt"><b>নতুন যন্ত্র কেনা</b><span class="sm mut">সরবরাহ ও স্থাপন — মূলধনী খাত</span></span></button><button class="wz-card wz-kd" data-wz="kind" data-c="0"><img class="wi" src="img/w-kr.jpg" alt="" width="56" height="56"><span class="wz-kt"><b>মেরামত / সার্ভিসিং / যন্ত্রাংশ</b><span class="sm mut">কাজ করা — রাজস্ব খাত</span></span></button></div></div>` : '')
+  $('#wzWInfo').innerHTML = (need ? `<div class="wz-kind wz-in"><div class="sm"><b>কী করানো হচ্ছে?</b></div><div class="wz-kc"><button class="wz-card wz-kd" data-wz="kind" data-c="1"><img class="wi" src="img/w-kn.jpg" alt="" width="56" height="56"><span class="wz-kt"><b>${kindTxt(cat)[0]}</b><span class="sm mut">${kindTxt(cat)[1]}</span></span></button><button class="wz-card wz-kd" data-wz="kind" data-c="0"><img class="wi" src="img/w-kr.jpg" alt="" width="56" height="56"><span class="wz-kt"><b>${kindTxt(cat)[2]}</b><span class="sm mut">${kindTxt(cat)[3]}</span></span></button></div></div>` : '')
     + `<div class="wz-box wz-in sm">${I.hist} আগের দর: ${price}</div>`;
   crumb(); save();
   if (!need) setTimeout(() => { if (W && !W.done && W.step === 0 && W.s.cat === cat && W.s.cap !== null) go(1); }, 420);

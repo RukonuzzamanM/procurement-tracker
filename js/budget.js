@@ -18,7 +18,7 @@ const brKey = n => String(n || '').trim().replace(/\s+/g, ' ').replace(/শা�
 const has = v => v !== '' && v != null && !isNaN(Number(v));
 // ধরন → কোন খাত (নাম-মিলিয়ে ডিফল্ট)
 const STN_RE = /স্টেশনার|ষ্টেশনার|প্রিন্টিং|মুদ্রণ|stationer|printing/i;
-const KW = {ac: 'যন্ত্র', cctv: 'যন্ত্র', copier: 'যন্ত্র', pabx: 'যন্ত্র', car: 'যান', furniture: 'আসবাব', works: 'অলংকরণ', decor: 'অলংকরণ', other: 'মেরামত'};
+const KW = {ac: 'যন্ত্র', cctv: 'যন্ত্র', copier: 'যন্ত্র', pabx: 'যন্ত্র', car: 'যান', furniture: 'আসবাব', works: 'অলংকরণ', decor: 'অলংকরণ', generator: 'যন্ত্র', sign: 'অলংকরণ', other: 'মেরামত'};
 
 export async function loadBud(force) {
   try { await loadPlaces(); } catch (e) { /* — */ }

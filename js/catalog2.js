@@ -10,7 +10,7 @@ import {refresh} from './nav.js';
 import {reg, card, cards, bar, iconFor} from './xport.js';
 
 const LK = 'pt_cat2', MAXH = 14;
-export const CATS0 = [['ac', 'এসি'], ['cctv', 'সিসিটিভি / DVR'], ['copier', 'ফটোকপিয়ার'], ['pabx', 'PABX / টেলিফোন'], ['works', 'ওয়ার্কস (পূর্ত/মেরামত)'], ['decor', 'ডেকোরেশন / সজ্জা'], ['car', 'গাড়ি'], ['other', 'অন্যান্য']];
+export const CATS0 = [['ac', 'এসি'], ['cctv', 'সিসিটিভি / DVR'], ['copier', 'ফটোকপিয়ার'], ['pabx', 'PABX / টেলিফোন'], ['works', 'ওয়ার্কস (পূর্ত/মেরামত)'], ['decor', 'ডেকোরেশন / সজ্জা'], ['car', 'গাড়ি'], ['generator', 'জেনারেটর'], ['furniture', 'স্টিল ফার্নিচার'], ['sign', 'সাইন বোর্ড / ব্যানার / স্টিকার'], ['other', 'অন্যান্য']];
 export const SRC = {est: 'প্রাক্কলন', quote: 'কোটেশন', wo: 'কার্যাদেশ', bill: 'বিল'};
 const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };

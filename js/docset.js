@@ -17,7 +17,7 @@ export const DEF = {
   noteOrg: 'বেসিক ব্যাংক পিএলসি', noteDept: 'সাধারণ সেবা বিভাগ, প্রধান কার্যালয়, ঢাকা',
   officer: {name: 'আশিকুর রহমান হিরা', desig: 'অফিসার (সিভিল)', id: '২১৬০'},
   offSol: {name: 'শাহ মোহাম্মদ সোলায়মান', desig: 'প্রিন্সিপাল অফিসার', id: '২৮৬৭'}, offMat: {name: 'মুহাম্মদ আব্দুল মতিন খান', desig: 'সিনিয়র প্রিন্সিপাল অফিসার', id: '১৩৬৯'},
-  catOff: {ac: 'offSol', cctv: 'offSol', pabx: 'offSol', copier: 'officer', works: 'officer', decor: 'officer', car: 'offMat', other: 'officer'},
+  catOff: {ac: 'offSol', cctv: 'offSol', pabx: 'offSol', copier: 'officer', works: 'officer', decor: 'officer', car: 'offMat', generator: 'officer', furniture: 'officer', sign: 'officer', other: 'officer'},
   spo: {name: 'মোঃ রুকনুজ্জামান', desig: 'সিনিয়র প্রিন্সিপাল অফিসার', id: '১৯৬০'},
   agm: {name: 'মোঃ ইখওয়ানুল ইসলাম', desig: 'সহকারী মহাব্যবস্থাপক', id: '১৪৮৪'},
   dgm: {name: 'মোহাম্মদ দিদারুল আলম', desig: 'উপ-মহাব্যবস্থাপক', id: '১৪০৪', en: 'Mohammad Didarul Alam'},
