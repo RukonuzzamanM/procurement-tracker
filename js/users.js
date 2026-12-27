@@ -84,7 +84,7 @@ Object.assign(ACT, {
       await F.A.setPersistence(sa, F.A.inMemoryPersistence);
       const cred = await F.A.createUserWithEmailAndPassword(sa, em, pw);
       const uid = cred.user.uid; await F.A.signOut(sa);
-      await F.D.setDoc(dref('users', uid), userDoc(em, nm, role, true));
+      await F.D.setDoc(dref('users', uid), {...userDoc(em, nm, role, true), ...(role === 'user' ? {works: []} : {})});
       audit('userAdd', em + ' · ' + role); closeModal(); toast(t('users.added', {e: em})); refresh();
     } catch (e) {
       const c = e.code || '';

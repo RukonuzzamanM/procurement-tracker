@@ -7,6 +7,7 @@ import {loadPlaces, places, findPlace, parentOf, customTypes, isUnder} from './p
 import {loadSet, approver} from './docset.js';
 import {loadBud, budLookup} from './budget.js';
 import {CATS0, allItems, histOf} from './catalog2.js';
+import {canWork, myCats} from './access.js';
 import {icon} from './xport.js';
 
 const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -60,7 +61,7 @@ const EXTRA = [['dc', 'সরাসরি ক্রয় (DC)'], ['ltm', 'স�
 const MNAME = {cash: 'নগদ / ডিপিএম', rfq: 'আরএফকিউ', otm: 'উন্মুক্ত দরপত্র (OTM)', dc: 'সরাসরি ক্রয় (DC)', ltm: 'সীমিত দরপত্র (LTM)'};
 const save = () => { try { localStorage.setItem(DRK, JSON.stringify({s: W.s, t: Date.now()})); } catch (e) { /* — */ } };
 const clearDraft = () => { try { localStorage.removeItem(DRK); } catch (e) { /* — */ } };
-function draft() { try { const d = JSON.parse(localStorage.getItem(DRK) || 'null'); return d && d.s && d.s.pid && Date.now() - d.t < 3 * 864e5 ? d.s : null; } catch (e) { return null; } }
+function draft() { try { const d = JSON.parse(localStorage.getItem(DRK) || 'null'); return d && d.s && d.s.pid && (!d.s.cat || canWork(d.s.cat)) && Date.now() - d.t < 3 * 864e5 ? d.s : null; } catch (e) { return null; } }
 
 // o = {cases: [], cat, onOpen(fill), onPlain()}
 export async function openWizard(o) {
@@ -81,7 +82,7 @@ function shell(dr) {
   <div class="wz-stage" id="wzStage">
     <section class="wz-pane" data-p="0">
       <h3 class="wz-q">কী কাজ?</h3><p class="wz-sub">কার্ডে চাপ দিলেই পরের ধাপে যাবে</p>
-      <div class="wz-grid" id="wzWork">${CATS0.map((c, i) => `<button class="wz-card" data-w="${esc(c[0])}" style="animation-delay:${i * 40}ms"><img class="wi" src="img/w-${esc(c[0])}.jpg" alt="" width="56" height="56"><b>${esc(c[1])}</b><small>${esc(WSUB[c[0]] || '')}&nbsp;</small></button>`).join('')}</div>
+      ${myCats(CATS0).length ? '' : '<div class="wz-alert">আপনাকে এখনো কোনো কাজ দেওয়া হয়নি। Admin-এর সাথে যোগাযোগ করুন।</div>'}<div class="wz-grid" id="wzWork">${myCats(CATS0).map((c, i) => `<button class="wz-card" data-w="${esc(c[0])}" style="animation-delay:${i * 40}ms"><img class="wi" src="img/w-${esc(c[0])}.jpg" alt="" width="56" height="56"><b>${esc(c[1])}</b><small>${esc(WSUB[c[0]] || '')}&nbsp;</small></button>`).join('')}</div>
       <div id="wzWInfo"></div>
     </section>
     <section class="wz-pane r" data-p="1">

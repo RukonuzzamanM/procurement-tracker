@@ -1,5 +1,6 @@
 // শুরু, লগইন অবস্থা, শেল (সাইডবার), রাউটার
 import {FB, APP_VER} from './config.js';
+import {canWork} from './access.js';
 import {S, ACT, $, $$, esc, t, dig, setLang, applyTheme, toast, openModal, closeModal, closeDrawer, backDrawer, ico, isAdmin} from './state.js';
 import {F, EMU, initFb, dref, audit} from './fb.js';
 import {loginView, logSession, strongPw} from './login.js';
@@ -30,14 +31,14 @@ const VIEWS = {
   dash: {k: 'nav.dash', ic: 'dash', m: dash},
   purchases: {k: 'nav.purchases', ic: 'cart', m: purchases},
   vendors: {k: 'nav.vendors', ic: 'store', m: vendors},
-  copier: {k: 'nav.copier', ic: 'chart', m: copier},
+  copier: {k: 'nav.copier', ic: 'chart', m: copier, work: 'copier'},
   rfq: {k: 'nav.rfq', ic: 'cart', m: rfq},
   catalog: {k: 'nav.catalog', ic: 'cart', m: catalog},
   officers: {k: 'nav.off', ic: 'users', m: officers},
   budget: {k: 'nav.budget', ic: 'chart', m: budget},
   places: {k: 'nav.places', ic: 'store', m: places, admin: true},
   trash: {k: 'nav.trash', ic: 'hist', m: trash, admin: true},
-  cars: {k: 'nav.cars', ic: 'car', m: cars},
+  cars: {k: 'nav.cars', ic: 'car', m: cars, work: 'car'},
   audit: {k: 'nav.audit', ic: 'hist', m: auditlog, admin: true},
   users: {k: 'nav.users', ic: 'users', m: users, admin: true},
   settings: {k: 'nav.settings', ic: 'gear', m: settings, admin: true},
@@ -96,6 +97,7 @@ async function onAuth(u) {
     if (s.metadata.hasPendingWrites || s.metadata.fromCache) return;
     const x = s.exists() ? s.data() : null;
     if (!x || x.active !== true) { leaveMsg = t('login.inactive'); F.A.signOut(F.auth); }
+    else if (JSON.stringify(x.works) !== JSON.stringify(S.profile.works)) location.reload();   // কাজ বণ্টন বদলালে নতুন করে পড়া
     else if (x.role !== S.profile.role) { S.profile = x; renderShell(); }
   }, () => {});
   logSession();
@@ -123,7 +125,7 @@ function renderShell() {
       <div class="brand"><div class="logo logo-img"><img src="img/mark.png" alt="" width="32" height="32"></div><div>${esc(t('app.name'))}</div></div>
       <nav class="nav">
         ${link('dash', VIEWS.dash)}
-        <div class="grp">${esc(t('nav.g1'))}</div>${['purchases', 'rfq', 'cars', 'copier'].map(i => link(i, VIEWS[i])).join('')}
+        <div class="grp">${esc(t('nav.g1'))}</div>${['purchases', 'rfq', 'cars', 'copier'].filter(i => !VIEWS[i].work || canWork(VIEWS[i].work)).map(i => link(i, VIEWS[i])).join('')}
         <div class="grp">${esc(t('nav.g2'))}</div>${['vendors', 'catalog', 'officers'].map(i => link(i, VIEWS[i])).join('')}
         <div class="grp">${esc(t('nav.g3'))}</div>${['reports', 'budget'].map(i => link(i, VIEWS[i])).join('')}
         ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings', 'places', 'trash'].map(i => link(i, VIEWS[i])).join('')}` : ''}
@@ -144,7 +146,7 @@ function renderShell() {
 async function route() {
   if (!S.me) return;
   let id = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'dash';
-  if (!VIEWS[id] || (VIEWS[id].admin && !isAdmin())) id = 'dash';
+  if (!VIEWS[id] || (VIEWS[id].admin && !isAdmin()) || (VIEWS[id].work && !canWork(VIEWS[id].work))) id = 'dash';
   cur = id;
   const v = VIEWS[id];
   const view = $('#view'); if (!view) return;

@@ -1,5 +1,6 @@
 // ডান প্রান্তের ভাসমান রিবন: নতুন ক্রয় / নতুন অভিযোগ — শুধু কম্পিউটারে; লুকালে রিফ্রেশ বা পাতা বদলালে আবার আসে
 import {ACT, $} from './state.js';
+import {canWork} from './access.js';
 
 let el = null, hid = false;
 const RIB = [['rbNew', 'নতুন ক্রয়', true], ['rbCmp', 'নতুন অভিযোগ', false]];
@@ -15,6 +16,7 @@ function build() {
 function sync() {
   if (!el) build();
   const on = shouldShow(); el.hidden = !on; el.classList.toggle('hid', hid);
+  const cmp = el.querySelector('[data-act=rbCmp]'); if (cmp) cmp.hidden = !canWork('car');
 }
 Object.assign(ACT, {
   rbHide: () => { hid = true; sync(); },

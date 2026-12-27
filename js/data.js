@@ -1,5 +1,6 @@
 // ডেটা লোড (ছোট তালিকা, তাই একবারে এনে মেমরিতে রাখা হয়)
 import {S} from './state.js';
+import {limited, myItems} from './access.js';
 import {F, dref, cref} from './fb.js';
 import {normSettings} from './defaults.js';
 
@@ -34,8 +35,11 @@ export const clearData = () => { S.settings = S.vendors = S.vcats = S.users = S.
 export async function loadPurchases(force) {
   if (S.purchases && !force) return S.purchases;
   const base = cref('purchases');
-  const q = S.profile.role === 'admin' ? base : F.D.query(base, F.D.where('ownerUid', '==', S.me.uid));
-  const s = await F.D.getDocs(q);
-  S.purchases = s.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0) || b.code.localeCompare(a.code));
+  // সীমিত ইউজার: নিজের করা সব, আর নিজের ভাগের কাজের আইটেম কোডের সব
+  const qs = S.profile.role === 'admin' ? [base] : [F.D.query(base, F.D.where('ownerUid', '==', S.me.uid))];
+  if (limited() && myItems().length) qs.push(F.D.query(base, F.D.where('item', 'in', myItems())));
+  const got = {};
+  for (const q of qs) (await F.D.getDocs(q)).docs.forEach(d => { got[d.id] = {id: d.id, ...d.data()}; });
+  S.purchases = Object.values(got).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0) || b.code.localeCompare(a.code));
   return S.purchases;
 }

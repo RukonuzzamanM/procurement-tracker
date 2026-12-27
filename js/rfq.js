@@ -16,6 +16,7 @@ import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseS
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {resolveDoc, makeSaved, workSig} from './docedit.js';
 import {loadPurchases, loadUsers} from './data.js';
+import {limited, canWork, myWorks, myCats} from './access.js';
 import {loadPlaces, places, findPlace} from './places.js';
 import {openWizard} from './wizard.js';
 import {carOpn, setCarOpn} from './cars.js';
@@ -74,20 +75,34 @@ function promptBox(label, def) {
 // নতুন জায়গায় লেখার অনুমতি (Firestore Rules) না থাকলে আগের মতো পুরনো ডকুমেন্টেই লেখা হয়।
 let SPLIT = null;   // null = এখনো জানা নেই, true = rfqCases চালু, false = অনুমতি নেই
 const clean = c => { const o = JSON.parse(JSON.stringify(c)); delete o._base; delete o._nm; delete o._new; delete o._autoB; return o; };
+// লগইন বদলালে আগের জনের পড়া কেস যেন থেকে না যায়
+let CASES_FOR = '';
+const whoKey = () => ((S.me && S.me.uid) || '') + '|' + (limited() ? myWorks().join(',') : '*');
+const mayRead = c => !limited() || canWork(c.cat) || c.by === S.me.uid;
 export async function loadCases(force) {
-  if (CASES && !force) return CASES;
+  if (CASES && !force && CASES_FOR === whoKey()) return CASES;
   let legacy = {}, split = {}, ok = false;
-  try { const sn = await F.D.getDoc(dref('settings', 'rfq')); legacy = sn.exists() ? (sn.data().cases || {}) : {}; ok = true; }
-  catch (e) { SYNC.err = e.code || e.message || ''; }
-  try { const qs = await F.D.getDocs(F.D.collection(F.db, 'rfqCases')); qs.docs.forEach(d => { split[d.id] = d.data(); }); ok = true; if (SPLIT === null) SPLIT = true; }
-  catch (e) { if (e.code === 'permission-denied') SPLIT = false; }
+  if (limited()) {
+    // সীমিত ইউজার: নিজের করা কেস আর নিজের ভাগের কাজের কেস (rules-ও তাই; পুরনো জায়গা পড়া হয় না)
+    SPLIT = true;
+    const col = F.D.collection(F.db, 'rfqCases'), qs = [F.D.query(col, F.D.where('by', '==', S.me.uid))];
+    if (myWorks().length) qs.push(F.D.query(col, F.D.where('cat', 'in', myWorks())));
+    for (const q of qs) { try { (await F.D.getDocs(q)).docs.forEach(d => { split[d.id] = d.data(); }); ok = true; } catch (e) { SYNC.err = e.code || e.message || ''; } }
+  } else {
+    try { const sn = await F.D.getDoc(dref('settings', 'rfq')); legacy = sn.exists() ? (sn.data().cases || {}) : {}; ok = true; }
+    catch (e) { SYNC.err = e.code || e.message || ''; }
+    try { const qs = await F.D.getDocs(F.D.collection(F.db, 'rfqCases')); qs.docs.forEach(d => { split[d.id] = d.data(); }); ok = true; if (SPLIT === null) SPLIT = true; }
+    catch (e) { if (e.code === 'permission-denied') SPLIT = false; }
+  }
+  CASES_FOR = whoKey();
   SYNC.state = ok ? 'ok' : 'offline'; if (ok) SYNC.err = '';
   CASES = {};
   Object.keys(legacy).forEach(id => { CASES[id] = legacy[id]; });
   Object.keys(split).forEach(id => { if (!CASES[id] || (split[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = split[id]; });
   const loc = jget(LK, {}), ids = Object.keys(loc);
   // অন্য কেউ পরে বদলালে পুরনো লোকাল কপি বাদ — নইলে flush নতুন কাজের উপর পুরনো কপি লিখে দিত
-  ids.forEach(id => { if (!CASES[id] || (loc[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = loc[id]; else delete loc[id]; });
+  // অন্য ইউজারের এই ব্রাউজারে জমা খসড়া মোছা হয় না, শুধু দেখানো হয় না
+  ids.forEach(id => { if (!mayRead(loc[id])) return; if (!CASES[id] || (loc[id].t || 0) >= (CASES[id].t || 0)) CASES[id] = loc[id]; else delete loc[id]; });
   jset(LK, loc);
   if (ids.length && ok) await flush();
   if (ok && SPLIT) migrate(legacy, split);
@@ -114,6 +129,7 @@ async function migrate(legacy, split) {
 }
 async function write(map) {
   const ids = Object.keys(map);
+  if (limited()) { for (const id of ids) await F.D.setDoc(dref('rfqCases', id), clean(map[id])); return; }
   if (SPLIT !== false) {
     try { for (const id of ids) await F.D.setDoc(dref('rfqCases', id), clean(map[id])); SPLIT = true; return; }
     catch (e) { if (e.code !== 'permission-denied') throw e; SPLIT = false; }
@@ -144,11 +160,16 @@ export async function saveCase(c) {
   catch (e) { const loc = jget(LK, {}); loc[c.id] = clean(c); jset(LK, loc); SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
 }
 export async function flush() {
-  const loc = jget(LK, {}); if (!Object.keys(loc).length) { SYNC.state = 'ok'; return true; }
-  try { await write(loc); jset(LK, {}); SYNC.state = 'ok'; SYNC.err = ''; return true; } catch (e) { SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
+  const all = jget(LK, {}), loc = {}, rest = {};
+  Object.keys(all).forEach(id => { (mayRead(all[id]) && canEdit(all[id]) ? loc : rest)[id] = all[id]; });
+  if (!Object.keys(loc).length) { SYNC.state = 'ok'; return true; }
+  try { await write(loc); jset(LK, rest); SYNC.state = 'ok'; SYNC.err = ''; return true; } catch (e) { SYNC.state = 'local'; SYNC.err = e.code || e.message || ''; return false; }
 }
 const pend = () => Object.keys(jget(LK, {})).length;
+// মোছা: admin, অথবা নিজের করা কেস যা এখনো বদলানো যায়
+const canDel = c => !limited() || (canEdit(c) && ownerUidOf(c) === S.me.uid);
 async function delCase(id) {
+  if (CASES[id] && !canDel(CASES[id])) return false;
   // আগে "মোছা রেকর্ড"-এ কপি; কপি না হলে মোছাই হবে না
   if (CASES[id]) { try { await trashCase(clean(CASES[id])); } catch (e) { SYNC.err = e.code || e.message || ''; return false; } }
   delete CASES[id]; const loc = jget(LK, {}); delete loc[id]; jset(LK, loc);
@@ -232,18 +253,27 @@ const whoOf = c => { if (c.byName) return c.byName; const n = uName(c.by); if (n
 const isAdm = () => !!(S.profile && S.profile.role === 'admin');
 const ownerUidOf = c => { if (c.by) return c.by; const p = (S.purchases || []).filter(x => (x.code || x.id) === c.pcode)[0]; return p ? p.ownerUid || '' : ''; };
 // সম্পাদনা: কেসের মালিক ও অ্যাডমিন; মালিকহীন পুরনো কেস (মূল ক্রয় নেই) প্রথম যিনি সেভ করবেন তাঁর
-export const canEdit = c => { if (!c || c._new || isAdm()) return true; const o = ownerUidOf(c); return o ? o === (S.me && S.me.uid) : !c.pcode; };
+// বণ্টন পাওয়া ইউজার: নিজের কাজের কেস; অন্যের করা হলে শুধু চলমান থাকা পর্যন্ত। কাজ সরে গেলে শুধু দেখা।
+const isDone = c => c.fadDone === true || c.arch === true || c.info === true;
+export const canEdit = c => {
+  if (!c || isAdm()) return true;
+  if (limited()) { if (!canWork(c.cat)) return false; return !!c._new || !isDone(c) || ownerUidOf(c) === S.me.uid; }
+  if (c._new) return true;
+  const o = ownerUidOf(c); return o ? o === (S.me && S.me.uid) : !c.pcode;
+};
 function rowsHtml() {
   const st = loadSet(), q = fold(FL.q);
   const L = Object.keys(CASES).map(k => CASES[k]).filter(c => !c.arch && (!FL.cat || c.cat === FL.cat) && (!q || fold([c.placeBn, c.titleBn, c.reqRef, whoOf(c), (c.bids || []).map(b => b.v).join(' ')].join(' ')).indexOf(q) >= 0));
   L.sort((a, b) => (b.t || 0) - (a.t || 0));
   if (!L.length) return `<tr><td colspan="8" class="mut3" style="text-align:center;padding:18px">কোনো আরএফকিউ ক্রয় নেই। "+ নতুন ক্রয়" দিয়ে শুরু করুন।</td></tr>`;
   return L.map(c => { const k = calcCase(c, st); return `<tr class="click" data-act="rqOpen" data-id="${esc(c.id)}"><td>${esc(c.placeBn || '—')}<div class="mut3 sm">${esc(c.titleBn || '')}</div></td><td>${esc(catName(c.cat))}</td>
-    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td class="sm">${esc(whoOf(c))}</td><td>${(sg => `<span class="chip ${stageCls(sg)}">${esc(sg)}</span>`)(stageOf(c))}${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td><td style="width:34px">${canEdit(c) ? `<button class="btn sm" data-act="rqRowDel" data-id="${esc(c.id)}" title="এই কেস মুছুন" aria-label="মুছুন" style="color:#c0392b;padding:2px 8px">✕</button>` : ''}</td></tr>`; }).join('');
+    <td class="num">${k.est ? esc(money(k.est)) : '—'}</td><td class="num">${k.woAmt ? esc(money(k.woAmt)) : '—'}</td><td class="sm">${k.w ? esc(k.w.v) : ''}</td><td class="sm">${esc(whoOf(c))}</td><td>${(sg => `<span class="chip ${stageCls(sg)}">${esc(sg)}</span>`)(stageOf(c))}${c.pcode ? `<div class="mut3 sm mono">${esc(c.pcode)}</div>` : ''}</td><td style="width:34px">${canDel(c) ? `<button class="btn sm" data-act="rqRowDel" data-id="${esc(c.id)}" title="এই কেস মুছুন" aria-label="মুছুন" style="color:#c0392b;padding:2px 8px">✕</button>` : ''}</td></tr>`; }).join('');
 }
 export async function render() {
   await loadCases(); await loadCat(); await loadMach(); await loadPlaces(); await loadWho(); try { await loadPurchases(); } catch (e) { /* — */ } try { await loadBud(); } catch (e) { /* — */ } try { await (await import('./extras.js')).loadTemplates(); } catch (e) { /* টেমপ্লেট ছাড়াই */ }
-  const cs = CATS0.slice(), cnt = {}; let tot = 0; Object.keys(CASES).forEach(k => { const x = CASES[k]; if (x.arch) return; tot++; cnt[x.cat] = (cnt[x.cat] || 0) + 1; });
+  const cnt = {}; let tot = 0; Object.keys(CASES).forEach(k => { const x = CASES[k]; if (x.arch) return; tot++; cnt[x.cat] = (cnt[x.cat] || 0) + 1; });
+  // নিজের কাজের বোতাম; আগে করা কেস থাকলে সেই ধরনটিও (শুধু দেখার জন্য)
+  const cs = CATS0.filter(c => canWork(c[0]) || cnt[c[0]]);
   const chips = [['', 'সব']].concat(cs).map(c => `<button class="btn sm rq-fc${FL.cat === c[0] ? ' pri' : ''}" data-act="rqFilter" data-c="${esc(c[0])}">${c[0] ? `<img class="rq-fi" src="img/w-${esc(c[0])}.jpg" alt="" width="22" height="22">` : ''}${esc(c[1])}<small class="rq-fn">${esc(dig(c[0] ? (cnt[c[0]] || 0) : tot))}</small></button>`).join(' ');
   return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div>${chips}</div><div>${statusHtml()}</div></div>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin:10px 0"><input class="inp" id="rqQ" placeholder="খুঁজুন (শাখা, বিষয়, কোম্পানি, ইউজার)" value="${esc(FL.q)}" style="flex:1;min-width:200px"><button class="btn pri" data-act="rqNew">+ নতুন ক্রয়</button> <button class="btn" data-act="dvList" title="কোন ভেন্ডর কী কাজ করেছেন">ভেন্ডর ইতিহাস</button> <button class="btn" data-act="dpType" data-g="br" title="শাখা/উপশাখা/এটিএম/বুথ/প্রধান কার্যালয় অনুযায়ী কাজ">স্থান অনুযায়ী</button>${Object.keys(CASES).some(k => CASES[k] && !CASES[k].pcode) ? ' <button class="btn" data-act="rqMkAll" title="যেসব কেসের মূল ক্রয় নেই, সবগুলোর জন্য একসাথে">সব কেসের মূল ক্রয় তৈরি করুন</button>' : ''}</div>
@@ -371,7 +401,7 @@ function tabHtml(c) {
   const st = loadSet(), k = calcCase(c, st);
   if (TAB === 'req') {
     const its = (c.items && c.items.length ? c.items : [{n: '', q: 1, u: 'unit', r: '', sp: [], w: ''}]);
-    return `${c._new ? copyFromHtml(c) : ''}${ecd('grid', 'blue', 'মৌলিক তথ্য', `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0)}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত — প্রাক্কলন ছাড়া)'], ['dc', 'সরাসরি ক্রয় (ডিপিএম, ৭৫,০০০-এর ওপরে — প্রাক্কলন ও অনুমোদন নোটসহ)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>`)}
+    return `${c._new ? copyFromHtml(c) : ''}${ecd('grid', 'blue', 'মৌলিক তথ্য', `<div class="row" style="gap:8px;flex-wrap:wrap">${sel('cat', 'ধরন', c.cat, CATS0.filter(x => canWork(x[0]) || x[0] === c.cat))}${sel('method', 'ক্রয় পদ্ধতি', c.method, [['cash', 'নগদ ক্রয় (ডিপিএম, ৭৫,০০০ পর্যন্ত — প্রাক্কলন ছাড়া)'], ['dc', 'সরাসরি ক্রয় (ডিপিএম, ৭৫,০০০-এর ওপরে — প্রাক্কলন ও অনুমোদন নোটসহ)'], ['rfq', 'আরএফকিউ (কোটেশন)'], ['ltm', 'সীমিত দরপত্র পদ্ধতি (LTM) — e-GP'], ['otm', 'উন্মুক্ত দরপত্র পদ্ধতি (OTM) — e-GP']])}${sel('cap', 'ব্যয়ের খাত', c.cap === false ? '0' : '1', [['1', 'মূলধনী (উপকরণ ও যন্ত্রপাতি)'], ['0', 'রাজস্ব']])}${sel('placeKind', 'চাহিদাকারী', c.placeKind, [['branch', 'শাখা/উপশাখা'], ['ho', 'প্রধান কার্যালয়ের বিভাগ']])}</div>`)}
     ${c.estHint && k.est > 0 && (k.est > c.estHint * 1.5 || k.est < c.estHint * 0.5) ? `<div class="note" style="margin:6px 0">শুরুতে আনুমানিক খরচ দিয়েছিলেন ${esc(money(c.estHint))}, আইটেমের দরে প্রাক্কলন ${esc(money(k.est))} — পদ্ধতি ঠিক আছে কিনা দেখে নিন।</div>` : ''}
     ${copBlock(c)}${carBlock(c)}
     ${ecd('doc', 'purple', 'নোটের বিষয় ও প্রেক্ষাপট', `<div class="row" style="gap:8px;flex-wrap:wrap">${fld('placeBn', 'শাখা/বিভাগ (বাংলা) — তালিকা থেকে বাছুন বা লিখুন', c.placeBn, {w: 200, list: 'dlPlBn'})}${fld('placeEn', 'Branch/Division (English) — type to search', c.placeEn, {w: 200, list: 'dlPlEn'})}${placeLists()}</div>
@@ -440,7 +470,7 @@ function drawEditor() {
     ${RO ? `<div class="hint" style="margin:6px 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08)">🔒 এই কেস <b>${esc(whoOf(ED))}</b>-এর — শুধু দেখা ও ছাপা যাবে। বদল দরকার হলে তাঁকে বা অ্যাডমিনকে বলুন।</div>` : ''}
     <div class="rq-wrap${DOCK ? ' dock' : ''}"><div class="rq-main"><div class="rq-tabs">${tabs}</div><div id="rqBody" class="rq-body">${tabHtml(ED)}</div></div><aside class="rq-side" id="rqSide"><div id="rqStrip" class="rq-strip">${stripHtml(ED)}</div><div id="rqCardP" class="rq-pop" hidden><div class="rq-pop-h"><span>কেসের সারাংশ</span><span><button class="btn sm" data-act="rqPin" aria-pressed="${DOCK}" title="পাশে স্থায়ী করুন / ভাসমান">📌 পিন</button><button class="btn sm" data-act="rqPopX" aria-label="বন্ধ">✕</button></span></div><div id="rqCard" data-cat="${esc(ED.cat || '')}">${cardHtml(ED)}</div></div><div id="rqHelp" class="rq-help" hidden role="region" aria-label="আইটেম সাহায্য"><div class="rq-help-h"><b id="rqHelpT"></b><button class="btn sm" data-act="rqHelpX" aria-label="সাহায্য প্যানেল বন্ধ">✕</button></div><div id="rqHelpB"></div><div id="rqHelpC" class="sm"></div><div class="mut3 sm" style="margin-top:8px">↑↓ বাছাই · Enter বসান · Esc বন্ধ</div></div></aside></div>
     <div class="card" style="margin-top:12px"><b>নথি ছাপুন (প্রিভিউ খুলবে, সেখানে সম্পাদনা ও মার্জিন ঠিক করা যায়)</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${docBtns()}</div></div>
-    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ownerPick()}${ED._new || RO ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><span class="sp" style="flex:1"></span>${ownerPick()}${ED._new || RO || !canDel(ED) ? '' : '<button class="btn" data-act="rqDel" style="color:var(--danger,#b00)">ক্রয়টি মুছুন</button>'}</div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal', 'rqmodal');
   bind(); sync();
   if (RO) { $$('#rqBody input, #rqBody select, #rqBody textarea, #rqBody button').forEach(e => { e.disabled = true; }); }
@@ -1035,7 +1065,7 @@ Object.assign(ACT, {
   rqSaveClose: async () => { if (!canEdit(ED)) { closeModal(); return; } readForm(); await autoVendors(ED); delete ED._new; const ok = await saveCase(ED); await ensureItems(ED); await autoMk(ED); let sy = null; if (ED.pcode) sy = await syncCase(ED); closeModal(); toast(ok ? t('saved') : 'এই ব্রাউজারে জমা হয়েছে, Firebase-এ লেখা যায়নি', !ok); if (sy && sy.state === 'warn') toast(sy.msg, true); refresh(); },
   rqRowDel: async el => {
     const id = el.dataset.id, c = CASES && CASES[id]; if (!c) return;
-    if (!canEdit(c)) return toast('এই কেস অন্যের — মোছা যাবে না', true);
+    if (!canEdit(c) || !canDel(c)) return toast('এই কেস অন্যের — মোছা যাবে না', true);
     if (!await ask('এই কেসটি মুছবেন? (admin “মোছা রেকর্ড” থেকে ফেরত আনতে পারবেন।)\n' + (c.placeBn || '') + ' — ' + (c.titleBn || catName(c.cat)) + (c.pcode && !isAdm() ? '\n(মূল ক্রয় ' + c.pcode + ' মূল তালিকায় থেকে যাবে।)' : ''), t('btn.delete'), true)) return;
     await delWithMain(id, c.pcode);
     const tb = $('#rqRows'); if (tb) tb.innerHTML = rowsHtml();

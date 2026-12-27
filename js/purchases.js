@@ -2,6 +2,7 @@
 import {S, ACT, $, $$, esc, t, toast, dig, short, money, pick, fdate, openModal, closeModal, openDrawer, closeDrawer, ask, isAdmin, methodChip, stChip} from './state.js';
 import {F, dref, cref, stamp, audit, auditEntry} from './fb.js';
 import {loadPurchases, loadUsers, loadVendors} from './data.js';
+import {limited, canItem} from './access.js';
 import {TYPES, METHODS, STAGES, PFX, codeYear, counterKey, makeCode, limitCheck, visKeys, isHidden, visDone, nextKey} from './defaults.js';
 import {attachVendorPick, pickedVendor} from './vpick.js';
 import {refresh} from './nav.js';
@@ -101,7 +102,7 @@ const limitBox = (st, type, method, est) => {
 };
 
 function formBody(p) {
-  const st = S.settings, items = st.itemCodes.filter(x => x.on || (p && p.item === x.c));
+  const st = S.settings, items = st.itemCodes.filter(x => (x.on && canItem(x.c)) || (p && p.item === x.c));
   const e = p || {title: '', dept: localStorage.getItem('pt_dept') || '', notes: '', estimate: '', overReason: ''};
   const pickBtns = (arr, cur, act, lab) => `<div class="pick">${arr.map(v => `<button type="button" class="${cur === v ? 'on' : ''}" data-act="${act}" data-p="${v}">${esc(lab(v))}</button>`).join('')}</div>`;
   return `<h3>${esc(t(p ? 'pur.edit' : 'pur.new'))}${p ? ` · ${esc(p.code)}` : ''}</h3>
@@ -240,7 +241,7 @@ async function showDrawer(id) {
   const p = S.purchases.find(x => x.id === id); if (!p) return;
   const adm = isAdmin(), mine = p.ownerUid === S.me.uid, n = visKeys(p.method).length;
   let lk = null; try { lk = await (await import('./rfqsync.js')).linkOf(p.code); } catch (e) { lk = null; }
-  const canAct = p.status === 'running' && (adm || mine) && !lk;
+  const canAct = p.status === 'running' && (adm || (canItem(p.item) && (limited() || mine))) && !lk;
   const lkHtml = lk ? `<div class="info" style="margin-bottom:12px"><b>“নতুন ক্রয়” থেকে চলছে</b> — ধাপ, দর ও বিল সেখান থেকে নিজে হালনাগাদ হয়; এখানে শুধু দেখা ও প্রিন্ট।</div>` : '';
   let hist = '';
   if (adm) {
@@ -386,6 +387,7 @@ Object.assign(ACT, {
     const f = readForm(null); if (!f) return;
     const is = itemState(); let item = effItem(), extra = {};
     if (!item) return toast(t(is.isNew ? 'pur.err.itemcode' : 'pur.err.item'), true);
+    if (!canItem(item)) return toast('এই আইটেম কোডের কাজ আপনাকে দেওয়া হয়নি: ' + item, true);
     if (is.isNew) {
       const nm = $('#fpNiN').value.trim().slice(0, 80);
       if (!nm) return toast(t('pur.err.itemname'), true);
