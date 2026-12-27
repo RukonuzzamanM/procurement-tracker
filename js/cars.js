@@ -210,7 +210,7 @@ Object.assign(ACT, {
   cvDelImp: async () => {
     if (!isAdmin()) return;
     const RF = await import('./rfq.js'), n = (await RF.importedCases()).length; if (!n) return;
-    if (!await ask('“পুরনো নোট (আর্কাইভ)” নামে আমদানি করা ' + bn(n) + 'টি কেস স্থায়ীভাবে মুছে যাবে। এটা আর ফেরানো যাবে না। মুছবেন?', 'মুছুন')) return;
+    if (!await ask('“পুরনো নোট (আর্কাইভ)” নামে আমদানি করা ' + bn(n) + 'টি কেস মুছে “মোছা রেকর্ড”-এ যাবে। মুছবেন?', 'মুছুন')) return;
     const r = await RF.delImported(); toast(bn(r.ok) + '/' + bn(r.n) + 'টি মুছেছে', r.ok < r.n); nav();
   },
   cvDashY: el => { FL.dy = Number(el.dataset.y); nav(); },

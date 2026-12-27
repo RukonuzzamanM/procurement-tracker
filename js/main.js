@@ -12,6 +12,7 @@ import * as rfq from './rfq.js';
 import * as officers from './officers.js';
 import * as budget from './budget.js';
 import * as places from './places.js';
+import * as trash from './trash.js';
 import * as cars from './cars.js';
 import * as vendors from './vendors.js';
 import * as users from './users.js';
@@ -35,6 +36,7 @@ const VIEWS = {
   officers: {k: 'nav.off', ic: 'users', m: officers},
   budget: {k: 'nav.budget', ic: 'chart', m: budget},
   places: {k: 'nav.places', ic: 'store', m: places, admin: true},
+  trash: {k: 'nav.trash', ic: 'hist', m: trash, admin: true},
   cars: {k: 'nav.cars', ic: 'car', m: cars},
   audit: {k: 'nav.audit', ic: 'hist', m: auditlog, admin: true},
   users: {k: 'nav.users', ic: 'users', m: users, admin: true},
@@ -124,7 +126,7 @@ function renderShell() {
         <div class="grp">${esc(t('nav.g1'))}</div>${['purchases', 'rfq', 'cars', 'copier'].map(i => link(i, VIEWS[i])).join('')}
         <div class="grp">${esc(t('nav.g2'))}</div>${['vendors', 'catalog', 'officers'].map(i => link(i, VIEWS[i])).join('')}
         <div class="grp">${esc(t('nav.g3'))}</div>${['reports', 'budget'].map(i => link(i, VIEWS[i])).join('')}
-        ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings', 'places'].map(i => link(i, VIEWS[i])).join('')}` : ''}
+        ${adm ? `<div class="grp">${esc(t('nav.admin'))}</div>${['audit', 'users', 'settings', 'places', 'trash'].map(i => link(i, VIEWS[i])).join('')}` : ''}
         <div class="grp">${esc(t('nav.more'))}</div>${link('about', VIEWS.about)}
       </nav>
       <div class="me"><b>${esc(p.name || p.email)}</b><span class="mut3" style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(p.email)}</span><span class="role">${esc(t('role.' + p.role))}</span>

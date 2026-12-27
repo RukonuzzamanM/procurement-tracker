@@ -335,11 +335,11 @@ Object.assign(ACT, {
   pDelSel: async () => {
     if (!isAdmin() || !SEL.size) return;
     const ids = [...SEL], n = ids.length;
-    if (!await ask(n + 'টি মূল ক্রয়ের রেকর্ড ও সেগুলোর এডিটর-কেস (নোট, FAD, মেশিন/গাড়ির ইতিহাসসহ) স্থায়ীভাবে মুছে যাবে — ফেরানো যাবে না। (আগে সেটিংস থেকে ব্যাকআপ নামিয়ে রাখা ভালো।) মুছবেন?', 'হ্যাঁ, মুছুন', true)) return;
+    if (!await ask(n + 'টি মূল ক্রয়ের রেকর্ড ও সেগুলোর এডিটর-কেস (নোট, FAD, মেশিন/গাড়ির ইতিহাসসহ) মুছে “মোছা রেকর্ড”-এ যাবে; সেখান থেকে ফেরত আনা যাবে। মুছবেন?', 'হ্যাঁ, মুছুন', true)) return;
     let ok = 0, bad = 0, denied = 0;
     const codes = {}; (S.purchases || []).forEach(p => { codes[p.id] = p.code || p.id; }); const gone = [];
     for (const id of ids) {
-      try { await F.D.deleteDoc(dref('purchases', id)); if (codes[id]) gone.push(codes[id]); ok++; SEL.delete(id); }
+      try { await (await import('./trash.js')).trashPurchase(id); if (codes[id]) gone.push(codes[id]); ok++; SEL.delete(id); }
       catch (e) { bad++; if (e && e.code === 'permission-denied') denied++; }
     }
     try { if (gone.length) await (await import('./rfq.js')).removeCasesByCode(gone); } catch (e) { toast('কিছু এডিটর-কেস মোছা যায়নি: ' + (e.code || e.message || ''), true); }

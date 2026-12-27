@@ -201,7 +201,7 @@ Object.assign(ACT, {
     const {printDocs, wordDocs} = await import('./docset.js'); if (el.dataset.w) return wordDocs([{k: 'rq', html}], 'ইতিহাস ' + (m.name || m.id || '')); closeModal(); printDocs([{k: 'rq', html}]);
   },
   cpDelCase: async el => {
-    if (!await ask('এই এন্ট্রির ক্রয় কেসটি স্থায়ীভাবে মুছে যাবে — ফেরানো যাবে না। মুছবেন?', 'হ্যাঁ, মুছুন', true)) return;
+    if (!await ask('এই এন্ট্রির ক্রয় কেসটি মুছবেন? (admin “মোছা রেকর্ড” থেকে ফেরত আনতে পারবেন।)', 'হ্যাঁ, মুছুন', true)) return;
     const {removeCase} = await import('./rfq.js'), ok = await removeCase(el.dataset.id);
     toast(ok ? 'মুছে ফেলা হয়েছে' : 'মুছতে পারেনি', !ok); (await import('./nav.js')).refresh();
   },
