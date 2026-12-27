@@ -15,6 +15,7 @@ import * as budget from './budget.js';
 import * as places from './places.js';
 import * as trash from './trash.js';
 import * as samples from './samples.js';
+import './eye.js';
 import * as cars from './cars.js';
 import * as vendors from './vendors.js';
 import * as users from './users.js';

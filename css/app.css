@@ -703,3 +703,6 @@ tr.sel td{background:rgba(74,91,212,.10)}
 @page{margin:0}
 @media print{.page,body.print-list .page,body.print-one .page,body.print-drawer #drawer{padding:10mm 11mm!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}}
 #dsPrint .docpage{border:0;padding:0;border-radius:0}
+.eye-box{position:relative;display:block}.eye-box .inp{padding-right:42px}
+.eye-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;padding:5px;border:0;background:none;color:inherit;opacity:.65;cursor:pointer;border-radius:6px}.eye-btn:hover{opacity:1}.eye-btn:focus-visible{outline:2px solid var(--acc);opacity:1}
+.eye-box input::-ms-reveal{display:none}
