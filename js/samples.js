@@ -1,0 +1,131 @@
+// "নোট নমুনা" (শুধু admin): কোনো কেস ছাড়াই কাজ ও পদ্ধতি অনুযায়ী সব নোট দেখা, আর কী বদলাতে হবে তা লিখে রাখা।
+// নমুনা তথ্য শুধু মেমরিতে থাকে; কোনো কেস বা ক্রয় তৈরি হয় না। জমা হয় কেবল মন্তব্য (settings/docNotes)।
+import {S, ACT, $, $$, esc, toast, openModal, dig} from './state.js';
+import {F, dref, stamp} from './fb.js';
+import {CATS0, loadCat} from './catalog2.js';
+import {DOCS} from './rfqdocs.js';
+import {loadSet, stFor, loadMargins, pageStyle, printDocs, loadFs} from './docset.js';
+import {DEFT} from './wording.js';
+import {loadPlaces} from './places.js';
+import {loadBud} from './budget.js';
+
+const METHODS = [['cash', 'নগদ / ডিপিএম'], ['dc', 'ডিসি (সরাসরি চুক্তি)'], ['rfq', 'আরএফকিউ'], ['ltm', 'এলটিএম'], ['otm', 'ওটিএম']];
+// কোন পদ্ধতিতে কোন নথি (rfq.js-এর docBtns-এর সাথে মিলতে হবে)
+function docsOf(m) {
+  if (m === 'cash') return [['cashnote', 'অফিস নোট (বিলসহ)'], ['fad', 'FAD পত্র']];
+  const dc = m === 'dc', tn = m === 'ltm' || m === 'otm';
+  return [['est', 'প্রাক্কলন রিপোর্ট'], ['quote', tn ? 'অনুমোদন নোট' : 'কোটেশন/অনুমোদন নোট']]
+    .concat(dc ? [] : [['award', tn ? 'অ্যাওয়ার্ড নোট' : 'মূল্যায়নের পর অনুমোদন নোট']])
+    .concat([[dc ? 'wodc' : tn ? 'noa' : 'wo', tn ? 'NOA' : 'কার্যাদেশ'], ['bill', 'বিল ও প্রাক-নিরীক্ষা নোট'], ['fad', 'FAD পত্র']]);
+}
+// নতুন কেনা / মেরামত — যে কাজে দুটোই হয়
+const BOTH = ['ac', 'cctv', 'pabx', 'generator', 'sign', 'copier'];
+const REV = ['car', 'works', 'copier'];
+const ITEMS = {   // [নতুন কেনার আইটেম, মেরামতের আইটেম]: [নাম, একক, সংখ্যা, দর]
+  ac: [['2 Ton Split AC', 'set', 2, 92000], ['AC gas charge', 'job', 2, 4500]],
+  cctv: [['2MP Dome Camera', 'pcs', 8, 2800], ['DVR repair', 'job', 1, 6500]],
+  copier: [['Photocopier Machine', 'set', 1, 185000], ['Drum replacement', 'pcs', 1, 9500]],
+  pabx: [['PABX Exchange 8/24 line', 'set', 1, 68000], ['Telephone handset', 'pcs', 4, 1200]],
+  generator: [['Diesel Generator 20 KVA', 'set', 1, 450000], ['Generator servicing', 'job', 1, 12000]],
+  sign: [['LED Signboard', 'sft', 60, 1100], ['Signboard repair', 'job', 1, 7500]],
+  works: [['Renovation work', 'job', 1, 150000], ['Painting and repair', 'job', 1, 45000]],
+  decor: [['Interior decoration', 'job', 1, 160000], ['Decoration repair', 'job', 1, 25000]],
+  furniture: [['Steel Cabinet', 'pcs', 4, 18000], ['Cabinet repair', 'job', 4, 1500]],
+  car: [['Car tyre', 'pcs', 4, 9500], ['Engine oil change', 'job', 1, 6500]],
+  other: [['Sample item', 'pcs', 5, 3000], ['Sample repair', 'job', 1, 5000]],
+};
+const FL = {cat: 'ac', method: 'rfq', cap: true};
+let NOTES = {}, OPEN = null, ZOOM = 0.9, FULL = false;
+
+const capOf = () => (BOTH.includes(FL.cat) ? FL.cap : !REV.includes(FL.cat));
+const keyOf = k => [FL.cat, FL.method, capOf() ? 'new' : 'rep', k].join('_');
+const catLabel = k => (CATS0.find(c => c[0] === k) || [k, k])[1];
+const labelOf = key => { const [cat, m, kind, k] = key.split('_'); const d = docsOf(m).find(x => x[0] === k); return `${catLabel(cat)} · ${(METHODS.find(x => x[0] === m) || ['', m])[1]} · ${kind === 'new' ? 'নতুন ক্রয়' : 'মেরামত'} · ${d ? d[1] : k}`; };
+
+function sample() {
+  const cap = capOf(), st = loadSet(), it = (ITEMS[FL.cat] || ITEMS.other)[cap ? 0 : 1], d = new Date().toLocaleDateString('en-CA');
+  const rates = f => [Math.round(it[3] * f)];
+  const bid = (v, f) => ({v, addr: 'মতিঝিল, ঢাকা', date: d, rates: rates(f), brand: ['']});
+  const cash = FL.method === 'cash';
+  return {id: 'sample', cat: FL.cat, method: FL.method, cap, placeKind: 'branch', placeBn: 'নমুনা শাখা', placeEn: 'Sample Branch', titleBn: DEFT[FL.cat] || '', titleEn: 'Sample Work',
+    reqRef: 'নমুনা/২০২৬/০১', reqDate: d, reason: '', items: [{n: it[0], u: it[1], q: it[2], r: it[3], sp: [], w: 12}], comm: [st.agm.name, st.spo.name, ''], offK: '', estDate: d, quoteDate: d, egpId: '000000',
+    bids: cash ? [bid('নমুনা ট্রেডার্স', 0.98)] : [bid('নমুনা ট্রেডার্স', 0.96), bid('নমুনা এন্টারপ্রাইজ', 1.0), bid('নমুনা কর্পোরেশন', 1.03)],
+    win: '', winWhy: '', awardDate: d, woNo: st.ref || '', woDate: d, delivDays: 7, warr: '12', secPct: FL.method === 'dc' ? 0 : 10, secMonths: 12, billAmt: '', billNoteDate: d, wccNo: 'নমুনা-০১', wccDate: d, billWhy: '', fadRef: st.ref || '', fadDate: d, apprNo: '', pre: 'auto', t: 0,
+    ...(FL.cat === 'car' ? {carReg: 'ঢাকা মেট্রো-গ ০০-০০০০', car: 'ঢাকা মেট্রো-গ ০০-০০০০', drvName: 'নমুনা চালক'} : {}),
+    ...(FL.cat === 'copier' ? {ckind: cap ? 'machine' : 'parts'} : {})};
+}
+function docHtml(key) {
+  const c = sample(), st = loadSet();
+  return DOCS[key].f(c, stFor(c, st));
+}
+const clsOf = key => 'ds-body ' + (key === 'wo' || key === 'noa' ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note');
+
+async function loadNotes() {
+  try { const sn = await F.D.getDoc(dref('settings', 'docNotes')); NOTES = sn.exists() ? (sn.data().notes || {}) : {}; }
+  catch (e) { toast('মন্তব্য পড়া যায়নি: ' + (e.code || e.message || ''), true); }
+}
+const noteKeys = () => Object.keys(NOTES).filter(k => NOTES[k]);
+
+function body() {
+  const sel = (id, label, opts, cur) => `<div class="fld" style="flex:1;min-width:160px;margin:0"><label class="lbl" for="${id}">${label}</label><select class="sel" id="${id}">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === cur ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></div>`;
+  const kind = BOTH.includes(FL.cat)
+    ? `<div class="row" style="gap:6px;align-self:flex-end"><button class="btn sm${FL.cap ? ' pri' : ''}" data-act="smpKind" data-c="1">নতুন ক্রয়</button><button class="btn sm${FL.cap ? '' : ' pri'}" data-act="smpKind" data-c="0">মেরামত</button></div>`
+    : `<span class="chip" style="align-self:flex-end">${capOf() ? 'নতুন ক্রয় (মূলধনী)' : 'রাজস্ব'}</span>`;
+  const n = noteKeys().length;
+  return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap">${sel('smpCat', '১। কাজ', CATS0, FL.cat)}${sel('smpMethod', '২। পদ্ধতি', METHODS, FL.method)}${kind}</div></div>
+  <div class="card" style="margin-top:12px"><div class="mut3 sm" style="margin-bottom:6px">এই বাছাইয়ে যা যা লাগে — ক্লিক করলে খুলবে (নমুনা তথ্য দিয়ে)</div>
+    ${docsOf(FL.method).map((d, i) => `<button class="btn" data-act="smpOpen" data-k="${d[0]}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:left"><span>${dig(i + 1)}। ${esc(d[1])}</span>${NOTES[keyOf(d[0])] ? '<span class="chip warn">মন্তব্য আছে</span>' : '<span class="mut3 sm">দেখুন</span>'}</button>`).join('')}</div>
+  <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>কী বদলাতে হবে — সব মন্তব্য (${dig(n)})</b>${n ? '<button class="btn sm" data-act="smpListPrint">তালিকা ছাপুন</button>' : ''}</div>
+    ${noteKeys().sort().map(k => `<div style="margin-top:8px"><div class="mut3 sm">${esc(labelOf(k))}</div><div style="white-space:pre-wrap">${esc(NOTES[k])}</div></div>`).join('') || '<div class="hint" style="margin-top:6px">এখনো কোনো মন্তব্য নেই।</div>'}</div>`;
+}
+export async function render() {
+  await loadCat(); await loadPlaces(); try { await loadBud(); } catch (e) { /* বাজেট ছাড়াই */ }
+  await loadNotes();
+  return `<div id="smpBox">${body()}</div>`;
+}
+function draw() { const b = $('#smpBox'); if (b) { b.innerHTML = body(); bind(); } }
+function bind() {
+  const c = $('#smpCat'), m = $('#smpMethod');
+  if (c) c.addEventListener('change', () => { FL.cat = c.value; FL.cap = true; draw(); });
+  if (m) m.addEventListener('change', () => { FL.method = m.value; draw(); });
+}
+export function after() { bind(); }
+
+function applyView() {
+  const sh = $('#smpSheet'), md = $('.modal'), z = $('#smpZ'), sc = $('#smpScale');
+  if (!sh || !md) return;
+  sh.style.zoom = ZOOM; if (z) z.textContent = dig(Math.round(ZOOM * 100)) + '%';
+  md.style.width = FULL ? '100vw' : ''; md.style.maxWidth = FULL ? '100vw' : ''; md.style.height = FULL ? '100vh' : ''; md.style.maxHeight = FULL ? '100vh' : '';
+  if (sc) sc.style.maxHeight = FULL ? 'calc(100vh - 230px)' : '55vh';
+}
+function openSample(k) {
+  OPEN = k; const d = DOCS[k], pk = d.k, m = loadMargins();
+  let html;
+  try { html = docHtml(k); } catch (e) { return toast('এই নোট তৈরি করা যায়নি: ' + (e.message || ''), true); }
+  openModal(`<div class="docbar"><b>${esc((docsOf(FL.method).find(x => x[0] === k) || ['', d.n])[1])}</b><span class="sp"></span>
+      <button class="btn sm" data-act="smpZoom" data-d="-0.1" aria-label="ছোট করুন">−</button><span id="smpZ" class="sm"></span><button class="btn sm" data-act="smpZoom" data-d="0.1" aria-label="বড় করুন">+</button>
+      <button class="btn sm" data-act="smpFull">পুরো পর্দা</button><button class="btn sm" data-act="smpPrint">ছাপুন</button><button class="btn sm" data-act="modalClose" aria-label="বন্ধ">✕</button></div>
+    <div class="ds-scale" id="smpScale"><div class="ds-sheet ds-s-${pk}" id="smpSheet" style="${pageStyle(m, pk)}"><div class="${clsOf(k)}" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>
+    <div class="fld" style="margin-top:10px"><label class="lbl" for="smpNote">এই নোটে কী বদলাতে হবে?</label><textarea class="inp" id="smpNote" rows="2" maxlength="600">${esc(NOTES[keyOf(k)] || '')}</textarea></div>
+    <div class="foot"><button class="btn pri" data-act="smpSave">মন্তব্য রাখুন</button></div>`, true);
+  $('.modal').classList.add('docmodal', 'dsmodal');
+  applyView();
+}
+Object.assign(ACT, {
+  smpKind: el => { FL.cap = el.dataset.c === '1'; draw(); },
+  smpOpen: el => openSample(el.dataset.k),
+  smpZoom: el => { ZOOM = Math.min(2, Math.max(0.4, Math.round((ZOOM + Number(el.dataset.d)) * 10) / 10)); applyView(); },
+  smpFull: () => { FULL = !FULL; applyView(); },
+  smpPrint: () => { const pk = DOCS[OPEN].k; printDocs([{k: pk, cls: clsOf(OPEN), html: docHtml(OPEN)}]); },
+  smpSave: async () => {
+    const k = keyOf(OPEN), v = $('#smpNote').value.trim().slice(0, 600);
+    try { await F.D.setDoc(dref('settings', 'docNotes'), {notes: {[k]: v || F.D.deleteField()}, ...stamp(S.me.uid)}, {merge: true}); }
+    catch (e) { return toast('মন্তব্য জমা হয়নি: ' + (e.code || e.message || ''), true); }
+    if (v) NOTES[k] = v; else delete NOTES[k];
+    toast(v ? 'মন্তব্য রাখা হলো' : 'মন্তব্য মোছা হলো'); draw();
+  },
+  smpListPrint: () => {
+    const rows = noteKeys().sort().map((k, i) => `<p><b>${dig(i + 1)}। ${esc(labelOf(k))}</b><br>${esc(NOTES[k]).replace(/\n/g, '<br>')}</p>`).join('');
+    printDocs([{k: 'rq', cls: 'ds-body ds-b-note', html: `<div class="ds-h2"><b>নোটে যা বদলাতে হবে</b></div>${rows}`}]);
+  },
+});
