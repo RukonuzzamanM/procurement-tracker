@@ -12,7 +12,7 @@ import {mountPanel, markDoc, docHtml as plainHtml} from './doclive.js';
 import {num, bnDig, bnTk, enTk} from './bn.js';
 import {icon} from './xport.js';
 import {itemBn} from './wording.js';
-import {FMT, loadFmt, saveFmt, allFields, newFieldId, makeRules, applyNoteRules, fillFields, clean} from './notefmt.js';
+import {FMT, keyInUse, loadFmt, saveFmt, allFields, newFieldId, makeRules, applyNoteRules, fillFields, clean} from './notefmt.js';
 
 const METHODS = [['cash', 'নগদ / ডিপিএম'], ['dc', 'ডিসি (সরাসরি চুক্তি)'], ['rfq', 'আরএফকিউ'], ['ltm', 'এলটিএম'], ['otm', 'ওটিএম']];
 // কোন পদ্ধতিতে কোন নথি (rfq.js-এর docBtns-এর সাথে মিলতে হবে)
@@ -60,7 +60,7 @@ function sample() {
     ...(FL.cat === 'copier' ? {ckind: cap ? 'machine' : 'parts'} : {})};
 }
 // ---- ফরম্যাটের খসড়া ----
-let DR = null, DIRTY = false;   // DR = {r: নিয়ম, fields: নিজের ঘর}
+let DR = null, DIRTY = false, USE = '';   // USE: যে চাবির ফরম্যাট এখন দেখা যাচ্ছে   // DR = {r: নিয়ম, fields: নিজের ঘর}
 const rawHtml = () => DOCS[OPEN].raw(SC, stFor(SC, loadSet()));
 function draftHtml() {
   const d = document.createElement('div'); d.innerHTML = applyNoteRules(SC, rawHtml(), DR.r);
@@ -166,23 +166,23 @@ function ask(html, yes, fn) {
 }
 function activate() {
   capture();
-  const k = keyOf(OPEN), prev = FMT[k], st = loadSet();
+  const k = keyOf(OPEN), prev = FMT[USE], st = loadSet();
   const was = blocks(DOCS[OPEN].f(SC, stFor(SC, st))), now = blocks(draftHtml());
   const gone = was.filter(t => now.indexOf(t) < 0), added = now.filter(t => was.indexOf(t) < 0);
   if (!DR.r.length) return toast(prev ? 'সব বদল তুলে দিলে "আগের ফরম্যাটে ফেরত" চাপুন' : 'এখনো নোটের লেখায় কিছু বদলাননি');
   const line = (cls, t) => `<div class="${cls}">${esc(t.slice(0, 220))}</div>`;
-  const all = $('#fxAll').checked;
+  const all = $('#fxAll').checked, both = !BOTH.includes(FL.cat) || $('#fxBoth').checked;
   ask(`<b>যা বদলাবে</b>${gone.map(t => line('fx-rm', t)).join('')}${added.map(t => line('fx-ad', t)).join('') || ''}
-    <div class="hint">খাটবে: ${esc(labelOf(k))} — ${all ? 'আগের ও নতুন সব কেসে' : 'এখন থেকে তৈরি নতুন কেসে'}।</div>`, 'হ্যাঁ, চালু করুন', async () => {
+    <div class="hint">খাটবে: ${esc(labelOf(k))} — ${all ? 'আগের ও নতুন সব কেসে' : 'চলমান ও নতুন কেসে (শেষ হয়ে যাওয়া কেস বাদে)'}${BOTH.includes(FL.cat) && both ? ' · নতুন ক্রয় ও মেরামত দুটোতেই' : ''}।</div>`, 'হ্যাঁ, চালু করুন', async () => {
     const used = DR.fields.filter(f => DR.r.some(r => String(r.h || r.x || '').indexOf(f.id) >= 0));
-    try { await saveFmt(k, {r: DR.r, fields: used, t: (prev && prev.t) || Date.now(), all}); }
+    try { await saveFmt(k, {r: DR.r, fields: used, t: (prev && prev.t) || Date.now(), all, both}); if (both && BOTH.includes(FL.cat)) { const o = k.replace(/_(new|rep)_/, (m, x) => (x === 'new' ? '_rep_' : '_new_')); if (FMT[o]) await saveFmt(o, null); } USE = k; }
     catch (e) { return toast('চালু হয়নি: ' + (e.code || e.message || ''), true); }
     toast('এই ফরম্যাট চালু হলো'); draw(); $('#fxBack').hidden = false;
   });
 }
 function revert() {
   ask('<b>আপনার বদল মুছে মূল ফরম্যাটে ফিরবেন?</b><div class="hint">এই নোটে আপনার করা সব বদল আর নিজের ঘর বাদ যাবে।</div>', 'হ্যাঁ, ফেরত', async () => {
-    try { await saveFmt(keyOf(OPEN), null); } catch (e) { return toast('ফেরত হয়নি: ' + (e.code || e.message || ''), true); }
+    try { await saveFmt(USE || keyOf(OPEN), null); } catch (e) { return toast('ফেরত হয়নি: ' + (e.code || e.message || ''), true); }
     DR = {r: [], fields: []}; DIRTY = false; smpBody().innerHTML = draftHtml(); panel(); $('#fxBack').hidden = true; toast('মূল ফরম্যাট ফিরেছে'); draw();
   });
 }
@@ -201,7 +201,7 @@ function body() {
   const n = noteKeys().length;
   return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap">${sel('smpCat', '১। কাজ', CATS0, FL.cat)}${sel('smpMethod', '২। পদ্ধতি', METHODS, FL.method)}${kind}</div></div>
   <div class="card" style="margin-top:12px"><div class="mut3 sm" style="margin-bottom:6px">এই বাছাইয়ে যা যা লাগে — ক্লিক করলে খুলবে (নমুনা তথ্য দিয়ে)</div>
-    ${docsOf(FL.method).map((d, i) => `<button class="btn" data-act="smpOpen" data-k="${d[0]}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:left"><span>${dig(i + 1)}। ${esc(d[1])}</span><span>${FMT[keyOf(d[0])] ? '<span class="chip ok">নিজের ফরম্যাট</span> ' : ''}${NOTES[keyOf(d[0])] ? '<span class="chip warn">মন্তব্য আছে</span>' : '<span class="mut3 sm">দেখুন</span>'}</span></button>`).join('')}</div>
+    ${docsOf(FL.method).map((d, i) => `<button class="btn" data-act="smpOpen" data-k="${d[0]}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:left"><span>${dig(i + 1)}। ${esc(d[1])}</span><span>${FMT[keyInUse(sample(), capOf(), d[0])] ? '<span class="chip ok">নিজের ফরম্যাট</span> ' : ''}${NOTES[keyOf(d[0])] ? '<span class="chip warn">মন্তব্য আছে</span>' : '<span class="mut3 sm">দেখুন</span>'}</span></button>`).join('')}</div>
   <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>কী বদলাতে হবে — সব মন্তব্য (${dig(n)})</b>${n ? '<button class="btn sm" data-act="smpListPrint">তালিকা ছাপুন</button>' : ''}</div>
     ${noteKeys().sort().map(k => `<div style="margin-top:8px"><div class="mut3 sm">${esc(labelOf(k))}</div><div style="white-space:pre-wrap">${esc(NOTES[k])}</div></div>`).join('') || '<div class="hint" style="margin-top:6px">এখনো কোনো মন্তব্য নেই।</div>'}</div>`;
 }
@@ -228,7 +228,7 @@ function applyView() {
   if (sc) sc.style.maxHeight = FULL ? 'calc(100vh - 230px)' : '55vh';
 }
 function openSample(k) {
-  OPEN = k; SC = sample(); const d = DOCS[k], pk = d.k, m = loadMargins(), saved = FMT[keyOf(k)];
+  OPEN = k; SC = sample(); const d = DOCS[k], pk = d.k, m = loadMargins(), saved = FMT[USE = keyInUse(SC, capOf(), k)];
   DR = saved ? JSON.parse(JSON.stringify({r: saved.r || [], fields: saved.fields || []})) : {r: [], fields: []}; DIRTY = false; RNG = null;
   SC.xf = {};
   let html;
@@ -238,7 +238,7 @@ function openSample(k) {
       <button class="btn sm" data-act="smpFull">পুরো পর্দা</button><button class="btn sm" data-act="smpPrint">ছাপুন</button><button class="btn sm" data-act="modalClose" aria-label="বন্ধ">✕</button></div>
     <div class="ds-scale" id="smpScale"><div class="ds-sheet ds-s-${pk}" id="smpSheet" style="${pageStyle(m, pk)}"><div class="${clsOf(k)}" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>
     <div class="hint" style="margin-top:6px">পাতার লেখায় ক্লিক করে ঠিক করা যায়। "চালু করুন" না চাপলে বদল থাকবে না।</div>
-    <div class="row fx-bar"><label class="sm"><input type="checkbox" id="fxAll"${saved && saved.all ? ' checked' : ''}> আগে তৈরি কেসের নোটেও খাটবে</label><span class="sp" style="flex:1"></span><button class="btn sm" type="button" id="fxBack"${saved ? '' : ' hidden'}>আগের ফরম্যাটে ফেরত</button><button class="btn pri" type="button" id="fxSave">এই ফরম্যাট চালু করুন</button></div>
+    <div class="row fx-bar"><label class="sm"><input type="checkbox" id="fxAll"${saved && saved.all ? ' checked' : ''}> শেষ হয়ে যাওয়া কেসেও খাটবে</label>${BOTH.includes(FL.cat) ? `<label class="sm"><input type="checkbox" id="fxBoth"${!saved || saved.both !== false ? ' checked' : ''}> নতুন ক্রয় ও মেরামত দুটোতেই</label>` : ''}<span class="sp" style="flex:1"></span><button class="btn sm" type="button" id="fxBack"${saved ? '' : ' hidden'}>আগের ফরম্যাটে ফেরত</button><button class="btn pri" type="button" id="fxSave">এই ফরম্যাট চালু করুন</button></div>
     <div id="fxAsk" class="fx-ask" hidden></div>
     <div class="fld" style="margin-top:10px"><label class="lbl" for="smpNote">এই নোটে কী বদলাতে হবে?</label><textarea class="inp" id="smpNote" rows="2" maxlength="600">${esc(NOTES[keyOf(k)] || '')}</textarea></div>
     <div class="foot"><button class="btn pri" data-act="smpSave">মন্তব্য রাখুন</button></div>`, true);
