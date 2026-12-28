@@ -62,8 +62,8 @@ const fieldHtml = f => `<label class="lv-l" for="lv_${f.id}">${esc(f.label)}</la
   : `<input class="inp lv-i${f.color ? ' lvb' + f.color : ''}" id="lv_${f.id}" autocomplete="off"${f.list ? ` list="${f.list}"` : ''}${f.ph ? ` placeholder="${esc(f.ph)}"` : ''} value="${esc(f.val())}">`}`;
 
 // spec() → [{title, icon, tone, fields}]; onEdit(f, value); প্যানেলটি মডালের পাশে বসে
-export function mountPanel(spec, onEdit, extra) {
-  const back = $('#modalBack'), body = $('#rqDocBody'); if (!back || !body) return;
+export function mountPanel(body, spec, onEdit, extra) {
+  const back = $('#modalBack'); if (!back || !body) return;
   const old = $('#rqLive'); if (old) old.remove();
   const groups = spec(), el = document.createElement('div');
   el.id = 'rqLive'; back.classList.add('has-live');

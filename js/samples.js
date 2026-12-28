@@ -8,6 +8,10 @@ import {loadSet, stFor, loadMargins, pageStyle, printDocs, loadFs} from './docse
 import {DEFT} from './wording.js';
 import {loadPlaces} from './places.js';
 import {loadBud} from './budget.js';
+import {mountPanel, markDoc, docHtml as plainHtml} from './doclive.js';
+import {num, bnDig, bnTk, enTk} from './bn.js';
+import {icon} from './xport.js';
+import {itemBn} from './wording.js';
 
 const METHODS = [['cash', 'নগদ / ডিপিএম'], ['dc', 'ডিসি (সরাসরি চুক্তি)'], ['rfq', 'আরএফকিউ'], ['ltm', 'এলটিএম'], ['otm', 'ওটিএম']];
 // কোন পদ্ধতিতে কোন নথি (rfq.js-এর docBtns-এর সাথে মিলতে হবে)
@@ -35,7 +39,7 @@ const ITEMS = {   // [নতুন কেনার আইটেম, মেরা
   other: [['Sample item', 'pcs', 5, 3000], ['Sample repair', 'job', 1, 5000]],
 };
 const FL = {cat: 'ac', method: 'rfq', cap: true};
-let NOTES = {}, OPEN = null, ZOOM = 0.9, FULL = false;
+let NOTES = {}, OPEN = null, ZOOM = 0.9, FULL = false, SC = null;   // SC: খোলা নমুনার তথ্য (শুধু মেমরিতে)
 
 const capOf = () => (BOTH.includes(FL.cat) ? FL.cap : !REV.includes(FL.cat));
 const keyOf = k => [FL.cat, FL.method, capOf() ? 'new' : 'rep', k].join('_');
@@ -55,10 +59,42 @@ function sample() {
     ...(FL.cat === 'copier' ? {ckind: cap ? 'machine' : 'parts'} : {})};
 }
 function docHtml(key) {
-  const c = sample(), st = loadSet();
+  const c = SC || sample(), st = loadSet();
   return DOCS[key].f(c, stFor(c, st));
 }
 const clsOf = key => 'ds-body ' + (key === 'wo' || key === 'noa' ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note');
+
+// ---- পাশের লেখার ঘর: লিখলে কেবল খোলা নমুনা বদলায় ----
+function liveSpec() {
+  const c = SC, f = (id, label, color, val, set, words, o) => Object.assign({id, label, color, val: () => String(val() == null ? '' : val()), set, words}, o || {});
+  const txt = (k, label, color, o) => f(k, label, color, () => c[k], v => { c[k] = v; }, () => [c[k]], o);
+  const main = [txt('placeBn', 'শাখা/বিভাগ (বাংলা)', 1), txt('placeEn', 'Branch/Division (English)', 7), txt('titleBn', 'বিষয় (বাংলা)', 2), txt('reason', 'প্রেক্ষাপট', 3, {ta: 3})];
+  if (OPEN === 'award') main.push(txt('winWhy', 'সর্বনিম্ন নয় এমন কোম্পানি বাছার কারণ', 8, {ta: 2}));
+  if (OPEN === 'bill') main.push(txt('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন', 8, {ta: 2}));
+  const qw = q => { const n = num(q); return isNaN(n) ? [] : [bnDig(String(n)), '০' + bnDig(String(n)), bnDig(String(n)) + 'টি', String(n), '0' + n]; };
+  const rw = r => { const n = num(String(r == null ? '' : r).replace(/,/g, '')); return n > 0 ? [String(bnTk(n)).replace(/\/-$/, ''), String(enTk(n)).replace(/\/-$/, ''), bnDig(String(n)), String(n)] : []; };
+  const it = c.items[0], row = String(it.n || '').trim(), numO = {num: true, row, rowId: 'it0n'};
+  const items = [f('it0n', 'আইটেম', 4, () => it.n, v => { it.n = v; }, () => [it.n, itemBn(it)]),
+    f('it0q', 'পরিমাণ', 5, () => it.q, v => { it.q = v; }, () => qw(it.q), numO),
+    f('it0r', 'প্রাক্কলিত দর', 6, () => it.r, v => { it.r = v; }, () => rw(it.r), numO)];
+  const G = [{title: 'নোটের বিষয় ও প্রেক্ষাপট', tone: 'purple', icon: icon('doc', 16), fields: main}, {title: 'আইটেম ও দর', tone: 'blue', icon: icon('box', 16), fields: items}];
+  if (['award', 'wo', 'wodc', 'noa', 'bill', 'cashnote'].indexOf(OPEN) >= 0) {
+    const bf = [];
+    c.bids.forEach((b, j) => {
+      bf.push(f('b' + j + 'v', 'দরদাতা ' + bnDig(j + 1), 8, () => b.v, v => { b.v = v; }, () => [b.v]));
+      bf.push(f('b' + j + 'r', 'দরদাতা ' + bnDig(j + 1) + ' — দর', 6, () => b.rates[0], v => { b.rates[0] = v; }, () => rw(b.rates[0]), {num: true, row, rowId: 'it0n'}));
+    });
+    G.push({title: 'দরদাতা ও দর', tone: 'green', icon: icon('users', 16), fields: bf, shut: true});
+  }
+  return G;
+}
+const smpBody = () => $('#smpSheet > div');
+function liveEdit(f, v) {
+  const b = smpBody(); if (!b) return;
+  f.set(v);
+  try { b.innerHTML = docHtml(OPEN); } catch (e) { return; }   // অর্ধেক লেখা অবস্থায় তৈরি না হলে আগেরটাই থাকে
+  markDoc(b, liveSpec());
+}
 
 async function loadNotes() {
   try { const sn = await F.D.getDoc(dref('settings', 'docNotes')); NOTES = sn.exists() ? (sn.data().notes || {}) : {}; }
@@ -94,12 +130,13 @@ export function after() { bind(); }
 function applyView() {
   const sh = $('#smpSheet'), md = $('.modal'), z = $('#smpZ'), sc = $('#smpScale');
   if (!sh || !md) return;
+  md.style.flex = FULL ? '1 1 auto' : '';
   sh.style.zoom = ZOOM; if (z) z.textContent = dig(Math.round(ZOOM * 100)) + '%';
   md.style.width = FULL ? '100vw' : ''; md.style.maxWidth = FULL ? '100vw' : ''; md.style.height = FULL ? '100vh' : ''; md.style.maxHeight = FULL ? '100vh' : '';
   if (sc) sc.style.maxHeight = FULL ? 'calc(100vh - 230px)' : '55vh';
 }
 function openSample(k) {
-  OPEN = k; const d = DOCS[k], pk = d.k, m = loadMargins();
+  OPEN = k; SC = sample(); const d = DOCS[k], pk = d.k, m = loadMargins();
   let html;
   try { html = docHtml(k); } catch (e) { return toast('এই নোট তৈরি করা যায়নি: ' + (e.message || ''), true); }
   openModal(`<div class="docbar"><b>${esc((docsOf(FL.method).find(x => x[0] === k) || ['', d.n])[1])}</b><span class="sp"></span>
@@ -110,13 +147,14 @@ function openSample(k) {
     <div class="foot"><button class="btn pri" data-act="smpSave">মন্তব্য রাখুন</button></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
   applyView();
+  mountPanel(smpBody(), liveSpec, liveEdit);
 }
 Object.assign(ACT, {
   smpKind: el => { FL.cap = el.dataset.c === '1'; draw(); },
   smpOpen: el => openSample(el.dataset.k),
   smpZoom: el => { ZOOM = Math.min(2, Math.max(0.4, Math.round((ZOOM + Number(el.dataset.d)) * 10) / 10)); applyView(); },
   smpFull: () => { FULL = !FULL; applyView(); },
-  smpPrint: () => { const pk = DOCS[OPEN].k; printDocs([{k: pk, cls: clsOf(OPEN), html: docHtml(OPEN)}]); },
+  smpPrint: () => { const pk = DOCS[OPEN].k; const b = smpBody(); printDocs([{k: pk, cls: clsOf(OPEN), html: b ? plainHtml(b) : docHtml(OPEN)}]); },
   smpSave: async () => {
     const k = keyOf(OPEN), v = $('#smpNote').value.trim().slice(0, 600);
     try { await F.D.setDoc(dref('settings', 'docNotes'), {notes: {[k]: v || F.D.deleteField()}, ...stamp(S.me.uid)}, {merge: true}); }
