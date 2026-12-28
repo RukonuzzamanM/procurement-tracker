@@ -5,7 +5,7 @@ import {F, dref, stamp, audit} from './fb.js';
 import {fold, attachVendorPick} from './vpick.js';
 import {loadVendors} from './data.js';
 import {trashCase, trashPurchase} from './trash.js';
-import {num, isoDate, bnDig, bnTk, toDate} from './bn.js';
+import {num, isoDate, bnDig, bnTk, enTk, toDate} from './bn.js';
 import {refresh} from './nav.js';
 import {divBn, saveSetPatch} from './docset.js';
 import {icon} from './xport.js';
@@ -15,6 +15,7 @@ import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.j
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs, carSigs, carAttTxt} from './rfqdocs.js';
 import {barHtml, syncCase, makePurchase, makeAll, itemFor} from './rfqsync.js';
 import {resolveDoc, makeSaved, workSig} from './docedit.js';
+import {mountPanel, markDoc, docHtml} from './doclive.js';
 import {loadPurchases, loadUsers} from './data.js';
 import {limited, canWork, myWorks, myCats} from './access.js';
 import {loadPlaces, places, findPlace} from './places.js';
@@ -23,7 +24,7 @@ import {carOpn, setCarOpn} from './cars.js';
 import {cardHtml, stripHtml, caseBudState} from './casecard.js';
 import './drill.js';
 import {loadMach, hasMach, divisions, machinesOf, machineById, modelName, compatFor, tonerPrice, lastRateOf, addMachine, bnName, bnBrand} from './copiermach.js';
-import {DEFT as DEFT0, isDefT, useWork, effTitle, autoBn} from './wording.js';
+import {DEFT as DEFT0, isDefT, useWork, effTitle, autoBn, itemBn} from './wording.js';
 import {loadCat, suggestItems, histOf, addHist, saveItems, itemId, stats as hStats, allItems, catName, CATS0, SRC} from './catalog2.js';
 
 const LK = 'pt_rfq';
@@ -932,11 +933,71 @@ async function learn(c, what) {
 const mgHtml = (m, k) => { const x = m[k], inp = (f, l) => `<label class="ds-mi">${l}<input type="number" class="inp" data-rqm="${f}" value="${x[f]}" min="0" max="80" step="1" style="width:64px"></label>`; return `<div class="ds-mrow"><b>${k === 'note' ? 'লিগ্যাল পাতার মার্জিন (মিমি)' : 'A4 পাতার মার্জিন (মিমি)'}</b> ${inp('t', 'উপর')}${inp('b', 'নিচ')}${inp('l', 'বাম')}${inp('r', 'ডান')} <button class="btn sm" data-act="rqMgReset">${k === 'note' ? 'স্ট্যান্ডার্ড' : 'স্ট্যান্ডার্ড ২৫'}</button></div>`; };
 let DG = null;   // ছাপার পাতা: {gen: মূল টেমপ্লেট, mode, saved: শেষ সংরক্ষিত/খোলার সময়ের লেখা}
 const docSt = (mode, note) => (note ? '<b style="color:' + (mode === 'reapplied' ? '#b7791f' : '#1f7a4d') + '">' + esc(note) + '</b> · ' : '') + 'লেখার উপর ক্লিক করে সম্পাদনা করুন, তারপর “সংরক্ষণ” চাপুন — এই কেসে থাকবে, একই কাজের পরের কেসেও বসবে।';
-const docDirty = () => { const b = $('#rqDocBody'); return !!(b && DG && b.innerHTML !== DG.saved); };
+const docDirty = () => { const b = $('#rqDocBody'); return !!(b && DG && docHtml(b) !== DG.saved); };
+// ---- পাশের লেখার ঘর ----
+let LIVT = 0, LIVS = 0, LIVC = null;
+function liveSpec() {
+  const c = ED, f = (id, label, color, val, set, words, o) => Object.assign({id, label, color, val: () => String(val() == null ? '' : val()), set, words}, o || {});
+  const txt = (k, label, color, o) => f(k, label, color, () => c[k], v => { c[k] = v; }, () => [c[k]], o);
+  const main = [
+    f('placeBn', 'শাখা/বিভাগ (বাংলা)', 1, () => c.placeBn, v => { c.placeBn = v; if (v.trim()) c.placeKind = placeKindOf(v); }, () => [c.placeBn], {list: 'dlPlBn'}),
+    txt('placeEn', 'Branch/Division (English)', 7, {list: 'dlPlEn'}),
+    f('titleBn', 'বিষয় (বাংলা)', 2, () => c.titleBn, v => { c.titleBn = v; }, () => [c.titleBn || effTitle(c)], {ph: effTitle(c)}),
+    txt('reason', 'প্রেক্ষাপট', 3, {ta: 4})];
+  if (DOC === 'award') main.push(txt('winWhy', 'সর্বনিম্ন নয় এমন কোম্পানি বাছার কারণ', 8, {ta: 2}));
+  if (DOC === 'bill') main.push(txt('billWhy', 'বিল কার্যাদেশের চেয়ে কম কেন', 8, {ta: 2}));
+  const its = c.items || [], dc = docCase(c).items || [];
+  const names = i => [dc[i] && dc[i].n, itemBn(its[i]), its[i].n];
+  const rowOf = i => String((dc[i] && dc[i].n) || its[i].n || '').trim();
+  const qw = q => { const n = num(q); if (isNaN(n)) return []; const b = bnDig(String(n)); return [b, '০' + b, b + 'টি', b + ' টি', String(n), '0' + n]; };
+  const rw = r => { const n = num(String(r == null ? '' : r).replace(/,/g, '')); if (!(n > 0)) return []; return [String(bnTk(n)).replace(/\s*(\/-|\/=|টাকা)\s*$/, ''), String(enTk(n)).replace(/\/-$/, ''), bnDig(String(n)), String(n)]; };
+  const items = [];
+  its.forEach((it, i) => {
+    const row = {row: rowOf(i), rowId: 'it' + i + 'n'}, num1 = Object.assign({num: true}, row), h = its.length > 1 ? ' ' + bnDig(i + 1) : '';
+    items.push(f('it' + i + 'n', 'আইটেম' + h, 4, () => it.n, v => { it.n = v; }, () => names(i)));
+    if (WKBN()) items.push(f('it' + i + 'b', 'নোটে বাংলা নাম' + h, 4, () => it.bn || bnAuto(it.n), v => { it.bn = v; }, () => []));
+    items.push(f('it' + i + 'q', 'পরিমাণ' + h, 5, () => it.q, v => { it.q = v; }, () => qw(it.q), num1));
+    items.push(f('it' + i + 'r', (c.method === 'cash' ? 'দর' : 'প্রাক্কলিত দর') + h, 6, () => it.r, v => { it.r = v; if (c.method === 'cash') { c.bids = c.bids && c.bids.length ? c.bids : [{}]; c.bids[0].rates = c.items.map(x => x.r); } }, () => rw(it.r), num1));
+  });
+  const G = [{title: 'নোটের বিষয় ও প্রেক্ষাপট', tone: 'purple', icon: icon('doc', 16), fields: main}];
+  if (items.length) G.push({title: 'আইটেম ও দর', tone: 'blue', icon: icon('box', 16), fields: items});
+  if (['award', 'wo', 'wodc', 'noa', 'bill', 'cashnote'].indexOf(DOC) >= 0 && (c.bids || []).length) {
+    const bf = [];
+    c.bids.forEach((b, j) => {
+      const bnV = () => (S.vendors || []).filter(v => v.name === b.v && v.nameBn).map(v => v.nameBn);
+      bf.push(f('b' + j + 'v', 'দরদাতা ' + bnDig(j + 1), 8, () => b.v, v => { b.v = v; }, () => [b.v].concat(bnV())));
+      if (c.method !== 'cash') its.forEach((it, i) => bf.push(f('b' + j + 'r' + i, 'দর: ' + (rowOf(i) || bnDig(i + 1)), 6, () => (b.rates || [])[i], v => { b.rates = b.rates || []; b.rates[i] = v; }, () => rw((b.rates || [])[i]), {num: true, row: rowOf(i), rowId: 'it' + i + 'n'})));
+    });
+    G.push({title: 'দরদাতা ও দর', tone: 'green', icon: icon('users', 16), fields: bf, shut: true});
+  }
+  return G;
+}
+function liveRegen() {
+  clearTimeout(LIVT); LIVT = 0;
+  const b = $('#rqDocBody'); if (!b || !DG || !ED || ED !== LIVC) return;
+  const d = DOCS[DOC], st = loadSet();
+  try { autoHead(ED, calcCase(ED, st).cap); } catch (e) { /* — */ }
+  autoTitle();
+  const gen = d.f(docCase(ED), stFor(ED, st)), R = resolveDoc(ED, DOC, gen, Object.keys(CASES || {}).map(k => CASES[k]));
+  b.innerHTML = R.html; DG.gen = gen; DG.mode = R.mode; DG.saved = b.innerHTML;
+  markDoc(b, liveSpec());
+  const s = $('#rqDocSt'); if (s) s.innerHTML = docSt(R.mode, R.note);
+  const tl = $('#lv_titleBn'); if (tl && document.activeElement !== tl) tl.value = ED.titleBn || '';
+}
+function liveSave() { clearTimeout(LIVS); LIVS = 0; const c = LIVC; if (c) saveCase(c).catch(e => { if (!e || !e.silent) toast('সংরক্ষণ হয়নি', true); }); }
+function liveFlush() { if (LIVT) liveRegen(); if (LIVS) liveSave(); }
+function liveEdit(f, v) {
+  const b = $('#rqDocBody'); if (!b || !DG || ED !== LIVC) return;
+  if (docDirty()) { ED.docEd = ED.docEd || {}; ED.docEd[DOC] = makeSaved(ED, DG.gen, docHtml(b)); DG.saved = docHtml(b); }   // হাতের সম্পাদনা আগে ধরে রাখা
+  f.set(v);
+  clearTimeout(LIVT); LIVT = setTimeout(liveRegen, 250);
+  clearTimeout(LIVS); LIVS = setTimeout(liveSave, 1200);
+}
 async function docSave(quiet) {
+  liveFlush();
   const b = $('#rqDocBody'); if (!b || !DG || !ED || !canEdit(ED)) return false;
-  ED.docEd = ED.docEd || {}; ED.docEd[DOC] = makeSaved(ED, DG.gen, b.innerHTML);
-  const ok = await saveCase(ED); DG.saved = b.innerHTML; DG.mode = 'saved';
+  ED.docEd = ED.docEd || {}; ED.docEd[DOC] = makeSaved(ED, DG.gen, docHtml(b));
+  const ok = await saveCase(ED); DG.saved = docHtml(b); DG.mode = 'saved';
   const st = $('#rqDocSt'); if (st) st.innerHTML = docSt('saved', 'এই কেসের সংরক্ষিত সংস্করণ');
   if (!quiet) toast(ok ? 'সম্পাদনা সংরক্ষিত হয়েছে' : 'এই ডিভাইসে রাখা হলো — অনলাইনে গেলে পাঠানো হবে', !ok);
   return true;
@@ -951,6 +1012,7 @@ function openDoc(key) {
     <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
   DG.saved = $('#rqDocBody').innerHTML;
+  LIVC = ED; if (canEdit(ED)) mountPanel(liveSpec, liveEdit, placeLists());
   $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin(pk, i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, pk); }));
 }
 Object.assign(ACT, {
@@ -1073,6 +1135,7 @@ Object.assign(ACT, {
   rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? (admin “মোছা রেকর্ড” থেকে ফেরত আনতে পারবেন।)' + (ED.pcode && !isAdm() ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; await delWithMain(ED.id, ED.pcode); closeModal(); refresh(); },
   rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } { const k2 = calcCase(ED, loadSet()), ov = ED.apOv || {}, bad = Object.keys(ov).filter(x => k2.rule[x] && ov[x] !== k2.rule[x]); if (bad.length) toast('অনুমোদনকারী হাতে বদলানো — নিয়মের সাথে মেলে না (' + bad.map(x => ({quote: 'কোটেশন নোট', award: 'অনুমোদন নোট', bill: 'বিল নোট'})[x]).join(', ') + ')', true); } openDoc(el.dataset.d); },
   rqDocBack: async () => {
+    liveFlush();
     if (docDirty() && canEdit(ED)) { if (await confirmBox('সংরক্ষণ না করা সম্পাদনা আছে। সংরক্ষণ করবেন? (“বাতিল” চাপলে সম্পাদনা হারাবে)', 'সংরক্ষণ করুন')) await docSave(true); }
     closeModal(); DG = null; drawEditor();
   },
@@ -1082,7 +1145,7 @@ Object.assign(ACT, {
     if (!await confirmBox('মূল টেমপ্লেটে ফেরত যাবেন? এই কেসে এই নথির সব সম্পাদনা মুছে যাবে, আর আগের কেস থেকেও কিছু বসবে না। ফেরানো যাবে না।', 'হ্যাঁ, মূল টেমপ্লেট', true)) return;
     ED.docEd = ED.docEd || {}; ED.docEd[DOC] = {plain: true, t: Date.now()};
     const b = $('#rqDocBody'); if (b) b.innerHTML = DG.gen;
-    await saveCase(ED); DG.saved = b ? b.innerHTML : ''; DG.mode = 'plain';
+    await saveCase(ED); DG.saved = b ? b.innerHTML : ''; DG.mode = 'plain'; if (b && canEdit(ED)) markDoc(b, liveSpec());
     const st = $('#rqDocSt'); if (st) st.innerHTML = docSt('plain', 'মূল টেমপ্লেট');
     toast('মূল টেমপ্লেটে ফেরত গেছে');
   },
@@ -1120,16 +1183,16 @@ Object.assign(ACT, {
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
   rqWord: async () => {
-    const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
+    liveFlush(); const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     if (DG && canEdit(ED) && docDirty()) await docSave(true);
     const nm = [d.n, ED.pcode || '', ED.carReg || ED.placeBn || ''].filter(Boolean).join(' - ');
-    wordDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})), nm);
+    wordDocs(docHtml(b).split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})), nm);
     toast('Word ফাইল নামানো হলো — Word-এ খুলে প্রয়োজনে সম্পাদনা করে ছাপুন');
   },
   rqPrint: async () => {
-    const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
+    liveFlush(); const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     if (DG && canEdit(ED) && (docDirty() || DG.mode === 'carried' || DG.mode === 'reapplied')) await docSave(true);   // যা ছাপা হলো সেটাই এই কেসে থাকবে
-    printDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));
+    printDocs(docHtml(b).split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));
     const what = DOC === 'est' ? 'est' : DOC === 'award' ? 'award' : DOC === 'wo' || DOC === 'wodc' || DOC === 'noa' ? 'wo' : ''; if (what) learn(ED, what);
     let ch = false;
     if (DOC === 'wo' || DOC === 'wodc' || DOC === 'noa') { ED.woIssued = true; ch = true; }

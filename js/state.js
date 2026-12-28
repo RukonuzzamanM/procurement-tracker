@@ -66,12 +66,13 @@ export function toast(msg, bad) {
 }
 export function openModal(html, wide) {
   const b = $('#modalBack');
+  b.classList.remove('has-live');
   b.innerHTML = `<div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   b.hidden = false;
   const f = $('input,select,textarea,button.pri', b);
   if (f) f.focus();
 }
-export function closeModal() { const b = $('#modalBack'); b.hidden = true; b.innerHTML = ''; }
+export function closeModal() { const b = $('#modalBack'); b.hidden = true; b.classList.remove('has-live'); b.innerHTML = ''; }
 // অবস্থার রঙিন চিপ (চলমান / সম্পন্ন / বাতিল / অপেক্ষমাণ / সক্রিয়)
 const ST_CLS = {completed: 'ok', active: 'ok', approved: 'ok', cancelled: 'bad', inactive: 'bad', pending: 'warn', running: 'acc'};
 export const stChip = (s, label) => `<span class="chip dot ${ST_CLS[s] || ''}">${esc(label || t('st.' + s))}</span>`;

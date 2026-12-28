@@ -706,3 +706,27 @@ tr.sel td{background:rgba(74,91,212,.10)}
 .eye-box{position:relative;display:block}.eye-box .inp{padding-right:42px}
 .eye-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;padding:5px;border:0;background:none;color:inherit;opacity:.65;cursor:pointer;border-radius:6px}.eye-btn:hover{opacity:1}.eye-btn:focus-visible{outline:2px solid var(--acc);opacity:1}
 .eye-box input::-ms-reveal{display:none}
+
+/* নোটের পাশের রিবন-উইন্ডো (v1.65) */
+.modal-back.has-live{gap:10px}
+.modal-back.has-live>.modal{min-width:0;flex:0 1 860px}
+#rqLive{flex:0 0 260px;max-height:92vh;overflow:auto;display:flex;flex-direction:column}
+#rqLive>*{flex:0 0 auto;margin-bottom:8px}
+.lv-top{display:flex;align-items:center;background:var(--card);border-radius:12px;padding:6px 10px}
+.lv-w{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:8px 10px}
+.lv-w summary{cursor:pointer;display:flex;align-items:center;font-weight:600;font-size:13px}
+.lv-w summary .gi{margin-right:8px}
+.lv-l{display:block;font-size:11.5px;color:var(--ink2);margin:8px 0 3px}
+#rqLive .lv-i{width:100%;box-sizing:border-box;font-size:13px}
+#rqLive textarea.lv-i{resize:vertical}
+#lvFab{display:none;position:fixed;right:12px;bottom:12px;z-index:62}
+.lv{border-radius:3px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.lv.hot{box-shadow:0 0 0 2px #111}
+.lv1{background:#B5D4F4}.lv2{background:#CECBF6}.lv3{background:#9FE1CB}.lv4{background:#F4C0D1}.lv5{background:#FAC775}.lv6{background:#F5C4B3}.lv7{background:#D3E8A8}.lv8{background:#F6E58D}
+#rqLive .lvb1{border-left:5px solid #378ADD}#rqLive .lvb2{border-left:5px solid #7F77DD}#rqLive .lvb3{border-left:5px solid #1D9E75}#rqLive .lvb4{border-left:5px solid #D4537E}#rqLive .lvb5{border-left:5px solid #BA7517}#rqLive .lvb6{border-left:5px solid #D85A30}#rqLive .lvb7{border-left:5px solid #639922}#rqLive .lvb8{border-left:5px solid #C9A800}
+@media (max-width:999px){
+  #lvFab{display:block}
+  #rqLive{display:none;position:fixed;right:8px;top:8px;width:270px;max-height:calc(100vh - 70px);z-index:61}
+  #rqLive.show{display:flex}
+}
+@media print{#rqLive,#lvFab{display:none!important}}
