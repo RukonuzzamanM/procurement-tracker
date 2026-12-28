@@ -10,6 +10,8 @@ import {refresh} from './nav.js';
 import {divBn, saveSetPatch} from './docset.js';
 import {icon} from './xport.js';
 import {loadOfficers, pickList, findOff} from './officers.js';
+import {mountPanel} from './doclive.js';
+import {loadFmt, fmtFor, fillFields} from './notefmt.js';
 import {loadSet, stFor, officerFor, printDocs, wordDocs, fsStep, loadFs, loadMargins, saveMargin, pageStyle, MDEF, approver, billApprover} from './docset.js';
 import {loadBud, budLookup, headOptions, budMissing, budPlaces} from './budget.js';
 import {isDirect, isTender, calcCase, DOCS, lvTitle, isBrRev, placeKindOf, baseSigs, carSigs, carAttTxt} from './rfqdocs.js';
@@ -80,6 +82,7 @@ let CASES_FOR = '';
 const whoKey = () => ((S.me && S.me.uid) || '') + '|' + (limited() ? myWorks().join(',') : '*');
 const mayRead = c => !limited() || canWork(c.cat) || c.by === S.me.uid;
 export async function loadCases(force) {
+  await loadFmt(force);   // admin-এর চালু করা নোট ফরম্যাট
   if (CASES && !force && CASES_FOR === whoKey()) return CASES;
   let legacy = {}, split = {}, ok = false;
   if (limited()) {
@@ -941,6 +944,25 @@ async function docSave(quiet) {
   if (!quiet) toast(ok ? 'সম্পাদনা সংরক্ষিত হয়েছে' : 'এই ডিভাইসে রাখা হলো — অনলাইনে গেলে পাঠানো হবে', !ok);
   return true;
 }
+// admin-এর ফরম্যাটে নিজের বানানো ঘর থাকলে নোটের পাশে কেবল সেই ঘরগুলো
+let XFT = null;
+function xfFlush() { if (XFT) { clearTimeout(XFT); XFT = null; saveCase(ED).catch(() => {}); } }
+function xfPanel(key) {
+  const st = () => stFor(ED, loadSet()), f = fmtFor(docCase(ED), calcCase(ED, st()).cap, key), body = $('#rqDocBody');
+  if (!f || !canEdit(ED) || !body) return;
+  const used = (f.fields || []).filter(x => body.querySelector('span[data-xf="' + x.id + '"]'));
+  if (!used.length) return;
+  const spec = () => [{title: 'নোটের নিজস্ব ঘর', tone: 'purple', icon: icon('doc', 16), fields: used.map((x, i) => ({id: x.id, label: x.l, color: (i % 8) + 1, ph: x.t === 'd' ? 'yyyy-mm-dd' : 'এখানে লিখুন', val: () => String((ED.xf || {})[x.id] || ''), words: () => []}))}];
+  mountPanel(body, spec, (fd, v) => {
+    const clean = !docDirty();
+    ED.xf = Object.assign({}, ED.xf, {[fd.id]: v});
+    fillFields(body, ED, used);
+    DG.gen = DOCS[key].f(docCase(ED), st());
+    if (clean) DG.saved = body.innerHTML;
+    clearTimeout(XFT); XFT = setTimeout(xfFlush, 1200);
+  });
+  used.forEach(x => { const i = $('#lv_' + x.id); if (i && x.t === 'd') i.type = 'date'; });
+}
 function openDoc(key) {
   readForm(); const d = DOCS[key], st = loadSet(); DOC = key; try { autoHead(ED, calcCase(ED, st).cap); } catch (e) { /* — */ }
   const en = key === 'wo' || key === 'noa', m = loadMargins(), pk = d.k;
@@ -951,6 +973,7 @@ function openDoc(key) {
     <div class="ds-scale"><div class="ds-sheet ds-s-${pk}" id="rqSheet" style="${pageStyle(m, pk)}"><div class="ds-body ${en ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note'}" id="rqDocBody" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
   DG.saved = $('#rqDocBody').innerHTML;
+  xfPanel(key);
   $$('[data-rqm]').forEach(i => i.addEventListener('input', () => { const mm = saveMargin(pk, i.dataset.rqm, i.value); $('#rqSheet').style.cssText = pageStyle(mm, pk); }));
 }
 Object.assign(ACT, {
@@ -1073,6 +1096,7 @@ Object.assign(ACT, {
   rqDel: async () => { if (!canEdit(ED)) return toast('এই কেস অন্যের — শুধু দেখা ও ছাপা যাবে', true);  if (!await ask('এই ক্রয়ের সব তথ্য মুছবেন? (admin “মোছা রেকর্ড” থেকে ফেরত আনতে পারবেন।)' + (ED.pcode && !isAdm() ? ' (মূল ক্রয় ' + ED.pcode + ' মূল তালিকায় থেকে যাবে — সেটা আলাদা করে বাতিল করতে হবে।)' : ''), t('btn.delete'), true)) return; await delWithMain(ED.id, ED.pcode); closeModal(); refresh(); },
   rqDoc: async el => { const RO = !canEdit(ED); readForm(); if (!await preCheck(el.dataset.d)) return; await loadBud(); if (!RO) { await autoVendors(ED); delete ED._new; await saveCase(ED); ensureItems(ED); } { const cp = ED.cap !== false, lk = budLookup(ED, cp, ED.billNoteDate || ED.awardDate || ED.quoteDate || ED.estDate || isoDate(new Date())), w = lk ? lk.warn : budMissing(ED, cp); if (w.length) toast('বাজেট: ' + w.join(' · '), true); } { const k2 = calcCase(ED, loadSet()), ov = ED.apOv || {}, bad = Object.keys(ov).filter(x => k2.rule[x] && ov[x] !== k2.rule[x]); if (bad.length) toast('অনুমোদনকারী হাতে বদলানো — নিয়মের সাথে মেলে না (' + bad.map(x => ({quote: 'কোটেশন নোট', award: 'অনুমোদন নোট', bill: 'বিল নোট'})[x]).join(', ') + ')', true); } openDoc(el.dataset.d); },
   rqDocBack: async () => {
+    xfFlush();
     if (docDirty() && canEdit(ED)) { if (await confirmBox('সংরক্ষণ না করা সম্পাদনা আছে। সংরক্ষণ করবেন? (“বাতিল” চাপলে সম্পাদনা হারাবে)', 'সংরক্ষণ করুন')) await docSave(true); }
     closeModal(); DG = null; drawEditor();
   },
@@ -1120,6 +1144,7 @@ Object.assign(ACT, {
   rqMgReset: () => { const pk = DOCS[DOC].k; ['t', 'b', 'l', 'r'].forEach(f => saveMargin(pk, f, MDEF[pk][f])); const m = loadMargins(); $$('[data-rqm]').forEach(i => { i.value = m[pk][i.dataset.rqm]; }); $('#rqSheet').style.cssText = pageStyle(m, pk); },
   rqFs: el => { const k = DOCS[DOC].k, v = fsStep(k, Number(el.dataset.d)); const b = $('#rqDocBody'); if (b) b.style.fontSize = v + 'pt'; const s = $('#rqFsv'); if (s) s.textContent = v + 'pt'; },
   rqWord: async () => {
+    xfFlush();
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     if (DG && canEdit(ED) && docDirty()) await docSave(true);
     const nm = [d.n, ED.pcode || '', ED.carReg || ED.placeBn || ''].filter(Boolean).join(' - ');
@@ -1127,6 +1152,7 @@ Object.assign(ACT, {
     toast('Word ফাইল নামানো হলো — Word-এ খুলে প্রয়োজনে সম্পাদনা করে ছাপুন');
   },
   rqPrint: async () => {
+    xfFlush();
     const d = DOCS[DOC], b = $('#rqDocBody'); if (!b) return;
     if (DG && canEdit(ED) && (docDirty() || DG.mode === 'carried' || DG.mode === 'reapplied')) await docSave(true);   // যা ছাপা হলো সেটাই এই কেসে থাকবে
     printDocs(b.innerHTML.split('<div class="ds-pbk"></div>').map(h => ({k: d.k, cls: b.className, html: h})));

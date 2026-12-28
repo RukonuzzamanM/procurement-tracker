@@ -12,6 +12,7 @@ import {mountPanel, markDoc, docHtml as plainHtml} from './doclive.js';
 import {num, bnDig, bnTk, enTk} from './bn.js';
 import {icon} from './xport.js';
 import {itemBn} from './wording.js';
+import {FMT, loadFmt, saveFmt, allFields, newFieldId, makeRules, applyNoteRules, fillFields, clean} from './notefmt.js';
 
 const METHODS = [['cash', 'নগদ / ডিপিএম'], ['dc', 'ডিসি (সরাসরি চুক্তি)'], ['rfq', 'আরএফকিউ'], ['ltm', 'এলটিএম'], ['otm', 'ওটিএম']];
 // কোন পদ্ধতিতে কোন নথি (rfq.js-এর docBtns-এর সাথে মিলতে হবে)
@@ -58,8 +59,21 @@ function sample() {
     ...(FL.cat === 'car' ? {carReg: 'ঢাকা মেট্রো-গ ০০-০০০০', car: 'ঢাকা মেট্রো-গ ০০-০০০০', drvName: 'নমুনা চালক'} : {}),
     ...(FL.cat === 'copier' ? {ckind: cap ? 'machine' : 'parts'} : {})};
 }
+// ---- ফরম্যাটের খসড়া ----
+let DR = null, DIRTY = false;   // DR = {r: নিয়ম, fields: নিজের ঘর}
+const rawHtml = () => DOCS[OPEN].raw(SC, stFor(SC, loadSet()));
+function draftHtml() {
+  const d = document.createElement('div'); d.innerHTML = applyNoteRules(SC, rawHtml(), DR.r);
+  Array.prototype.forEach.call(d.querySelectorAll('span[data-xf]'), s => { s.setAttribute('contenteditable', 'false'); s.className = 'xfc'; });
+  fillFields(d, SC, DR.fields); return d.innerHTML;
+}
+// পাতায় হাতে যা বদলানো হলো তা খসড়ার নিয়মে তোলা
+function capture() {
+  const b = smpBody(); if (!b || !DIRTY) return;
+  DR.r = makeRules(SC, rawHtml(), plainHtml(b)); DIRTY = false;
+}
 function docHtml(key) {
-  const c = SC || sample(), st = loadSet();
+  const c = sample(), st = loadSet();
   return DOCS[key].f(c, stFor(c, st));
 }
 const clsOf = key => 'ds-body ' + (key === 'wo' || key === 'noa' ? 'ds-b-wo enw' : key === 'fad' ? 'ds-b-fad bn' : 'ds-b-note');
@@ -77,6 +91,7 @@ function liveSpec() {
   const items = [f('it0n', 'আইটেম', 4, () => it.n, v => { it.n = v; }, () => [it.n, itemBn(it)]),
     f('it0q', 'পরিমাণ', 5, () => it.q, v => { it.q = v; }, () => qw(it.q), numO),
     f('it0r', 'প্রাক্কলিত দর', 6, () => it.r, v => { it.r = v; }, () => rw(it.r), numO)];
+  const own = DR.fields.map((x, i) => f(x.id, x.l, (i % 8) + 1, () => (SC.xf || {})[x.id], v => { SC.xf[x.id] = v; }, () => [], {xf: true, ph: 'এখানে লিখুন'}));
   const G = [{title: 'নোটের বিষয় ও প্রেক্ষাপট', tone: 'purple', icon: icon('doc', 16), fields: main}, {title: 'আইটেম ও দর', tone: 'blue', icon: icon('box', 16), fields: items}];
   if (['award', 'wo', 'wodc', 'noa', 'bill', 'cashnote'].indexOf(OPEN) >= 0) {
     const bf = [];
@@ -86,14 +101,90 @@ function liveSpec() {
     });
     G.push({title: 'দরদাতা ও দর', tone: 'green', icon: icon('users', 16), fields: bf, shut: true});
   }
+  if (own.length) G.unshift({title: 'আপনার বানানো ঘর', tone: 'purple', icon: icon('doc', 16), fields: own});
   return G;
 }
 const smpBody = () => $('#smpSheet > div');
 function liveEdit(f, v) {
   const b = smpBody(); if (!b) return;
-  f.set(v);
-  try { b.innerHTML = docHtml(OPEN); } catch (e) { return; }   // অর্ধেক লেখা অবস্থায় তৈরি না হলে আগেরটাই থাকে
+  if (f.xf) { f.set(v); fillFields(b, SC, DR.fields); return; }
+  capture(); f.set(v);
+  try { b.innerHTML = draftHtml(); } catch (e) { return; }   // অর্ধেক লেখা অবস্থায় তৈরি না হলে আগেরটাই থাকে
   markDoc(b, liveSpec());
+}
+
+// ---- পাশের প্যানেল: নমুনার ঘর + নিজের ঘর + "নতুন ঘর" বোতাম ----
+let RNG = null;
+document.addEventListener('selectionchange', () => {
+  const b = smpBody(), s = window.getSelection();
+  if (b && s.rangeCount && b.contains(s.anchorNode)) RNG = s.getRangeAt(0).cloneRange();
+});
+const addUi = () => `<div class="fx-add"><button class="btn fx-new" type="button" id="fxNew">+ নতুন ঘর যোগ করুন</button>
+  <div id="fxForm" hidden><label class="lv-l" for="fxName">ঘরের নাম</label><input class="inp" id="fxName" list="fxOld" autocomplete="off" placeholder="যেমন: বিল নম্বর"><datalist id="fxOld">${allFields().map(f => `<option value="${esc(f.l)}">`).join('')}</datalist>
+  <label class="lv-l" for="fxType">ধরন</label><select class="sel" id="fxType"><option value="t">লেখা</option><option value="n">সংখ্যা</option><option value="d">তারিখ</option></select>
+  <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm pri" type="button" id="fxOk">নোটে বসান</button><button class="btn sm" type="button" id="fxNo">বাতিল</button></div></div></div>`;
+function panel() {
+  const b = smpBody(); if (!b) return;
+  mountPanel(b, liveSpec, liveEdit, addUi());
+  const top = $('#rqLive .lv-top'), add = $('#rqLive .fx-add'); if (top && add) top.after(add);   // নতুন ঘরের বোতাম সবার ওপরে
+  DR.fields.forEach(f => {
+    const l = $('label[for="lv_' + f.id + '"]'); if (!l) return;
+    const i = $('#lv_' + f.id); if (i && f.t === 'd') i.type = 'date';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'fx-del'; x.textContent = 'মুছুন';
+    x.onclick = () => {
+      Array.prototype.forEach.call(smpBody().querySelectorAll('span[data-xf="' + f.id + '"]'), s => s.remove());
+      DR.fields = DR.fields.filter(y => y.id !== f.id); DIRTY = true; capture(); panel();
+    };
+    l.appendChild(x);
+  });
+  const btn = $('#fxNew'); btn.onmousedown = e => e.preventDefault();
+  btn.onclick = () => { $('#fxForm').hidden = false; $('#fxName').value = ''; $('#fxName').focus(); };
+  $('#fxNo').onclick = () => { $('#fxForm').hidden = true; };
+  $('#fxOk').onclick = addField;
+}
+function addField() {
+  const name = $('#fxName').value.trim().slice(0, 40), b = smpBody();
+  if (!name) return $('#fxName').focus();
+  const old = allFields().concat(DR.fields).filter(f => f.l === name)[0];
+  const f = old || {id: newFieldId(), l: name, t: $('#fxType').value};
+  if (!DR.fields.some(y => y.id === f.id)) DR.fields.push({id: f.id, l: f.l, t: f.t});
+  const s = document.createElement('span'); s.className = 'xfc'; s.setAttribute('data-xf', f.id); s.setAttribute('contenteditable', 'false');
+  if (RNG && b.contains(RNG.startContainer)) { RNG.collapse(false); RNG.insertNode(s); }
+  else { const P = b.querySelectorAll('p'); (P[P.length - 1] || b).appendChild(s); }
+  s.parentNode.insertBefore(document.createTextNode(' '), s);
+  fillFields(b, SC, DR.fields); DIRTY = true; capture(); panel();
+  const i = $('#lv_' + f.id); if (i) i.focus();
+}
+
+// ---- চালু করা / ফেরত ----
+const blocks = html => { const d = document.createElement('div'); d.innerHTML = html; return Array.prototype.map.call(d.querySelectorAll('p,li,td,th,div.ds-h2'), e => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean); };
+function ask(html, yes, fn) {
+  const q = $('#fxAsk'); q.hidden = false;
+  q.innerHTML = html + `<div class="row" style="gap:6px;margin-top:8px"><button class="btn sm pri" type="button" id="fxYes">${yes}</button><button class="btn sm" type="button" id="fxNope">থাক</button></div>`;
+  $('#fxYes').onclick = () => { q.hidden = true; fn(); }; $('#fxNope').onclick = () => { q.hidden = true; };
+  q.scrollIntoView({block: 'nearest'});
+}
+function activate() {
+  capture();
+  const k = keyOf(OPEN), prev = FMT[k], st = loadSet();
+  const was = blocks(DOCS[OPEN].f(SC, stFor(SC, st))), now = blocks(draftHtml());
+  const gone = was.filter(t => now.indexOf(t) < 0), added = now.filter(t => was.indexOf(t) < 0);
+  if (!DR.r.length) return toast(prev ? 'সব বদল তুলে দিলে "আগের ফরম্যাটে ফেরত" চাপুন' : 'এখনো নোটের লেখায় কিছু বদলাননি');
+  const line = (cls, t) => `<div class="${cls}">${esc(t.slice(0, 220))}</div>`;
+  const all = $('#fxAll').checked;
+  ask(`<b>যা বদলাবে</b>${gone.map(t => line('fx-rm', t)).join('')}${added.map(t => line('fx-ad', t)).join('') || ''}
+    <div class="hint">খাটবে: ${esc(labelOf(k))} — ${all ? 'আগের ও নতুন সব কেসে' : 'এখন থেকে তৈরি নতুন কেসে'}।</div>`, 'হ্যাঁ, চালু করুন', async () => {
+    const used = DR.fields.filter(f => DR.r.some(r => String(r.h || r.x || '').indexOf(f.id) >= 0));
+    try { await saveFmt(k, {r: DR.r, fields: used, t: (prev && prev.t) || Date.now(), all}); }
+    catch (e) { return toast('চালু হয়নি: ' + (e.code || e.message || ''), true); }
+    toast('এই ফরম্যাট চালু হলো'); draw(); $('#fxBack').hidden = false;
+  });
+}
+function revert() {
+  ask('<b>আপনার বদল মুছে মূল ফরম্যাটে ফিরবেন?</b><div class="hint">এই নোটে আপনার করা সব বদল আর নিজের ঘর বাদ যাবে।</div>', 'হ্যাঁ, ফেরত', async () => {
+    try { await saveFmt(keyOf(OPEN), null); } catch (e) { return toast('ফেরত হয়নি: ' + (e.code || e.message || ''), true); }
+    DR = {r: [], fields: []}; DIRTY = false; smpBody().innerHTML = draftHtml(); panel(); $('#fxBack').hidden = true; toast('মূল ফরম্যাট ফিরেছে'); draw();
+  });
 }
 
 async function loadNotes() {
@@ -110,13 +201,14 @@ function body() {
   const n = noteKeys().length;
   return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap">${sel('smpCat', '১। কাজ', CATS0, FL.cat)}${sel('smpMethod', '২। পদ্ধতি', METHODS, FL.method)}${kind}</div></div>
   <div class="card" style="margin-top:12px"><div class="mut3 sm" style="margin-bottom:6px">এই বাছাইয়ে যা যা লাগে — ক্লিক করলে খুলবে (নমুনা তথ্য দিয়ে)</div>
-    ${docsOf(FL.method).map((d, i) => `<button class="btn" data-act="smpOpen" data-k="${d[0]}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:left"><span>${dig(i + 1)}। ${esc(d[1])}</span>${NOTES[keyOf(d[0])] ? '<span class="chip warn">মন্তব্য আছে</span>' : '<span class="mut3 sm">দেখুন</span>'}</button>`).join('')}</div>
+    ${docsOf(FL.method).map((d, i) => `<button class="btn" data-act="smpOpen" data-k="${d[0]}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:left"><span>${dig(i + 1)}। ${esc(d[1])}</span><span>${FMT[keyOf(d[0])] ? '<span class="chip ok">নিজের ফরম্যাট</span> ' : ''}${NOTES[keyOf(d[0])] ? '<span class="chip warn">মন্তব্য আছে</span>' : '<span class="mut3 sm">দেখুন</span>'}</span></button>`).join('')}</div>
   <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>কী বদলাতে হবে — সব মন্তব্য (${dig(n)})</b>${n ? '<button class="btn sm" data-act="smpListPrint">তালিকা ছাপুন</button>' : ''}</div>
     ${noteKeys().sort().map(k => `<div style="margin-top:8px"><div class="mut3 sm">${esc(labelOf(k))}</div><div style="white-space:pre-wrap">${esc(NOTES[k])}</div></div>`).join('') || '<div class="hint" style="margin-top:6px">এখনো কোনো মন্তব্য নেই।</div>'}</div>`;
 }
 export async function render() {
   await loadCat(); await loadPlaces(); try { await loadBud(); } catch (e) { /* বাজেট ছাড়াই */ }
   await loadNotes();
+  await loadFmt(true);
   return `<div id="smpBox">${body()}</div>`;
 }
 function draw() { const b = $('#smpBox'); if (b) { b.innerHTML = body(); bind(); } }
@@ -136,18 +228,25 @@ function applyView() {
   if (sc) sc.style.maxHeight = FULL ? 'calc(100vh - 230px)' : '55vh';
 }
 function openSample(k) {
-  OPEN = k; SC = sample(); const d = DOCS[k], pk = d.k, m = loadMargins();
+  OPEN = k; SC = sample(); const d = DOCS[k], pk = d.k, m = loadMargins(), saved = FMT[keyOf(k)];
+  DR = saved ? JSON.parse(JSON.stringify({r: saved.r || [], fields: saved.fields || []})) : {r: [], fields: []}; DIRTY = false; RNG = null;
+  SC.xf = {};
   let html;
-  try { html = docHtml(k); } catch (e) { return toast('এই নোট তৈরি করা যায়নি: ' + (e.message || ''), true); }
+  try { html = draftHtml(); } catch (e) { return toast('এই নোট তৈরি করা যায়নি: ' + (e.message || ''), true); }
   openModal(`<div class="docbar"><b>${esc((docsOf(FL.method).find(x => x[0] === k) || ['', d.n])[1])}</b><span class="sp"></span>
       <button class="btn sm" data-act="smpZoom" data-d="-0.1" aria-label="ছোট করুন">−</button><span id="smpZ" class="sm"></span><button class="btn sm" data-act="smpZoom" data-d="0.1" aria-label="বড় করুন">+</button>
       <button class="btn sm" data-act="smpFull">পুরো পর্দা</button><button class="btn sm" data-act="smpPrint">ছাপুন</button><button class="btn sm" data-act="modalClose" aria-label="বন্ধ">✕</button></div>
-    <div class="ds-scale" id="smpScale"><div class="ds-sheet ds-s-${pk}" id="smpSheet" style="${pageStyle(m, pk)}"><div class="${clsOf(k)}" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>
+    <div class="ds-scale" id="smpScale"><div class="ds-sheet ds-s-${pk}" id="smpSheet" style="${pageStyle(m, pk)}"><div class="${clsOf(k)}" contenteditable="true" spellcheck="false" style="font-size:${loadFs()[pk]}pt">${html}</div></div></div>
+    <div class="hint" style="margin-top:6px">পাতার লেখায় ক্লিক করে ঠিক করা যায়। "চালু করুন" না চাপলে বদল থাকবে না।</div>
+    <div class="row fx-bar"><label class="sm"><input type="checkbox" id="fxAll"${saved && saved.all ? ' checked' : ''}> আগে তৈরি কেসের নোটেও খাটবে</label><span class="sp" style="flex:1"></span><button class="btn sm" type="button" id="fxBack"${saved ? '' : ' hidden'}>আগের ফরম্যাটে ফেরত</button><button class="btn pri" type="button" id="fxSave">এই ফরম্যাট চালু করুন</button></div>
+    <div id="fxAsk" class="fx-ask" hidden></div>
     <div class="fld" style="margin-top:10px"><label class="lbl" for="smpNote">এই নোটে কী বদলাতে হবে?</label><textarea class="inp" id="smpNote" rows="2" maxlength="600">${esc(NOTES[keyOf(k)] || '')}</textarea></div>
     <div class="foot"><button class="btn pri" data-act="smpSave">মন্তব্য রাখুন</button></div>`, true);
   $('.modal').classList.add('docmodal', 'dsmodal');
   applyView();
-  mountPanel(smpBody(), liveSpec, liveEdit);
+  smpBody().addEventListener('input', () => { DIRTY = true; });
+  $('#fxSave').onclick = activate; $('#fxBack').onclick = revert;
+  panel();
 }
 Object.assign(ACT, {
   smpKind: el => { FL.cap = el.dataset.c === '1'; draw(); },

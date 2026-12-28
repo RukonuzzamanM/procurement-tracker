@@ -730,3 +730,14 @@ tr.sel td{background:rgba(74,91,212,.10)}
   #rqLive.show{display:flex}
 }
 @media print{#rqLive,#lvFab{display:none!important}}
+
+/* নিজের নোট ফরম্যাট (v1.67) */
+#rqDocBody span[data-xf], #smpSheet span[data-xf] { background: #ffe08a; color: #111; border-radius: 3px; padding: 0 3px; }
+#rqLive .fx-new { width: 100%; margin-top: 8px; background: #e8590c; border-color: #e8590c; color: #fff; font-weight: 600; }
+#rqLive #fxForm { border: 1px dashed #e8590c; border-radius: 8px; padding: 8px; margin-top: 8px; }
+#rqLive #fxForm .sel { width: 100%; }
+.fx-del { float: right; border: 0; background: none; color: #ff9b9b; cursor: pointer; font: inherit; font-size: 12px; }
+.fx-bar { gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+.fx-ask { border: 1px solid var(--ink2); border-radius: 10px; padding: 10px; margin-top: 8px; max-height: 30vh; overflow: auto; }
+.fx-rm { color: #ff9b9b; text-decoration: line-through; }
+.fx-ad { color: #6fd58e; }

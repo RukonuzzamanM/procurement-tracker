@@ -7,7 +7,7 @@ const BLOCK = /^(P|LI|TD|TH|H1|H2|H3|H4|H5|H6|DIV|TR|TABLE|TBODY|THEAD|UL|OL|BLO
 const MAXH = 250000;
 const bn = x => String(x).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 
-const norm = s => String(s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/\s*(<br\s*\/?>)\s*/gi, '<br>').trim();
+export const norm = s => String(s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/\s*(<br\s*\/?>)\s*/gi, '<br>').trim();
 
 export function hash(s) {
   s = String(s || ''); let h = 5381;
@@ -23,7 +23,7 @@ export function workSig(c) {
 }
 
 // ভেতরে আর কোনো ব্লক নেই এমন ব্লকগুলো (অনুচ্ছেদ, ঘর ইত্যাদি)
-function leaves(root) {
+export function leaves(root) {
   const out = [];
   (function walk(el) {
     const kids = Array.prototype.filter.call(el.children, k => BLOCK.test(k.tagName));

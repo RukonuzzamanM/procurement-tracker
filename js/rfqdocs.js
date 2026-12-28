@@ -1,3 +1,4 @@
+import {applyFmt} from './notefmt.js';
 // আরএফকিউ (কোটেশন) ক্রয়ের নথির ছাঁচ: প্রাক্কলন রিপোর্ট, কোটেশন আহ্বানের নোট, অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট,
 // ইংরেজি কার্যাদেশ (মূল + Duplicate), বিল ও প্রাক-নিরীক্ষা নোট, FAD পত্র। এখানে শুধু হিসাব ও এইচটিএমএল; ডিওএম/ডেটা নেই।
 import {esc} from './state.js';
@@ -401,3 +402,9 @@ export const DOCS = {
   award: {n: 'অনুমোদন (ওয়ার্ক-অ্যাওয়ার্ড) নোট', k: 'note', f: awardNoteHtml}, wo: {n: 'ক্রয়াদেশ / কার্যাদেশ (e-PG1 ফরম)', k: 'rq', f: woHtml}, wodc: {n: 'কার্যাদেশ (সরাসরি ক্রয়)', k: 'rq', f: woDcHtml},
   cashnote: {n: 'অফিস নোট (বিলসহ)', k: 'note', f: cashNoteHtml}, noa: {n: 'নোটিফিকেশন অব অ্যাওয়ার্ড (NOA)', k: 'rq', f: noaHtml}, bill: {n: 'বিল ও প্রাক-নিরীক্ষা নোট', k: 'note', f: billNoteHtml}, fad: {n: 'FAD ফরওয়ার্ডিং পত্র (বাংলা)', k: 'rq', f: fadRfqHtml},
 };
+// admin-এর চালু করা ফরম্যাট থাকলে তা বসে; raw = মূল টেমপ্লেট
+Object.keys(DOCS).forEach(k => {
+  const raw = DOCS[k].f;
+  DOCS[k].raw = raw;
+  DOCS[k].f = (c, st) => applyFmt(c, calcCase(c, st).cap, k, raw(c, st));
+});
